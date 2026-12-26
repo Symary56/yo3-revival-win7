@@ -1,10 +1,13 @@
 //! A duel between two players on the duel connection: both matched players connect (0x200A), play the janken against
 //! each other, and the rules engine runs one duel for both, each client seeing itself as player 0 (setup PlayerNum).
+mod common;
+
+use common::Seat;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use tokio::sync::mpsc::unbounded_channel;
 use yo3_proto::{Message, Packet, Value};
 use yo3_server::duel::{DuelSession, SERVER_DUEL};
 use yo3_server::front::{Deck, DuelEntry, Hub, World};
@@ -19,24 +22,6 @@ fn world(engine: bool) -> World {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../engine");
     let engine_dir = (engine && dir.join("vendor/cardinfo.json").is_file()).then_some(dir);
     World { cards, engine_dir, ..World::new((1..=20).collect()) }
-}
-
-/// A seat: the session and what it was pushed.
-struct Seat {
-    session: DuelSession,
-    inbox: UnboundedReceiver<Message>,
-    world: Arc<World>,
-}
-
-impl Seat {
-    fn send(&mut self, name: u32, fields: &[(&str, u32)]) -> Vec<Message> {
-        let m = Message::reply(0x200C).with("duelRequestName", Value::U32(name));
-        self.session.handle(&Packet::Message(fields.iter().fold(m, |m, (k, v)| m.with(k, Value::U32(*v)))))
-    }
-
-    fn pushed(&mut self) -> Vec<Message> {
-        std::iter::from_fn(|| self.inbox.try_recv().ok()).collect()
-    }
 }
 
 /// Players 1001 (rows 1) and 1002 (rows 2) matched into duel 7; both seats, not entered yet.
@@ -63,16 +48,12 @@ fn table_with(engine: bool, best_of: u32, lp: u32, decks: [Deck; 2]) -> Option<(
         let entry = DuelEntry { deck, duel_id: Some(DUEL), opponent: Some(them), best_of, ..DuelEntry::default() };
         hub.lock().unwrap().enter_duel(me, entry);
     }
-    let seat = |seed| {
-        let (tx, inbox) = unbounded_channel();
-        Seat { session: DuelSession::new(world.clone(), hub.clone(), seed).with_outbox(tx), inbox, world: world.clone() }
-    };
+    let seat = |seed| Seat::new(&world, &hub, seed);
     Some((seat(3), seat(5), hub))
 }
 
 fn enter(seat: &mut Seat, player_id: u32) -> Vec<Message> {
-    let m = Message::reply(0x200A).with("player_id", Value::U32(player_id)).with("autoSet", Value::U32(1));
-    seat.session.handle(&Packet::Message(m))
+    seat.enter(player_id)
 }
 
 /// The engine commands among `replies`: (id, [param1..param4]).
@@ -390,11 +371,9 @@ fn the_waited_on_client_starts_its_clocks_when_it_has_played_the_batch() {
 /// A spectator's duel connection on `hub`: it opens with 0x1838 {duel_id} (DuelManager's watching state 0x50F320)
 /// instead of 0x200A.
 fn spectator(hub: &Arc<Mutex<Hub>>) -> (Seat, Vec<Message>) {
-    let (tx, inbox) = unbounded_channel();
-    let world = Arc::new(world(true));
-    let mut s = Seat { session: DuelSession::new(world.clone(), hub.clone(), 9).with_outbox(tx), inbox, world };
+    let mut s = Seat::new(&Arc::new(world(true)), hub, 9);
     let watch = Message::reply(0x1838).with("duel_id", Value::U32(DUEL));
-    let caught_up = s.session.handle(&Packet::Message(watch));
+    let caught_up = s.says(&Packet::Message(watch));
     (s, caught_up)
 }
 
@@ -672,6 +651,7 @@ fn a_player_can_surrender_an_npc_duel_too() {
         out
     };
     s.handle(&Packet::Message(Message::reply(0x200A).with("player_id", Value::U32(1001)).with("autoSet", Value::U32(1))));
+    common::win_janken(&mut s, 9);
     send(&mut s, 0xD, &[("choice", 1)]);
     for _ in 0..2 {
         send(&mut s, 2, &[("CommandID", 4), ("player", 0), ("position", 0xB), ("index", 0)]);
@@ -721,10 +701,7 @@ fn a_duel_between_players_is_recorded_for_replay() {
     for ((me, them), deck) in [(1001, 1002), (1002, 1001)].into_iter().zip([deck(1), deck(2)]) {
         hub.lock().unwrap().enter_duel(me, DuelEntry { deck, duel_id: Some(DUEL), opponent: Some(them), best_of: 1, ..DuelEntry::default() });
     }
-    let seat = |seed| {
-        let (tx, inbox) = unbounded_channel();
-        Seat { session: DuelSession::new(world.clone(), hub.clone(), seed).with_outbox(tx), inbox, world: world.clone() }
-    };
+    let seat = |seed| Seat::new(&world, &hub, seed);
     let (mut a, mut b) = (seat(3), seat(5));
     enter(&mut a, 1001);
     enter(&mut b, 1002);
@@ -771,14 +748,17 @@ fn an_admins_debug_command_runs_in_a_duel_between_players_and_both_see_it() {
     let to_a = a.send(0xD, &[("choice", 1)]);
     b.pushed();
     assert!(commands(&to_a).iter().any(|(id, _)| *id == 4), "1001 goes first, at its Main Phase choice");
-    assert_eq!(b.session.dev(vec![Command::Lp { opp: true, value: 100 }]), "Queued (1 waiting): they run at your next Main or Battle Phase choice.");
-    assert_eq!(a.session.dev(vec![Command::Lp { opp: false, value: 1234 }]), "Done.");
+    // The front connection's chat reaches the table through the hub.
+    let [(table, seat_a), (_, seat_b)] = [1001, 1002].map(|id| hub.lock().unwrap().dev_duel(id).expect("a debug duel"));
+    let dev = |seat, command| table.lock().unwrap().dev(seat, vec![command]);
+    assert_eq!(dev(seat_b, Command::Lp { opp: true, value: 100 }), "Queued (1 waiting): they run at your next Main or Battle Phase choice.");
+    assert_eq!(dev(seat_a, Command::Lp { opp: false, value: 1234 }), "Done.");
     let (to_a, to_b) = (a.pushed(), b.pushed());
     let lp_change = |out: &[Message], player| commands(out).iter().any(|(id, p)| *id == 0xF && p[0] == player && p[1] == 1234);
     assert!(lp_change(&to_a, 0), "1001 sees its own LP change: {:?}", commands(&to_a));
     assert!(lp_change(&to_b, 1), "1002 sees the opponent's: {:?}", commands(&to_b));
     assert!(commands(&to_a).iter().any(|(id, _)| *id == 4), "1001 is asked again");
-    let (lines, whole) = a.session.dev_field_whole();
+    let (lines, whole) = table.lock().unwrap().dev_field(seat_a);
     assert!(lines[0].starts_with("LP 1234 (you) / 8000 (opponent)"), "{lines:?}");
     assert!(whole.contains("0:deck:6960") && whole.contains("1:deck:5004"), "{whole}");
     // 1001 leaves: the duel ends, uncounted (debug-duels-count is off).
@@ -957,6 +937,7 @@ fn destiny_draw_in_a_tag_duel_against_computers_is_from_the_players_own_deck_iss
             }
         };
         s.handle(&Packet::Message(Message::reply(0x200A).with("player_id", Value::U32(1001)).with("autoSet", Value::U32(1))));
+        common::win_janken(&mut s, 9);
         send(&mut s, 0xD, &[("choice", choice)]);
         // Going first, the player's next draw is on turn 5, after its partner's turn.
         for _ in 0..turns {

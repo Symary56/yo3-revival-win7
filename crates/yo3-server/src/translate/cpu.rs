@@ -50,6 +50,6 @@ impl Repeats {
 
 /// The CPU's answer, and the default for the client's prompts that have no window yet: the placeholder CPU
 /// (`yo3_ocg::placeholder`, which the engine's bot falls back on too).
-pub(super) fn cpu_answer(m: &Json) -> Json {
+pub(crate) fn cpu_answer(m: &Json) -> Json {
     bot_answer(m)
 }

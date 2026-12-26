@@ -538,7 +538,7 @@ struct Match {
     /// The two players, or a tag duel's people (up to four).
     players: Vec<u32>,
     /// A tag duel's four seats (#97).
-    tag: Option<crate::tag_table::TagPlan>,
+    tag: Option<crate::table::TagPlan>,
     rule: Vec<(String, Value)>,
     /// A hosted duel's time_turn and time_total.
     times: Option<(u32, u32)>,
@@ -982,6 +982,11 @@ impl World {
         }
     }
 
+    /// The Konami ids of cards given by their CARD_Prop rows, as the rules engine takes a deck.
+    pub fn cids(&self, rows: &[u16]) -> Vec<u16> {
+        rows.iter().filter_map(|row| self.cards.get(row).map(|c| c.cid)).collect()
+    }
+
     /// `deck` with its cards in the lists the selected card profile puts them in (issue #60): a card the profile makes a
     /// Main Deck card (Flame Swordsman as the anime's Normal Monster) moves from the Extra Deck to the main, and the other
     /// way round when the game's own cards are selected again. Cards and quantities stay, in their order; only the cards the
@@ -1133,12 +1138,13 @@ pub struct Hub {
     /// Hosted duels by duel_id.
     hosts: HashMap<u32, Host>,
     /// The duel server's tables of the matched duels, by duel_id.
-    pub(crate) tables: HashMap<u32, Arc<Mutex<crate::table::Table>>>,
-    /// The same of the tag duels between players (#97), and the rooms where they are put together.
-    pub(crate) tag_tables: HashMap<u32, Arc<Mutex<crate::tag_table::TagTable>>>,
+    pub(crate) tables: HashMap<u32, crate::table::Shared>,
+    /// The tables of duels against the computer, by player_id: the player's connection keeps each.
+    pub(crate) npc_tables: HashMap<u32, crate::table::Lent>,
+    /// The rooms where tag duels between players are put together (#97).
     tag_rooms: tag_rooms::Rooms,
-    /// Debug duels (#104): the NPC duel each player plays with `!dev` commands on, by player_id.
-    pub(crate) dev_duels: HashMap<u32, std::sync::Weak<Mutex<crate::duel::DuelSession>>>,
+    /// Debug duels (#104): the table and seat of each player whose duel takes `!dev` commands, by player_id.
+    pub(crate) dev_duels: HashMap<u32, (crate::table::Lent, usize)>,
     /// The chat of each player's NPC duel whose NPC speaks with the language model (#124), by player_id: what the duel's
     /// chat window sends goes to it (`Hub::npc_said`).
     pub(crate) npc_chats: HashMap<u32, Arc<crate::llm_voice::NpcChat>>,
@@ -1298,7 +1304,7 @@ impl Hub {
 
     /// Whether a duel's table is made (a player's duel connection came).
     fn seated(&self, duel_id: &u32) -> bool {
-        self.tables.contains_key(duel_id) || self.tag_tables.contains_key(duel_id)
+        self.tables.contains_key(duel_id)
     }
 
     pub fn set_flags(&mut self, flags: crate::tag::Flags) {
@@ -1364,9 +1370,43 @@ impl Hub {
         }
     }
 
+    /// Every duel's table, with its id when the hub matched its players.
+    pub(crate) fn every_table(&self) -> Vec<(Option<u32>, crate::table::Shared)> {
+        let against_npcs = self.npc_tables.values().filter_map(|t| Some((None, t.upgrade()?)));
+        self.tables.iter().map(|(id, t)| (Some(*id), t.clone())).chain(against_npcs).collect()
+    }
+
+    /// `player_id` took `seat` of a duel's table: known here for its clock, an event's round, and (`debug`) the commands of
+    /// a debug duel.
+    pub(crate) fn sat_down(&mut self, player_id: u32, duel_id: Option<u32>, table: &crate::table::Shared, seat: usize, debug: bool) {
+        match duel_id {
+            Some(id) => self.duel_began(id),
+            None => { self.npc_tables.insert(player_id, Arc::downgrade(table)); }
+        }
+        if debug { self.dev_duels.insert(player_id, (Arc::downgrade(table), seat)); }
+    }
+
+    /// `player_id`'s connection to `table` closed.
+    pub(crate) fn left_table(&mut self, player_id: u32, table: &crate::table::Shared) {
+        let left = |t: &crate::table::Lent| std::ptr::eq(t.as_ptr(), Arc::as_ptr(table));
+        if self.npc_tables.get(&player_id).is_some_and(left) { self.npc_tables.remove(&player_id); }
+        if self.dev_duels.get(&player_id).is_some_and(|(t, _)| left(t)) { self.dev_duels.remove(&player_id); }
+    }
+
+    /// The table and seat of `player_id`'s debug duel, if they play one.
+    pub fn dev_duel(&self, player_id: u32) -> Option<(crate::table::Shared, usize)> {
+        let (table, seat) = self.dev_duels.get(&player_id)?;
+        Some((table.upgrade()?, *seat))
+    }
+
+    /// The table of `duel_id`, once somebody sat down at it (tests set how its computers play).
+    pub fn table(&self, duel_id: u32) -> Option<crate::table::Shared> {
+        self.tables.get(&duel_id).cloned()
+    }
+
     /// The table of `duel_id` if others may watch it: its host allowed watching (a duel without match rules, such as
     /// an Auto Duel, does). The front's 0x1838 and the duel connection's both ask here.
-    pub fn watchable_table(&self, duel_id: u32) -> Option<Arc<Mutex<crate::table::Table>>> {
+    pub fn watchable_table(&self, duel_id: u32) -> Option<crate::table::Shared> {
         self.matches.get(&duel_id).is_none_or(|m| m.watchable).then(|| self.tables.get(&duel_id).cloned()).flatten()
     }
 
@@ -2737,7 +2777,6 @@ impl Hub {
     pub fn end_match(&mut self, duel_id: u32, winner: Option<u32>) {
         self.matches.remove(&duel_id);
         self.tables.remove(&duel_id);
-        self.tag_tables.remove(&duel_id);
         self.tag_lobby_again(duel_id);
         if !self.ended.contains(&duel_id) {
             self.ended.push_back(duel_id);

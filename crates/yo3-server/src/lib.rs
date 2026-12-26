@@ -29,7 +29,6 @@ pub mod duelcheck;
 pub mod client_commands;
 mod duellog;
 pub mod table;
-pub mod tag_table;
 pub mod engine;
 pub mod npc;
 pub mod profile;
@@ -239,11 +238,7 @@ async fn maintenance(world: Arc<World>, hub: Arc<Mutex<Hub>>, directory: Arc<Mut
         if started == Some(at) { continue }
         started = Some(at);
         tracing::info!("maintenance started: everyone but admins and moderators is disconnected");
-        let tables: Vec<_> = hub.locked().tables.values().cloned().collect();
-        for table in tables {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| table.locked().abort()));
-        }
-        end_tag_duels(&hub);
+        end_duels(&hub);
         let staff: std::collections::HashSet<u32> = {
             let d = directory.locked();
             d.entries().filter_map(|(user, _, a)| user.and_then(|u| d.login_of(u)).filter(|(_, l)| l.staff()).map(|_| a.user_id)).collect()
@@ -252,9 +247,11 @@ async fn maintenance(world: Arc<World>, hub: Arc<Mutex<Hub>>, directory: Arc<Mut
     }
 }
 
-/// Ends the tag duels between players as draws, as the tables for two (collected first: a table locks the hub).
-fn end_tag_duels(hub: &Arc<Mutex<Hub>>) {
-    let tables: Vec<_> = hub.locked().tag_tables.values().cloned().collect();
+/// Ends the duels between players as draws, each recorded and its clients told (collected first: a table locks the hub to
+/// record its result).
+fn end_duels(hub: &Arc<Mutex<Hub>>) {
+    let tables: Vec<_> = hub.locked().tables.values().cloned().collect();
+    if !tables.is_empty() { tracing::info!("ending {} duel(s) as draws", tables.len()) }
     for table in tables {
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| table.locked().abort()));
     }
@@ -284,7 +281,7 @@ impl Running {
             let mut quiet_since = std::time::Instant::now();
             loop {
                 tokio::time::sleep(step).await;
-                let busy = { let hub = hub.locked(); hub.online() > 0 || !hub.tables.is_empty() || !hub.tag_tables.is_empty() };
+                let busy = { let hub = hub.locked(); hub.online() > 0 || !hub.tables.is_empty() };
                 if busy { quiet_since = std::time::Instant::now(); continue }
                 if quiet_since.elapsed() >= idle {
                     tracing::info!("idle with no owner: stopping");
@@ -310,13 +307,7 @@ impl Running {
         // Let the stop request's answer reach its caller before the listeners go.
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         for task in self.tasks.drain(..) { task.abort(); }
-        // The table locks the hub to record its result: collected first, ended outside the hub's lock.
-        let tables: Vec<_> = self.hub.locked().tables.values().cloned().collect();
-        if !tables.is_empty() { tracing::info!("stopping: ending {} duel(s) as draws", tables.len()) }
-        for table in tables {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| table.locked().abort()));
-        }
-        end_tag_duels(&self.hub);
+        end_duels(&self.hub);
         // The clients' last messages (the duels' end) leave before the process does.
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         if let Some(dir) = self.data_dir.take() {

@@ -4,13 +4,15 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use tokio::sync::mpsc::unbounded_channel;
 use yo3_proto::{Message, Packet, Value};
 use yo3_server::duel::{DuelSession, SERVER_DUEL};
 use yo3_server::front::{Deck, DuelEntry, Hub, World};
 use yo3_server::translate::CardStats;
 
 mod common;
+
+use common::Seat;
 
 const DUEL: u32 = 7;
 
@@ -54,22 +56,6 @@ fn world(engine_dir: Option<PathBuf>) -> World {
     World { cards, engine_dir, ..World::new((1..=20).collect()) }
 }
 
-struct Seat {
-    session: DuelSession,
-    inbox: UnboundedReceiver<Message>,
-}
-
-impl Seat {
-    fn send(&mut self, name: u32, fields: &[(&str, u32)]) -> Vec<Message> {
-        let m = Message::reply(0x200C).with("duelRequestName", Value::U32(name));
-        self.session.handle(&Packet::Message(fields.iter().fold(m, |m, (k, v)| m.with(k, Value::U32(*v)))))
-    }
-
-    fn pushed(&mut self) -> Vec<Message> {
-        std::iter::from_fn(|| self.inbox.try_recv().ok()).collect()
-    }
-}
-
 fn table_for(world: World) -> (Seat, Seat, Arc<Mutex<Hub>>) {
     let world = Arc::new(world);
     let hub = Arc::new(Mutex::new(Hub::default()));
@@ -77,16 +63,12 @@ fn table_for(world: World) -> (Seat, Seat, Arc<Mutex<Hub>>) {
         let deck = Deck { main: vec![row; 40], ..Deck::default() };
         hub.lock().unwrap().enter_duel(me, DuelEntry { deck, duel_id: Some(DUEL), opponent: Some(them), best_of: 1, ..DuelEntry::default() });
     }
-    let seat = |seed| {
-        let (tx, inbox) = unbounded_channel();
-        Seat { session: DuelSession::new(world.clone(), hub.clone(), seed).with_outbox(tx), inbox }
-    };
+    let seat = |seed| Seat::new(&world, &hub, seed);
     (seat(3), seat(5), hub)
 }
 
 fn enter(seat: &mut Seat, player_id: u32) -> Vec<Message> {
-    let m = Message::reply(0x200A).with("player_id", Value::U32(player_id)).with("autoSet", Value::U32(1));
-    seat.session.handle(&Packet::Message(m))
+    seat.enter(player_id)
 }
 
 fn commands(replies: &[Message]) -> Vec<(u32, [u32; 4])> {
@@ -151,6 +133,7 @@ fn an_engine_that_dies_in_an_npc_duel_ends_it_as_a_draw() {
     hub.enter_duel(1001, DuelEntry { deck: Deck { main: vec![1; 40], ..Deck::default() }, npc_id: Some(124), ..DuelEntry::default() });
     let mut session = DuelSession::new(Arc::new(world), Arc::new(Mutex::new(hub)), 9);
     enter_session(&mut session, 1001);
+    common::win_janken(&mut session, 9);
     let send = |s: &mut DuelSession, name: u32, fields: &[(&str, u32)]| {
         let m = Message::reply(0x200C).with("duelRequestName", Value::U32(name));
         s.handle(&Packet::Message(fields.iter().fold(m, |m, (k, v)| m.with(k, Value::U32(*v)))))
@@ -179,6 +162,7 @@ fn an_npc_duel_leaves_a_log_naming_the_npc() {
     let hub = Arc::new(Mutex::new(hub));
     let mut session = DuelSession::new(Arc::new(world), hub.clone(), 9);
     enter_session(&mut session, 1001);
+    common::win_janken(&mut session, 9);
     let send = |s: &mut DuelSession, name: u32, fields: &[(&str, u32)]| {
         let m = Message::reply(0x200C).with("duelRequestName", Value::U32(name));
         s.handle(&Packet::Message(fields.iter().fold(m, |m, (k, v)| m.with(k, Value::U32(*v)))))
@@ -359,6 +343,7 @@ fn the_same_goes_for_an_npc_duel() {
     hub.enter_duel(1001, DuelEntry { deck: Deck { main: vec![1; 40], ..Deck::default() }, npc_id: Some(124), ..DuelEntry::default() });
     let mut session = DuelSession::new(Arc::new(world), Arc::new(Mutex::new(hub)), 9);
     enter_session(&mut session, 1001);
+    common::win_janken(&mut session, 9);
     let m = Message::reply(0x200C).with("duelRequestName", Value::U32(0xD)).with("choice", Value::U32(1));
     let out = session.handle(&Packet::Message(m));
     assert_eq!(commands(&out).last(), Some(&NO_RESULT));
@@ -417,6 +402,7 @@ fn the_turn_order_is_taken_once() {
     hub.enter_duel(1001, DuelEntry { deck: Deck { main: vec![1; 40], ..Deck::default() }, npc_id: Some(124), ..DuelEntry::default() });
     let mut session = DuelSession::new(Arc::new(world), Arc::new(Mutex::new(hub)), 9);
     enter_session(&mut session, 1001);
+    common::win_janken(&mut session, 9);
     let choose = |s: &mut DuelSession| {
         let m = Message::reply(0x200C).with("duelRequestName", Value::U32(0xD)).with("choice", Value::U32(1));
         s.handle(&Packet::Message(m))
@@ -549,8 +535,7 @@ fn a_duel_entry_is_claimed_only_from_the_address_that_brought_it() {
     assert!(enter_session(&mut owner, 1001).is_empty(), "seated, waiting for the opponent");
     let theirs = DuelEntry { duel_id: Some(DUEL), opponent: Some(1001), best_of: 1, peer: Some(peer(2)), ..DuelEntry::default() };
     owner_hub.lock().unwrap().enter_duel(1002, theirs);
-    let (tx, _rx) = unbounded_channel();
-    let mut other = DuelSession::new(owner_world, owner_hub, 5).with_outbox(tx).with_peer(peer(2));
+    let mut other = DuelSession::new(owner_world, owner_hub, 5).with_peer(peer(2));
     assert_eq!(commands(&enter_session(&mut other, 1002)), [(1500, [0; 4])], "the janken begins: the thief took no seat");
 }
 

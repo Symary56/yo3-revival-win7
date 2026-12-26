@@ -545,9 +545,9 @@ redraw. The tab sends `{chat_str, chat_type: 5, to_id: 0}` (live), and only whil
 DLL sets 0 with the tab and -1 again at its end (Enter did nothing there, live 2026-12-24). In an NPC duel the server echoes it with chat type 5
 (`banter::PARTNER_CHAT`). It reaches the player's partner's chat (`npc_partner_chats`, `Hub::partner_said`, an
 `NpcChat::as_partner` whose model is told it is the player's partner), whose answers come back with chat type 5. On the
-NPC side, whoever plays now speaks: the leader's partner has its own lines (`Mind::tag_banter`, watching the same
+NPC side, whoever plays now speaks: the leader's partner has its own lines (`table/voices.rs`, watching the same
 messages; its lines are kept while it plays, `Said::who`). The Opponent tab's words go to the one playing
-(`DuelSession::tag_chat_turn` lends the hub that NPC's chat at each swap), and the one playing first greets.
+(`Voices::turn_to` lends the hub that NPC's chat at each swap), and the one playing first greets.
 
 **Status: confirmed** live (2026-12-11, scratch server, private display `:78`): an NPC duel showed Lobby, TRADE and
 Opponent, with Kaiba's greeting in the Opponent tab. After the fix, a line typed in the Opponent tab
@@ -1620,7 +1620,7 @@ were picked, the winner's turn-order dial counted down, it went first and the du
 Against the computer the slot stays 0 (the player is the only one waiting).
 
 **Against another player** (a matched duel: both entries carry the `duel_id`): both duel connections sit at one table
-(`table.rs`). 1500 goes to both once the second `0x200A` arrives; with both hands in, each client gets its own 1501
+(`table/`, where every kind of duel is played). 1500 goes to both once the second `0x200A` arrives; with both hands in, each client gets its own 1501
 (its result, the other's hand, its own) and the winner 1502 {1}, the loser 1502 {0}; a draw lets both scenes ask
 again. The winner's `0xD {choice}` gives each client its own 1503. One engine runs the duel, and each client has its
 own translator in which it is player 0 (`PlayerNum` 0, its deck first, `FirstPlayer` from its side): the engine's
@@ -2532,7 +2532,7 @@ the server's own words in the table's style (**guess**: the original's wording i
 **Destiny Draw** (#71, the `destiny-draw` setting, **guess**: the original game had it nowhere). With the setting on, a player whose
 Deck holds Destiny cards (the Destiny tag, `card_tags::destiny_cids`, by Konami id) gets the engine's skill `destiny_draw:CID,…`
 (`duel.rs` `destiny_skill`; `skills.lua`, like the heroes' Heart of the Cards, `bot::give_skills`), in NPC duels (`destiny_draw_applies`)
-between players (`table.rs`) and in tag duels (below), not in an event's duel (`Hub::is_event_duel`) or the Ultimate Match's computer match. At
+between players and in tag duels (below), not in an event's duel (`Hub::is_event_duel`) or the Ultimate Match's computer match. At
 EVENT_PREDRAW of their turn, with a draw to make, the skill unused, a Destiny card of their own in the Deck and the player in
 danger (`YO3Skill.Danger`), the core asks MSG_SELECT_YESNO with a description of the engine's own (pseudo card code `0x7FF00000`),
 which the engine adds as `description_text`: string 1 when they could lose next turn (`YO3Skill.BattleThreat`: the best order of
@@ -3215,7 +3215,7 @@ name goes to the cockpit movie's `_root.playerName<side>` (a server text, `dialo
 portrait shows who waits (their face through `img://`). Status **confirmed** (live: the partner's portrait, name and
 cards at each swap; no page fault).
 
-**Tag duels among people** (`front/tag_rooms.rs`, `tag_table.rs`; all of it **ours**, live 2026-12-24 with four headless
+**Tag duels among people** (`front/tag_rooms.rs`, `table/`; all of it **ours**, live 2026-12-24 with four headless
 clients, and with two people and two computers). The client has no request for a duel of four, so the pieces it has are
 reused:
 
@@ -3234,7 +3234,7 @@ reused:
   [client internals](client-internals.md#a-sides-hand-open-or-closed)). So `0x5F2`'s face carries `0x20000` (that side's hand is closed), and
   `0x5F4` a third value at phase 0 (1 the hand coming in is open, 2 closed, 0 as before).
 - *Portraits*: a client renders its own avatar and the matched opponent's only. Face slot `0xFFE`
-  (`tag_table::PLAYER_FACE`) is a person: our silhouette (`data/gfx/yo3_person-yours.png`, `-opponent`), and no cut-in.
+  (`table::PLAYER_FACE`) is a person: our silhouette (`data/gfx/yo3_person-yours.png`, `-opponent`), and no cut-in.
 - *Leaving*: the duel connection closing hands that seat to the duel bot. A team with nobody left loses (reason 14).
   Someone who never comes is replaced after `NO_SHOW` (90 s), or 10 s if they signed out; a game that arrives after that
   gets its duel's end at once and goes back to the map. If all the people are gone before it begins, the duel is off.
@@ -3292,7 +3292,7 @@ Status **confirmed** (unit tests in `tag.rs`; live).
 | `banlist?b=ID` | a banlist's cards for the lobby's Change Regulations: `default\|COPIES` of a card in no list, then `COPIES\|row\|<cid>_<art>` per listed card, in card-row order; `404` for one the server doesn't have |
 | `choose?l=ID&o=ID&p=ID` | the leader, its partner and the player's partner (NPC ids: character and level), saved per account in `server.db` (domain `tag_teams.json`); `400` unless all three are this server's NPC ids |
 
-An NPC duel against the saved leader at its level is a tag duel with the saved partners (`duel.rs`).
+An NPC duel against the saved leader at its level is a tag duel with the saved partners (`table/npc.rs`).
 
 **Card tags' routes** (Edit Deck, `card-tags.h`) go over the same relay (`/session/<cookie>/web/card-tags...`,
 `transport.rs` `card_tags_route`, `card_tags.rs` `answer`) for the account's player in the game (`409` when none is

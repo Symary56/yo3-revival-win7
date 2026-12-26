@@ -506,7 +506,7 @@ answered …`: make that move on the client. The first answer that differs ends 
 differs from the recording's`) and the bot plays on. The header's `teams` (since this aid) says which side was the
 player; for older recordings the server tells by which side's cards are not the NPC's deck. A replayed duel takes no
 tag partners: the player's Tag Duel Hall choice and `--duel-tag` are ignored while it runs. Tested by
-`tests/duel_replay.rs` and `duel.rs` `a_replayed_duel_takes_no_tag_partners`.
+`tests/duel_replay.rs` and `table/npc.rs` `a_replayed_duel_takes_no_tag_partners`.
 Replay exercises the engine, not mouse input or pixels. Use focused live checks for remaining UI behavior.
 
 After translator or engine changes, run the full duel check: its 240 self-played duels compare modeled client and
@@ -832,12 +832,27 @@ fresh deals ([the record](history.md#2026-12-25--how-smart-are-the-npcs-the-bot-
 Protocol and UI monkeys are documented in the
 [working guide](https://github.com/usersina/yo3-revival/blob/main/AGENTS.md#commands).
 
+### One table for every duel
+
+Every duel is played at a `Table` (`crates/yo3-server/src/table/`), whoever sits there: four seats, two teams, one rules
+engine, a view of the duel per person. A kind of duel is a seat plan (`plan.rs`) and a few settings (`Rules` in `mod.rs`),
+and nothing else tells them apart: a new kind gets a plan and rules, never a loop of its own (a test,
+`no_other_code_runs_a_duel`, holds that). The files follow a duel: `janken.rs`, `opening.rs`, `Table::advance` in `mod.rs`,
+`ending.rs`; `voices.rs` and `npc.rs` are what a character brings, `watch.rs` the spectators, `debug.rs` the `!dev`
+commands. Two things to keep:
+
+- *Everything a game is sent goes through its outbox in `Table::flush`, under the table's lock.* A message handed back to a
+  connection to send after the lock is gone could reach the client after what the other player's connection sent since.
+- *The hub is locked after the table, never before it.* Code that holds the hub collects the tables first, lets go, then
+  locks them.
+
+Before changing it, keep a run of the duel transcripts (above) and compare after.
+
 ### A slow NPC (#122)
 
 A brain that may take seconds to decide (a language model's, #121) says so through `Brain::slow(&prompt)`. Before such a
-decision `DuelSession::advance_after` sends the steps decided so far through the duel connection's outbox, then goes on;
-the rest leaves as the reply to the request being handled. Both go through the same outbox in order (`net.rs` sends the
-handler's replies after it returns), so the pieces and the reply put together are what one batch would have been.
+decision the table (`Table::decide`) sends the steps decided so far through the duel connection's outbox, then goes on; the
+rest leaves the same way once the player is asked, so the pieces put together are what one batch would have been.
 `settle_positions` and the duel check run per piece, and `banter`'s times count from when the client will have played the
 pieces sent before (`send_piece`). The duel bot is never slow, so nothing changes for it.
 

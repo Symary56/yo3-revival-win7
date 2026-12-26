@@ -711,14 +711,14 @@ impl FrontSession {
             }
         };
         let me = self.player().clone();
-        let duel = { self.hub().dev_duels.get(&me.player_id).and_then(std::sync::Weak::upgrade) };
-        let Some(duel) = duel else {
+        let duel = self.hub().dev_duel(me.player_id);
+        let Some((table, seat)) = duel else {
             return vec!["You are in no debug duel: start a duel (debug-duels must be on when it starts).".into()];
         };
         if field {
-            return duel.locked().dev_field();
+            return table.locked().dev_field(seat).0;
         }
-        let said = duel.locked().dev(commands);
+        let said = table.locked().dev(seat, commands);
         tracing::info!(player = me.player_id, "[dev] {}: {arg} ({said})", me.name);
         vec![said]
     }

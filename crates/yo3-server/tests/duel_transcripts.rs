@@ -436,6 +436,9 @@ fn tag(seed: u64, seats: &str, change: impl Fn(&mut World)) -> Option<Play> {
         p.enter(YOU + g as u32, DuelEntry { deck: deck(seed * 100 + g as u64), duel_id: Some(id), hints: g == 0, ..DuelEntry::default() });
     }
     for g in 0..people.len() { p.connect(g, seed + g as u64, 1 - g as u32 % 2); }
+    // Whoever plays on for someone who left looks ahead for as long as it has time, which a busy machine changes.
+    let table = p.server.hub.lock().unwrap().table(id).expect("the table");
+    table.lock().unwrap().play_style(&serde_json::json!({ "brain": "rules" }));
     Some(p)
 }
 

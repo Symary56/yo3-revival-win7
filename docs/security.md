@@ -45,7 +45,7 @@ reviewed against the real VPS behind nginx.
 | Area | Code |
 | --- | --- |
 | TLS account requests and their throttle | `transport.rs`, `account_ops.rs`, `logins.rs`, `auth.rs`, `accounts.rs`, `yo3-tunnel` |
-| The game protocol from an authenticated client: sizes, other players' ids, trade, mail, chat, shop, BP, rentals, teams | `front.rs`, `trade.rs`, `mail.rs`, `shop.rs`, `social.rs`, `rental.rs`, `teams.rs`, `duel.rs`, `yo3-proto` |
+| The game protocol from an authenticated client: sizes, other players' ids, trade, mail, chat, shop, BP, rentals, teams | `front.rs`, `trade.rs`, `mail.rs`, `shop.rs`, `social.rs`, `rental.rs`, `teams.rs`, `duel.rs`, `table/`, `yo3-proto` |
 | The loopback HTTP port: admin API, panel session, CSRF and roles, `/web` pages, duel logs | `net.rs`, `api.rs`, `panel.rs`, `web.rs`, `admin.rs` |
 | The launcher: local proxy and cookie, credential vault, updater, `yo3revival://` invite links, Report a problem | `yo3-launcher`, `yo3-desktop` (`updates`, `multiplayer.rs`, `reports.rs`, `bug_*`, `privileged.rs`) |
 | Secrets and personal data in logs | `log.rs`, `recent.rs`, `yo3-tunnel/src/diagnostics.rs`, `tracing` calls |

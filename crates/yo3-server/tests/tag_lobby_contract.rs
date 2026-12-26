@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use common::{Client, Server, one, req_with};
 use yo3_proto::{Message, Value};
 use yo3_server::front::{Deck, REVIVAL_TAG, World};
-use yo3_server::tag_table::TagSeat;
+use yo3_server::table::TagSeat;
 
 fn texts(messages: &[Message]) -> Vec<String> {
     messages.iter().filter(|m| m.request() == Some(REVIVAL_TAG)).filter_map(|m| m.get("tag")?.as_str()).collect()

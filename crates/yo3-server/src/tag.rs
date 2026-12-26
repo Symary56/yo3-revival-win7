@@ -4,7 +4,7 @@
 //! `/web/tag/roster` through the launcher's relay and saves the player's four seats at `/web/tag/choose`. Its partner and
 //! the opponents are NPC ids: a character's slot picks the portrait and name, its level (`id - 120 - 3 * slot`) the deck,
 //! as Kaiba Corporation lists them. An NPC duel against the chosen leader at that level is then a tag duel
-//! (`duel.rs`, `DuelSession::engine_opening`).
+//! (`Table::against_character`).
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -161,7 +161,7 @@ pub fn roster(world: &World, choice: Option<Choice>, you: Option<&str>, banlist:
         out.push_str(&format!("banlist|{id}|{}\n", clean(&name)));
     }
     out.push_str(&format!("mine|{banlist}\n"));
-    // As an NPC duel starts (duel.rs): the testing LP, else the live setting.
+    // As an NPC duel starts (table/opening.rs): the testing LP, else the live setting.
     out.push_str(&format!("turn|{}\n", world.settings.now().turn_seconds));
     out.push_str(&format!("lp|{}\n", world.test_lp.unwrap_or_else(|| world.settings.now().start_lp)));
     out

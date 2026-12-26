@@ -78,6 +78,17 @@ pub fn against(style: &Json, avatar: &[u8]) -> Json {
     style
 }
 
+/// A character's style without its hidden powers (Pegasus' sight, the heroes' skills), which are for duels against it
+/// alone: how it plays in a tag duel among people.
+pub fn without_powers(style: Option<&Json>) -> Json {
+    let mut style = style.cloned().unwrap_or(Json::Null);
+    if let Some(s) = style.as_object_mut() {
+        s.remove("sees");
+        s.remove("skills");
+    }
+    style
+}
+
 /// The style of the NPC named `name` (crates/yo3-engine's bot::Style and its skills); an NPC not listed plays the
 /// default (null).
 pub fn style(name: &str) -> Json {

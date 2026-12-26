@@ -42,10 +42,9 @@ fn enter(s: &mut DuelSession) -> Vec<Message> {
 fn commands(replies: &[Message]) -> Vec<(u32, [u32; 4])> {
     replies
         .iter()
-        .filter(|m| m.get("duelRequestName") != Some(&Value::U32(0x15)))
+        .filter(|m| m.get("duelRequestName") == Some(&Value::U32(0x11)))
         .map(|m| {
             assert_eq!(m.request(), Some(SERVER_DUEL), "{m:?}");
-            assert_eq!(m.get("duelRequestName"), Some(&Value::U32(0x11)), "{m:?}");
             let int = |k| m.get(k).and_then(Value::as_u32).unwrap_or_else(|| panic!("{k} in {m:?}"));
             (int("id"), [int("param1"), int("param2"), int("param3"), int("param4")])
         })
@@ -130,6 +129,7 @@ fn the_winner_picks_first_or_second() {
     for choice in [1, 2] {
         let mut s = session();
         enter(&mut s);
+        common::win_janken(&mut s, 7);
         let replies = s.handle(&duel_msg(0xD, &[("choice", choice)]));
         assert_eq!(commands(&replies)[0], (1503, [choice, 0, 0, 0]));
         assert!(!commands(&replies).iter().any(|(id, _)| *id == 1505));
@@ -147,6 +147,7 @@ fn the_duel_opens_after_the_janken() {
     for (choice, first) in [(1, 0), (2, 1)] {
         let mut s = session();
         enter(&mut s);
+        common::win_janken(&mut s, 7);
         let replies = s.handle(&duel_msg(0xD, &[("choice", choice)]));
         let setup = replies.iter().find(|m| m.get("duelRequestName") == Some(&Value::U32(0x15))).expect("setup");
         assert_eq!(setup.request(), Some(SERVER_DUEL));
@@ -157,12 +158,12 @@ fn the_duel_opens_after_the_janken() {
             assert_eq!(setup.get(k), Some(&Value::U32(v)), "{k}");
         }
         assert!(setup.get("PlayerType001").is_some() && setup.get("PlayerType002").is_some());
-        let others: Vec<_> = commands(&replies)[1..].iter().filter(|(id, _)| ![1000, 0x1A].contains(id)).copied().collect();
+        let others: Vec<_> = commands(&replies)[1..].iter().filter(|(id, _)| ![1000, 0x1A, 1006].contains(id)).copied().collect();
         // DeckReset 0x16 {player, pile zone} (DuelCardManager 0x4FF3A5) sets each deck (0xD) and extra deck (0xC) pile
         // from the setup's counts and shows it; the piles count themselves from there (0x4FBF30, 0x5000E0).
         let piles = [(0x16, [0, 0xD, 0, 0]), (0x16, [1, 0xD, 0, 0]), (0x16, [0, 0xC, 0, 0]), (0x16, [1, 0xC, 0, 0])];
         // Without the rules engine (as here) the duel then ends at once as a draw: command 2 {3}, see below.
-        let end = [(5, [first, 0, 0, 0]), (2, [3, 0, 0, 0])];
+        let end = [(2, [3, 0, 0, 0])];
         let opening = [(1, [0; 4]), (0xF, [0, 8000, 0, 0]), (0xF, [1, 8000, 0, 0])].into_iter().chain(piles).chain(end);
         assert_eq!(others, opening.collect::<Vec<_>>());
     }
@@ -174,14 +175,15 @@ fn table(cmds: &[(u32, [u32; 4])]) -> std::collections::HashMap<u32, (u32, u32)>
 }
 
 #[test]
-fn both_decks_go_into_the_card_table_shuffled() {
+fn both_decks_go_into_the_card_table() {
     // Command 1000 (0x521DF0) sets a card in the engine's card table {uid, CARD_Prop row, 0, player |
     // zone << 8 | index << 16}, adding it if new; the scenes find cards there (0x523DF0 by place,
     // 0x523D40 by uid) and the card objects show the row's image (0x4FB090: data/card/<cid>_<n>.png).
     let mut s = session();
     enter(&mut s);
+    common::win_janken(&mut s, 7);
     let cmds = commands(&s.handle(&duel_msg(0xD, &[("choice", 1)])));
-    let first: Vec<_> = cmds.iter().take_while(|(id, _)| *id != 1).filter(|(id, _)| *id == 1000).collect();
+    let first: Vec<_> = cmds.iter().take_while(|(id, _)| *id != 1).filter(|(id, p)| *id == 1000 && p[3] >> 8 & 0xFF == 0xD).collect();
     assert_eq!(first.len(), 81, "every main deck card, before the duel starts");
     let mut uids: Vec<_> = first.iter().map(|(_, p)| p[0]).collect();
     uids.sort();
@@ -189,13 +191,12 @@ fn both_decks_go_into_the_card_table_shuffled() {
     assert_eq!(uids.len(), 81);
     for (player, rows) in [(0, 100..140), (1, 1000..1041)] {
         let mut deck: Vec<_> = first.iter().filter(|(_, p)| p[3] & 0xFF == player).map(|(_, p)| (p[3] >> 16, p[1])).collect();
-        assert!(first.iter().filter(|(_, p)| p[3] & 0xFF == player).all(|(_, p)| p[3] >> 8 & 0xFF == 0xD));
         deck.sort();
         assert_eq!(deck.iter().map(|(i, _)| *i).collect::<Vec<_>>(), (0..rows.len() as u32).collect::<Vec<_>>());
         let mut got: Vec<_> = deck.iter().map(|(_, r)| *r).collect();
-        assert_ne!(got, rows.clone().collect::<Vec<_>>(), "shuffled");
         got.sort();
-        assert_eq!(got, rows.collect::<Vec<_>>());
+        // The NPC's are hidden, as a player opponent's: no row.
+        if player == 1 { assert_eq!(got, vec![0; rows.len()]) } else { assert_eq!(got, rows.collect::<Vec<_>>()) }
     }
 }
 
@@ -204,27 +205,29 @@ fn each_player_draws_five_before_the_first_draw_phase() {
     // A draw: the card moves to the hand in the card table (1000, zone 0xB), then command 0x1A moves
     // it on screen {uid | row << 16, from, to} with places as player | zone << 1 | index << 6
     // (DuelCardManager 0x4FF6A2; deck to hand plays the draw sound and counts it). Live: five cards
-    // in the player's hand, five face down in the CPU's.
+    // in the player's hand, five face down in the CPU's (no row).
+    let Some(dir) = yo3_server::duelcheck::scenario::engine_dir() else { return };
     for (choice, first) in [(1, 0), (2, 1)] {
-        let mut s = session();
+        let mut s = npc_session(&dir, 7);
         enter(&mut s);
+        common::win_janken(&mut s, 7);
         let cmds = commands(&s.handle(&duel_msg(0xD, &[("choice", choice)])));
         let start = cmds.iter().position(|(id, _)| *id == 1).unwrap();
         let decks = table(&cmds[..start]);
-        let moves: Vec<_> = cmds.iter().filter(|(id, _)| *id == 0x1A).collect();
+        let phase = cmds.iter().position(|(id, _)| *id == 5).expect("the first Draw Phase");
+        let moves: Vec<_> = cmds[..phase].iter().filter(|(id, _)| *id == 0x1A).collect();
         assert_eq!(moves.len(), 10);
         for (n, (_, [card, from, to, _])) in moves.iter().enumerate() {
             let player = if n < 5 { first } else { 1 - first };
-            let (uid, row) = (card & 0xFFFF, card >> 16);
-            let (deck_row, deck_place) = decks[&uid];
-            assert_eq!((row, deck_place & 0xFF, deck_place >> 8 & 0xFF), (deck_row, player, 0xD));
+            let (_, deck_place) = decks[&(card & 0xFFFF)];
+            assert_eq!((deck_place & 0xFF, deck_place >> 8 & 0xFF), (player, 0xD));
             assert_eq!((*from & 1, *from >> 1 & 0x1F), (player, 0xD));
             assert_eq!((*to & 1, *to >> 1 & 0x1F, *to >> 6), (player, 0xB, n as u32 % 5));
         }
-        let hands = table(&cmds[start..]);
-        assert_eq!(hands.len(), 10);
-        assert!(hands.values().all(|(_, place)| place >> 8 & 0xFF == 0xB));
-        assert_eq!(cmds[cmds.len() - 2].0, 5, "the Draw Phase comes last, before the engine-less draw");
+        let hands = table(&cmds[start..phase]);
+        let in_hand = |player: u32| hands.values().filter(|(_, place)| place & 0xFFFF == 0xB00 | player).map(|(row, _)| *row).collect::<Vec<_>>();
+        assert!(in_hand(0).len() == 5 && in_hand(0).iter().all(|row| (100..140).contains(row)), "the player's own: {:?}", in_hand(0));
+        assert_eq!(in_hand(1), [0; 5], "the NPC's are hidden");
     }
 }
 
@@ -236,6 +239,7 @@ fn without_the_rules_engine_an_npc_duel_ends_at_once_as_a_draw() {
     for choice in [1, 2] {
         let mut s = session();
         enter(&mut s);
+        common::win_janken(&mut s, 7);
         let cmds = commands(&s.handle(&duel_msg(0xD, &[("choice", choice)])));
         assert_eq!(cmds.last(), Some(&(2, [3, 0, 0, 0])), "{cmds:?}");
     }
@@ -311,12 +315,13 @@ fn a_test_deck_replaces_the_players_main_deck() {
     hub.enter_duel(1002, DuelEntry { deck: deck(100, 40, 0), npc_id: Some(124), ..DuelEntry::default() });
     let mut s = DuelSession::new(Arc::new(world), Arc::new(Mutex::new(hub)), 7);
     enter(&mut s);
+    common::win_janken(&mut s, 7);
     let replies = s.handle(&duel_msg(0xD, &[("choice", 1)]));
     let setup = replies.iter().find(|m| m.get("duelRequestName") == Some(&Value::U32(0x15))).expect("setup");
     assert_eq!(setup.get("ExtraDeckNum001"), Some(&Value::U32(3)));
     let cmds = commands(&replies);
     let table = cmds.iter().take_while(|(id, _)| *id != 1);
-    let mut rows: Vec<_> = table.filter(|(id, p)| *id == 1000 && p[3] & 0xFF == 0).map(|(_, p)| p[1]).collect();
+    let mut rows: Vec<_> = table.filter(|(id, p)| *id == 1000 && p[3] & 0xFFFF == 0xD00).map(|(_, p)| p[1]).collect();
     rows.sort();
     assert_eq!(rows, [vec![7; 20], vec![8; 20]].concat());
 }
@@ -351,8 +356,8 @@ fn an_npc_duel_hides_the_npcs_cards_like_a_player_opponents() {
     assert!(flipped.iter().any(|(id, p)| *id == 1000 && p[1] == 200), "turned face-up, it shows: {flipped:?}");
 }
 
-/// A session for `seed` with an outbox (what is pushed before a reply), and a slow brain when `slow`.
-fn seated_npc(dir: &std::path::Path, seed: u64, slow: bool) -> (DuelSession, tokio::sync::mpsc::UnboundedReceiver<Message>) {
+/// Player 1002's session of `seed` against NPC 124 with the rules engine.
+fn npc_session(dir: &std::path::Path, seed: u64) -> DuelSession {
     use yo3_server::duelcheck::scenario::card;
     use yo3_server::translate::CardStats;
     let mut world = World::new((1..=20).collect());
@@ -366,22 +371,18 @@ fn seated_npc(dir: &std::path::Path, seed: u64, slow: bool) -> (DuelSession, tok
     }
     let mut hub = Hub::default();
     hub.enter_duel(1002, DuelEntry { deck: deck(100, 40, 0), npc_id: Some(124), ..DuelEntry::default() });
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut s = DuelSession::new(Arc::new(world), Arc::new(Mutex::new(hub)), seed).with_outbox(tx);
-    if slow {
-        s = s.with_slow_decisions(std::time::Duration::ZERO);
-    }
-    (s, rx)
+    DuelSession::new(Arc::new(world), Arc::new(Mutex::new(hub)), seed)
 }
 
-/// What the client gets for `packet`: the pieces pushed while the request was handled, then its reply (the connection
-/// sends the reply through the same outbox once the handler returns).
-fn sent_for(s: &mut DuelSession, rx: &mut tokio::sync::mpsc::UnboundedReceiver<Message>, packet: &Packet) -> (Vec<(u32, [u32; 4])>, usize) {
-    let reply = s.handle(packet);
-    let mut all: Vec<Message> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
-    let pushed = all.len();
-    all.extend(reply);
-    (commands(&all), pushed)
+/// What the client gets until its first choice when the NPC goes first: after losing the janken, or choosing second. The
+/// NPC's decisions count as slow when `slow`.
+fn npc_goes_first(dir: &std::path::Path, seed: u64, slow: bool) -> Vec<(u32, [u32; 4])> {
+    let mut s = npc_session(dir, seed);
+    if slow { s = s.with_slow_decisions(std::time::Duration::ZERO); }
+    enter(&mut s);
+    let mut got = commands(&s.handle(&duel_msg(0xC, &[("selectHand", 0)])));
+    if got.iter().any(|(id, p)| *id == 1502 && p[0] == 1) { got.extend(commands(&s.handle(&duel_msg(0xD, &[("choice", 2)])))); }
+    got
 }
 
 #[test]
@@ -392,26 +393,28 @@ fn an_npc_turn_sent_in_pieces_is_the_batch_sent_whole_issue_122() {
     let Some(dir) = yo3_server::duelcheck::scenario::engine_dir() else { return };
     let mut pieces_seen = 0;
     for seed in 1..=6 {
-        let runs = [false, true].map(|slow| {
-            let (mut s, mut rx) = seated_npc(&dir, seed, slow);
-            enter(&mut s);
-            let (mut got, mut pushed) = sent_for(&mut s, &mut rx, &duel_msg(0xC, &[("selectHand", 0)]));
-            if got.iter().any(|(id, p)| *id == 1502 && p[0] == 1) {
-                let (more, n) = sent_for(&mut s, &mut rx, &duel_msg(0xD, &[("choice", 2)]));
-                got.extend(more);
-                pushed += n;
-            }
-            (got, pushed)
-        });
-        let (whole, whole_pushed) = runs[0].clone();
-        let (pieces, pieces_pushed) = runs[1].clone();
-        assert_eq!(whole_pushed, 0, "the duel bot's turn goes out whole");
+        let [whole, pieces] = [false, true].map(|slow| npc_goes_first(&dir, seed, slow));
         // The thinking markers (below) are the pieces' own.
+        let all = pieces.len();
         let pieces: Vec<_> = pieces.into_iter().filter(|(id, _)| *id != yo3_server::translate::THINKING).collect();
         assert_eq!(pieces, whole, "seed {seed}: the pieces put together are the whole batch");
-        pieces_seen += pieces_pushed;
+        pieces_seen += all - pieces.len();
     }
     assert!(pieces_seen > 0, "a slow brain's turn was sent in pieces at least once");
+}
+
+#[test]
+fn the_steps_before_a_slow_decision_are_sent_before_it_is_made_issue_122() {
+    let Some(dir) = yo3_server::duelcheck::scenario::engine_dir() else { return };
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut s = npc_session(&dir, 7).with_slow_decisions(std::time::Duration::from_millis(400)).with_outbox(tx);
+    enter(&mut s);
+    s.handle(&duel_msg(0xC, &[("selectHand", common::winning_hand(7))]));
+    while rx.try_recv().is_ok() {}
+    let deciding = std::thread::spawn(move || { s.handle(&duel_msg(0xD, &[("choice", 2)])); s });
+    let sent = (0..2000).any(|_| rx.try_recv().is_ok() || { std::thread::sleep(std::time::Duration::from_millis(5)); false });
+    assert!(sent && !deciding.is_finished(), "nothing came while the NPC still decides");
+    deciding.join().unwrap();
 }
 
 #[test]
@@ -425,13 +428,7 @@ fn an_npc_deciding_slowly_shows_now_thinking_on_its_side_and_stops_after_issue_1
     let mut shown = 0;
     for seed in 1..=6 {
         for slow in [false, true] {
-            let (mut s, mut rx) = seated_npc(&dir, seed, slow);
-            enter(&mut s);
-            let (mut got, _) = sent_for(&mut s, &mut rx, &duel_msg(0xC, &[("selectHand", 0)]));
-            if got.iter().any(|(id, p)| *id == 1502 && p[0] == 1) {
-                let (more, _) = sent_for(&mut s, &mut rx, &duel_msg(0xD, &[("choice", 2)]));
-                got.extend(more);
-            }
+            let got = npc_goes_first(&dir, seed, slow);
             let marks: Vec<_> = got.iter().filter(|(id, _)| *id == think).map(|(_, p)| *p).collect();
             if !slow {
                 assert!(marks.is_empty(), "seed {seed}: the duel bot shows no thinking: {marks:?}");

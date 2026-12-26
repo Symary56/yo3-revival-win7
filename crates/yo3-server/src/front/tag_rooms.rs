@@ -1,6 +1,6 @@
 //! Tag duels among people (#97): the rooms where they are put together, and their start. A room is a lobby on each
 //! person's screen (`tag_lobby`), or the chat's `tagduel` command for someone without it: they wait in Auto Duel, which
-//! every client takes a match from (`0x1978`). The room then becomes one duel ([`crate::tag_table`]); a lobby's stays for
+//! every client takes a match from (`0x1978`). The room then becomes one duel ([`crate::table`]); a lobby's stays for
 //! the next one.
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use yo3_proto::{Message, Value};
 
 use super::{Hub, LINKED_DUEL, Match, Player, SINGLE_MODE, Waiting, World, chat_note, duel_over_uncounted};
 use crate::lock::Locked;
-use crate::tag_table::{TagPlan, TagSeat};
+use crate::table::{TagPlan, TagSeat};
 
 /// How long an invitation waits for its answer.
 pub const INVITE: Duration = Duration::from_secs(120);
@@ -653,7 +653,7 @@ impl Hub {
     }
 
     /// Whether any tag duel's table is kept (tests).
-    pub fn tag_tables_left(&self) -> bool { !self.tag_tables.is_empty() }
+    pub fn tag_tables_left(&self) -> bool { !self.tables.is_empty() }
 
     /// The seats of tag duel `duel_id`, none for any other duel.
     pub fn tag_plan(&self, duel_id: u32) -> Option<TagPlan> {

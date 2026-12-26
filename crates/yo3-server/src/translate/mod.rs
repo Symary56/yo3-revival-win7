@@ -30,6 +30,7 @@ mod reach;
 mod texts;
 
 use cpu::*;
+pub(crate) use cpu::cpu_answer;
 use moves::*;
 use texts::*;
 pub use answers::surrender_commands;

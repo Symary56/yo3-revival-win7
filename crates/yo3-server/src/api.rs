@@ -646,23 +646,23 @@ impl Api {
                     return Err("debug-duels is off: `set debug-duels on`, then start a duel".into());
                 }
                 let player = hub.locked().online_player_named(who).ok_or_else(|| format!("{who:?} is not online"))?;
-                let duel = { hub.locked().dev_duels.get(&player).and_then(std::sync::Weak::upgrade) };
-                let duel = duel.ok_or_else(|| format!("{who} is in no debug duel (start a duel while debug-duels is on)"))?;
+                let duel = hub.locked().dev_duel(player);
+                let (table, seat) = duel.ok_or_else(|| format!("{who} is in no debug duel (start a duel while debug-duels is on)"))?;
                 let lines = if line.trim().eq_ignore_ascii_case("field") {
                     // The command line gets the whole line, both Decks and Extra Decks too.
-                    let (mut lines, whole) = duel.locked().dev_field_whole();
+                    let (mut lines, whole) = table.locked().dev_field(seat);
                     if !whole.is_empty() { lines.retain(|l| !l.starts_with("Both Decks")); lines.push(whole) }
                     lines
                 } else {
                     let commands = crate::devduel::parse(line, &world.card_names)?;
-                    vec![duel.locked().dev(commands)]
+                    vec![table.locked().dev(seat, commands)]
                 };
                 tracing::info!(player, "[dev] (command line) {who}: {line} ({})", lines.join(" "));
                 Ok((json!({ "lines": lines, "message": lines.join("\n") }), None, None))
             }
             Op::Status => {
                 let (players, online, duels) = match &self.hub {
-                    Some(hub) => { let hub = hub.locked(); (json!(hub.manager_players()), hub.online(), hub.tables.len() + hub.tag_tables.len()) }
+                    Some(hub) => { let hub = hub.locked(); (json!(hub.manager_players()), hub.online(), hub.tables.len()) }
                     None => (json!([]), 0, 0),
                 };
                 let backup = self.data_dir.as_deref().and_then(last_backup);

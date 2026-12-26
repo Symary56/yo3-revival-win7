@@ -142,26 +142,6 @@ pub fn voice(name: &str) -> Option<Box<dyn Voice>> {
     crate::banter::LinesVoice::of(name).map(|v| Box::new(v) as Box<dyn Voice>)
 }
 
-/// One NPC seat's mind through one duel: its brain, and its voice with the moments it speaks at (`banter`), its npc_id
-/// and name for the chat window.
-pub struct Mind {
-    pub brain: Box<dyn Brain>,
-    pub banter: Option<(crate::banter::Banter, u32, String)>,
-    /// A tag duel's NPC leader's partner's voice (#97): it watches the duel as the leader's does, and its lines are the
-    /// ones said while it plays.
-    pub tag_banter: Option<(crate::banter::Banter, u32, String)>,
-    /// A tag duel's player's own partner's voice (#97): it watches the duel for its end only, and says its `win` or
-    /// `lose` line in the partners' tab (its other words are the language model's, `Duel::tag_chats`).
-    pub mine_banter: Option<(crate::banter::Banter, u32, String)>,
-}
-
-impl Default for Mind {
-    /// The duel bot with no style and no voice: before a duel starts, and an NPC the client names but we don't know.
-    fn default() -> Mind {
-        Mind { brain: brain(&Json::Null), banter: None, tag_banter: None, mine_banter: None }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,7 +154,7 @@ mod tests {
             assert_eq!(voice(&c.name).map(|v| v.name()), Some("lines"), "{}", c.name);
         }
         assert!(voice("Someone Else").is_none(), "an NPC with no lines says nothing");
-        assert_eq!(Mind::default().brain.name(), "engine");
+        assert_eq!(brain(&Json::Null).name(), "engine", "an NPC the client names but we don't know");
     }
 
     #[test]

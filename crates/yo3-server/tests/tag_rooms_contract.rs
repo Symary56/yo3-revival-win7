@@ -9,7 +9,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use yo3_proto::{Message, Value};
 use yo3_server::duel::DuelSession;
 use yo3_server::front::{Deck, DuelEntry, World};
-use yo3_server::tag_table::TagSeat;
+use yo3_server::table::TagSeat;
 
 fn say(c: &mut Client, text: &str) -> Vec<String> {
     lines(&c.send(req_with(0x2134, &[("chat_type", Value::U32(0)), ("to_name", Value::text("Server")), ("chat_str", Value::text(text))])))
