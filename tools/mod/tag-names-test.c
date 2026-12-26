@@ -42,6 +42,16 @@ int main(void) {
     assert(!strcmp(told,"Yami Yugi and Tea"));
     yo3_tag_name_part(told,10,words); yo3_tag_name_part(told,4000,words);
     assert(told[YO3_TAG_NAME]=='x' && !strcmp(told,"Yami Yugi and Tea"));
+    /* An avatar in parts is the one the lobby told in hex; a part missing or too much of it is none. */
+    Yo3TagLooks got; unsigned char raw[84]; unsigned part[3]; int whole=0;
+    char lobby[165]; unsigned short a[YO3_TAG_AVATAR], b[YO3_TAG_AVATAR]; unsigned na, nb;
+    memset(&got,0,sizeof got); memset(raw,0,sizeof raw);
+    for(unsigned i=0;i<82;++i) { raw[i]=(unsigned char)(i*7+3); snprintf(lobby+i*2,3,"%02x",raw[i]); }
+    for(unsigned i=0;i<7;++i) { assert(!whole); memcpy(part,raw+i*12,12); whole=yo3_tag_avatar_part(&got,1|i<<8|82u<<16,part); }
+    assert(whole && !strcmp(got.hex,lobby));
+    assert(yo3_tag_avatar(got.hex,a,&na) && yo3_tag_avatar(got.hex,a,&na)==yo3_tag_avatar(lobby,b,&nb) && na==41 && !memcmp(a,b,82));
+    yo3_tag_avatar_part(&got,82u<<16,part);
+    assert(!yo3_tag_avatar_part(&got,2u<<8|82u<<16,part) && !yo3_tag_avatar_part(&got,0xffffu<<16,part) && !yo3_tag_avatar_part(&got,0,part));
     puts("tag names: ok");
     return 0;
 }

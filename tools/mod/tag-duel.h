@@ -26,7 +26,7 @@ static int tag_partner_talking;
 static void (*tag_partner_end_hook)(void);
 #define YO3_TAG_NPC 0x10000u
 /* The face slot of a partner who is a person (a tag duel among people, crates/yo3-server/src/table/mod.rs PLAYER_FACE):
- * the game renders only its own avatar and the matched opponent's: theirs we have it render from the lobby, tag-faces.h, or
+ * the game renders only its own avatar and the matched opponent's: theirs we have it render, tag-faces.h; until then
  * they are our silhouette (art/tag-duel/person-*), and they have no cut-in (the side's model is the leader's, who isn't playing). */
 #define YO3_TAG_PERSON 0xffeu
 #define YO3_TAG_SILENT (-1)
@@ -53,14 +53,23 @@ static void *tag_texture(const char *path) {
 }
 
 #include "tag-faces.h"
+/* A duel's partners as it told them (0x5FA), by side, and what is left to draw of them. */
+static Yo3TagLooks tag_looks[2];
+static unsigned tag_looks_face[2];
 /* The picture of a side's person at `place` of tag_who, expression `n`: their rendered face, or our silhouette. */
 static const char *tag_person_face(int place, unsigned side, unsigned n, char *out, size_t size) {
     const char *face=tag_who_known && place>=0 && tag_face_there(tag_who.face[place])?tag_face_name(tag_who.face[place],side,n,out,size):NULL;
     if(!face) snprintf(out,size,"%s",YO3_TAG_PERSON_FACE(side));
     return out;
 }
+/* The picture of a side's partner who is a person. */
+static const char *tag_partner_picture(unsigned side, unsigned n, char *out, size_t size);
 /* The duel's partner of a side in tag_who: yours is the other of your team, theirs their leader's partner. */
 static int tag_partner_place(unsigned side) { return side?3:tag_who.you^1; }
+static const char *tag_partner_picture(unsigned side, unsigned n, char *out, size_t size) {
+    if(tag_face_there(tag_looks_face[side])) return tag_face_name(tag_looks_face[side],side,n,out,size);
+    return tag_person_face(tag_partner_place(side),side,n,out,size);
+}
 
 /* 0x4F81D0 with its registers: EBX the face object, EDI the side, EAX the side's current face. */
 void tag_redraw_thunk(void *faces, unsigned side, unsigned face);
@@ -434,10 +443,14 @@ static void tag_cutin_install(void) {
 
 /* A replay's partners by name (0x5F9): the server's texts aren't kept in its log. */
 static char tag_replay_names[2][YO3_TAG_NAME];
+/* Each side's last 0x5F2, shown again once its partner's face is there. */
+static uint32_t tag_told[2][4];
+static int tag_told_silhouette[2];
 /* What the last duel's commands left is not this one's. */
 static void tag_scene(void *scene) {
     if(tag_faces_scene==scene) return;
     memset(tag_saved,0,sizeof tag_saved); memset(tag_partner_face,0,sizeof tag_partner_face); memset(tag_replay_names,0,sizeof tag_replay_names);
+    memset(tag_looks,0,sizeof tag_looks); memset(tag_looks_face,0,sizeof tag_looks_face); memset(tag_told,0,sizeof tag_told);
     tag_faces_scene=scene;
 }
 void tag_name_command(const uint32_t *params, void *scene) {
@@ -453,6 +466,7 @@ void tag_duel_command(const uint32_t *params, void *scene) {
     if(tag_partner_end_hook) tag_partner_end_hook();
     unsigned side=params[0]&1, face=params[1], slot=params[2], wait_slot=params[3]&0xffff, partner=params[3]>>16;
     tag_scene(scene);
+    memcpy(tag_told[side],params,sizeof tag_told[side]);
     if(face&YO3_TAG_HIDDEN) tag_hand_open(side,0);
     BYTE *cockpit=*(BYTE **)((BYTE *)scene+0x8c);
     BYTE *duel=cockpit?*(BYTE **)(cockpit+0x38):NULL;
@@ -465,7 +479,7 @@ void tag_duel_command(const uint32_t *params, void *scene) {
         for(int i=0;i<5;++i) {
             /* On the player's side the mirrored face (the launcher's `r` copy), looking right at the opponents. */
             char path[64]; snprintf(path,sizeof path,side?"data/face/np%03uf%d.png":"data/face/np%03uf%dr.png",TAG_SLOT(partner),i);
-            if(TAG_SLOT(partner)==YO3_TAG_PERSON) tag_person_face(tag_partner_place(side),side,(unsigned)i,path,sizeof path);
+            if(TAG_SLOT(partner)==YO3_TAG_PERSON) tag_partner_picture(side,(unsigned)i,path,sizeof path);
             void *t=tag_texture(path);
             if(!t && !side) { snprintf(path,sizeof path,"data/face/np%03uf%d.png",TAG_SLOT(partner),i); t=tag_texture(path); }
             tag_partner_faces[side][i]=t?t:tag_own_faces[side][i];
@@ -520,14 +534,35 @@ void tag_duel_command(const uint32_t *params, void *scene) {
          * an NPC leader's `data/game/face1<n>` (0x4F8080), the player's own `game/face0<n>` (0x4F7FC0). */
         char url[80], person[64];
         if(!partner_plays && TAG_SLOT(tag_partner_face[side])==YO3_TAG_PERSON)
-            snprintf(url,sizeof url,"img://%s",tag_person_face(tag_partner_place(side),side,0,person,sizeof person));
+            snprintf(url,sizeof url,"img://%s",tag_partner_picture(side,0,person,sizeof person));
         else if(!partner_plays) snprintf(url,sizeof url,side?"img://data/face/np%03uf0.png":"img://data/face/np%03uf0r.png",TAG_SLOT(tag_partner_face[side]));
         else if(npc_side) snprintf(url,sizeof url,"img://data/game/face10");
         else snprintf(url,sizeof url,"img://game/face%u0",side);
         tag_strip(side,tag_partner_face[side]||partner_plays?url:NULL,name);
     }
+    tag_told_silhouette[side]=tag_looks_face[side] && !tag_face_there(tag_looks_face[side]);
     tag_think((int)side,partner_plays);
     snprintf(line,sizeof line,"[YO3 MOD] tag: side %u %s plays\r\n",side,partner_plays?"the partner":"the leader");
     tag_log(line);
+}
+void tag_avatar_command(const uint32_t *params, void *scene) {
+    tag_scene(scene);
+    unsigned side=params[0]&1, words[3]={params[1],params[2],params[3]}, count; unsigned short looks[YO3_TAG_AVATAR];
+    if(yo3_tag_avatar_part(&tag_looks[side],params[0],words)) tag_looks_face[side]=yo3_tag_avatar(tag_looks[side].hex,looks,&count);
+}
+/* Each duel scene update (duel-observer.h): the partners' faces, one at a time, each shown as soon as it is there. */
+void tag_faces_frame(void *scene) {
+    if(tag_faces_scene!=scene || !(tag_looks_face[0]|tag_looks_face[1])) return;
+    tag_faces_poll();
+    for(unsigned side=0;side<2;++side) {
+        if(tag_told_silhouette[side] && tag_face_there(tag_looks_face[side])) {
+            uint32_t again[4]; memcpy(again,tag_told[side],sizeof again);
+            tag_partner_face[side]=0; /* its pictures are taken again */
+            tag_duel_command(again,scene);
+        }
+        unsigned short looks[YO3_TAG_AVATAR]; unsigned count;
+        if(tag_faces_ready && !tag_face_rendering && tag_face_due(tag_looks_face[side]) && yo3_tag_avatar(tag_looks[side].hex,looks,&count))
+            tag_face_start(tag_looks_face[side],looks,count);
+    }
 }
 #endif

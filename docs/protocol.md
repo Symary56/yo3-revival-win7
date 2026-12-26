@@ -3244,7 +3244,8 @@ reused:
   [client internals](client-internals.md#a-sides-hand-open-or-closed)). So `0x5F2`'s face carries `0x20000` (that side's hand is closed), and
   `0x5F4` a third value at phase 0 (1 the hand coming in is open, 2 closed, 0 as before).
 - *Portraits*: a client renders its own avatar and the matched opponent's only. Face slot `0xFFE`
-  (`table::PLAYER_FACE`) is a person: our silhouette (`data/gfx/yo3_person-yours.png`, `-opponent`), and no cut-in.
+  (`table::PLAYER_FACE`) is a person: the face the DLL has
+  the game draw from their avatar (`0x5FA`), our silhouette until it is there (`data/gfx/yo3_person-yours.png`, `-opponent`), and no cut-in.
 - *Leaving*: the duel connection closing hands that seat to the duel bot. A team with nobody left loses (reason 14).
   Someone who never comes is replaced after `NO_SHOW` (90 s), or 10 s if they signed out; a game that arrives after that
   gets its duel's end at once and goes back to the map. If all the people are gone before it begins, the duel is off.
@@ -3394,7 +3395,10 @@ Kaiba's portrait, faces and cut-ins in the replay). A tag duel's replay has its 
 (`duel::tag_replay_commands`, the same translator setup as the duel, from the decks as the engine played them); the
 names' texts aren't kept, so the DLL names the sides from the blocks (`pname`) and the partners by our command **`0x5F9`**
 (`translate::TAG_NAME`) `{side | part << 8, 12 bytes of UTF-8}`, three parts a side before the first `0x5F2` (a person's name is in no
-UI text; a log from before has none and an older DLL ignores it: the character's UI text then). Among people each of them gets
+UI text; a log from before has none and an older DLL ignores it: the character's UI text then). A partner who is a person also comes with their looks, by
+**`0x5FA`** (`translate::TAG_AVATAR`) `{side | part << 8 | bytes << 16, 12 bytes of avatar1}` before the first `0x5F2`, in every tag
+duel's opening (duelists, watchers, replays): the DLL has the game draw their faces while the duel goes on
+([client internals](client-internals.md#the-tag-duel-lobby)). **Confirmed** live 2026-12-26. Among people each of them gets
 a log and its `dlogURL` when they stayed to the end; a computer's side is the NPC block, a person's their own. The
 NPC block's `n_win` and `n_lose` are the partners' NPC ids (the player's, the NPC's; 0 in other duels), which the DLL
 reads there to make their cut-in models with the duel's (our own fields, read only by the DLL; a model made later in the

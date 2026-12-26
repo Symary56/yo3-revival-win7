@@ -52,6 +52,7 @@ impl Table {
         // which hears its Deck plainly, names its own right.
         if destiny.iter().any(Option::is_some) { skills.extend([0, 1].map(|t| (t, crate::duel::TRUE_NAME_ECHO.to_string()))); }
 
+        self.avatars = self.looks();
         for (s, cards) in destiny.iter().enumerate() {
             if self.here(s) { self.open_view(s, cards.as_deref().map(crate::duel::destiny_note)); }
         }
@@ -177,10 +178,18 @@ impl Table {
         let tag = self.plan.is_tag().then(|| TagSides {
             waiting: playing.map(|p| (self.seats[p ^ 1].dealt.main.clone(), self.seats[p ^ 1].dealt.extra.clone())),
             faces: own.map(|s| (name(s), name(s ^ 1), self.face(s ^ 1))),
+            avatars: own.map(|s| self.avatars[s ^ 1].clone()),
             partner_starts: [0, 1].map(|i| playing[i] != own[i]),
             alone: own.map(|s| self.plan.seats[s ^ 1] == TagSeat::Nobody),
         });
         (playing, tag)
+    }
+
+    /// Each seat's person's appearance (`avatar1`): in a tag duel the clients draw the partners by it.
+    fn looks(&self) -> [Vec<u8>; 4] {
+        if !self.plan.is_tag() { return Default::default() }
+        let hub = self.hub.locked();
+        self.plan.seats.each_ref().map(|s| s.player().and_then(|id| hub.avatar_of(id)).unwrap_or_default())
     }
 
     /// The LP the teams `t` start with.

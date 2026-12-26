@@ -1083,7 +1083,9 @@ What the lobby (`tools/mod/tag-lobby.h`, `tag-hall.h`, #97) uses of the client; 
   -1 failed; `+0x28` = 1 has the scene remove it) in mode 3 draws five 128x128 faces for each of two looks (vtable `+0x64`, two avatar
   objects) into textures `game/face<side><n>`, side 1's first, then side 0's. `0x4DE86D` pushes that name: the DLL
   (`tools/mod/tag-faces.h`) gives another person's faces names of their own, `game/tag<look>f<side><n>`. A movie that names a
-  texture not there yet crashes the game at `0x4EFB56`, so a face is used only once all ten are.
+  texture not there yet crashes the game at `0x4EFB56`, so a face is used only once all ten are. It works on the map and in a duel's
+  scene alike (0.4 to 1.9 s, live 2026-12-26): a duel tells its partners' avatars by `0x5FA`, and each duel scene update looks whether
+  one is there and then shows the side's last `0x5F2` again.
 - **The janken's countdown.** `Janken.selectJanken` and `selectFirst` are called in a replay of the janken too, at 0 seconds, with the
   result right after; the DLL shows a waiting partner's countdown only for a choice still open after 1.2 s.
 - **The chat's tabs by name.** `_root.tabParamArray[i]` is tab `i`'s bit in ChatWindow's mask (2 the Opponent tab), its label

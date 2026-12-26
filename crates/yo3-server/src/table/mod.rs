@@ -183,6 +183,8 @@ pub struct Table {
     history: Vec<Json>,
     /// The two duelists across from each other as the replay shows them, by team, as they were when the duel opened.
     kept: [crate::duellog::Side; 2],
+    /// Each seat's person's `avatar1`, as the duel opened.
+    avatars: [Vec<u8>; 4],
     spectators: Vec<watch::Spectator>,
     /// Debug duels (#104, `debug-duels` on when the duel opened): each engine team's `!dev` power, which only an admin's
     /// commands use (the front connection's chat checks).
@@ -264,6 +266,7 @@ impl Table {
             pause: None,
             history: vec![],
             kept: Default::default(),
+            avatars: Default::default(),
             spectators: vec![],
             dev: vec![],
             wins: [0; 2],

@@ -418,6 +418,63 @@ fn everyone_who_plays_a_tag_duel_to_its_end_keeps_its_replay() {
     }
 }
 
+/// The avatar each side's partner has by a client's commands, whole (`translate::TAG_AVATAR`), before anyone is shown.
+fn looks_told(commands: &[(u32, [u32; 4])]) -> [Vec<u8>; 2] {
+    use yo3_server::translate::{TAG_AVATAR, TAG_FACE};
+    let opening = commands.iter().take_while(|(id, _)| *id != TAG_FACE);
+    let mut told: [Vec<u8>; 2] = Default::default();
+    for (_, [head, words @ ..]) in opening.filter(|(id, _)| *id == TAG_AVATAR) {
+        let (avatar, len) = (&mut told[(head & 0xFF) as usize], (head >> 16) as usize);
+        assert_eq!(avatar.len(), (head >> 8 & 0xFF) as usize * 12, "the parts come in turn");
+        avatar.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+        avatar.truncate(len);
+    }
+    assert!(commands.iter().filter(|(id, _)| *id == TAG_AVATAR).count() == told.iter().map(|a| a.len().div_ceil(12)).sum::<usize>(), "once, at the opening");
+    told
+}
+
+#[test]
+fn everyone_is_told_what_the_partners_who_are_people_look_like() {
+    // Three people and a computer (Duelist 0 with 1, Duelist 2 with the computer), a watcher, and each replay.
+    let Some(world) = world_with_computers() else { return };
+    let server = common::Server::with_world(world);
+    let dir = std::env::temp_dir().join(format!("yo3-tag-looks-{}", std::process::id()));
+    server.hub.lock().unwrap().keep_duel_logs(&dir, 8080);
+    let mut fronts: Vec<_> = [0, 1, 2].map(|s| server.join(1001 + s, &format!("Duelist {s}"))).into();
+    // Each has their own looks: the default avatar with another first part, by Avatar Settings.
+    let looks: Vec<Vec<u8>> = fronts.iter_mut().zip(1001..).map(|(front, id)| {
+        let of = || server.hub.lock().unwrap().avatar_of(id).expect("an avatar");
+        let mut look = of();
+        look[1] ^= id as u8;
+        front.send(common::req_with(0x2CEF, &[("avatar1", Value::Bin(look.clone()))]));
+        assert_eq!(of(), look);
+        look
+    }).collect();
+    let mut four = on(server.world.clone(), server.hub.clone(), line_up(0b0111), 5);
+    let (tx, mut watcher) = unbounded_channel();
+    four.table.watch(tx);
+    for s in 0..3 { sit(&mut four, s, plain_decks()[s].clone()); }
+    play_out(&mut four, 0b0111, 1);
+    let none = Vec::new();
+    // By seat: the other of one's own team, then the partner of the other team's leader.
+    for (seat, want) in [[&looks[1], &none], [&looks[0], &none], [&none, &looks[1]]].into_iter().enumerate() {
+        four.sent(seat);
+        let told = looks_told(&commands(&four.log[seat]));
+        assert_eq!([&told[0], &told[1]], want, "seat {seat}");
+    }
+    let seen = commands(&std::iter::from_fn(|| watcher.try_recv().ok()).collect::<Vec<_>>());
+    assert_eq!(looks_told(&seen), [looks[1].clone(), vec![]], "the watcher");
+    let logs = yo3_server::store::duel_log_names(&dir).unwrap();
+    assert_eq!(logs.len(), 3);
+    for file in &logs {
+        let (_, sides, commands) = read_log(&yo3_server::store::duel_log(&dir, file).unwrap().unwrap());
+        let mut want = [looks[1].clone(), vec![]];
+        if sides[0].1 != "Duelist 0" { want.reverse(); }
+        assert_eq!(looks_told(&commands), want, "the replay");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn someone_who_left_keeps_no_replay_and_the_others_still_see_their_name() {
     let Some(world) = world_with_computers() else { return };

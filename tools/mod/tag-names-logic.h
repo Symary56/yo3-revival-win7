@@ -95,6 +95,17 @@ static void yo3_tag_name_part(char *name, unsigned at, const unsigned words[3]) 
     memcpy(name+at*12,words,12);
     name[at*12+12]=0;
 }
+/* A tag partner's avatar comes the same way (engine command 0x5FA {side | part << 8 | bytes << 16, three words}), big-endian
+ * u16s, put together as the hex the lobby tells it in, so that yo3_tag_avatar gives both one name. 1 once it is whole. */
+typedef struct { unsigned bytes, parts; char hex[YO3_TAG_AVATAR*4+1]; } Yo3TagLooks;
+static int yo3_tag_avatar_part(Yo3TagLooks *looks, unsigned head, const unsigned words[3]) {
+    unsigned at=(head>>8)&0xff, bytes=head>>16;
+    if(!at) { memset(looks,0,sizeof *looks); looks->bytes=bytes; }
+    if(!bytes || bytes!=looks->bytes || bytes>YO3_TAG_AVATAR*2 || at!=looks->parts) return 0;
+    ++looks->parts;
+    for(unsigned i=0;i<12 && at*12+i<bytes;++i) snprintf(looks->hex+(at*12+i)*2,3,"%02x",((const unsigned char *)words)[i]);
+    return looks->parts*12>=bytes;
+}
 /* The size a name of `units` characters fits `width` pixels at, from `size` down to 9 (Arial's glyphs average about
  * 0.55 of the size). */
 static int yo3_tag_name_size(int units, double width, int size) {

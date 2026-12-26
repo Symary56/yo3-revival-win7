@@ -98,8 +98,9 @@ lost, and the watcher went back to the map. Found and fixed there:
 - "Seto Kaiba & Joey Wheeler" ran under the list's "V.S.": both names are listed only up to 17 letters.
 - The server's log called the watcher's request unhandled, though it was answered.
 
-Left as it is: a partner who is a person is a silhouette to a watcher and in a replay, as only the lobby tells a game what
-people look like.
+A partner who was a person was a silhouette to a watcher and in a replay, as only the lobby told a game what people look like.
+Later that day the duel itself tells it (`0x5FA`), to everyone: the game's face renderer turned out to work in the duel's scene
+as on the map. Checked with a watcher and with a replay in a game that had seen no lobby.
 
 ## 2026-12-26 — Network review after the shared duel table
 

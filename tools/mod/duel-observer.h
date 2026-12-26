@@ -24,6 +24,10 @@ void tag_duel_command(const uint32_t *params, void *scene); /* tag-duel.h */
 /* A replay's partner's name 0x5F9 {side | part << 8, 12 bytes} (tag-duel.h). */
 #define YO3_TAG_NAME_COMMAND 0x5f9u
 void tag_name_command(const uint32_t *params, void *scene);
+/* A tag partner's avatar 0x5FA {side | part << 8 | bytes << 16, 12 bytes} (tag-duel.h), whose face is then drawn. */
+#define YO3_TAG_AVATAR_COMMAND 0x5fau
+void tag_avatar_command(const uint32_t *params, void *scene);
+void tag_faces_frame(void *scene);
 /* The tag swap's slide marker 0x5F4 and its frames (tag-slide.h): while a slide plays, the scene's command step waits. */
 #define YO3_TAG_SLIDE_COMMAND 0x5f4u
 void tag_slide_command(const uint32_t *params, void *scene);
@@ -140,6 +144,7 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_disp
     }
     if(id==YO3_TAG_COMMAND) { tag_duel_command(params,scene); return; }
     if(id==YO3_TAG_NAME_COMMAND) { tag_name_command(params,scene); return; }
+    if(id==YO3_TAG_AVATAR_COMMAND) { tag_avatar_command(params,scene); return; }
     if(id==YO3_TAG_SLIDE_COMMAND) { tag_slide_command(params,scene); tag_slide_holding=1; return; }
     if(id==YO3_THINKING_COMMAND) { duel_thinking_command(params); return; }
     if(id==YO3_ROULETTE_MARKER) { hand_roulette_command(params,scene); hand_roulette_holding=1; return; }
@@ -171,6 +176,7 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_upda
     duel_thinking_tick();
     duel_numbers_frame();
     npc_chat_frame(scene);
+    tag_faces_frame(scene);
 }
 static int duel_observer_install(void) {
     BYTE *base=(BYTE *)GetModuleHandleA(NULL);

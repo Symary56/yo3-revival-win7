@@ -7,9 +7,10 @@
  * the duelists, gives it both `avatar1`s (vtable +0x64), adds it to the scene (registry vtable +0x38, 0xC9) and waits for
  * its state (+0x130) to say 2, done, or -1, failed; +0x28 = 1 has the scene remove it.
  *
- * The lobby tells each person's `avatar1` (tag-lobby-wire.h). While the map is up one viewer of ours at a time renders one
+ * The lobby tells each person's `avatar1` (tag-lobby-wire.h). One viewer of ours at a time renders one
  * person as both sides, under names of ours: `game/tag<avatar>f<side><n>` (tag_face_name). The lobby, the janken and the
- * duel show those; until they are there, and in a replay, our silhouettes. */
+ * duel show those; until they are there, our silhouettes. A duel tells its partners' itself (0x5FA, tag-duel.h), for those
+ * who come without the lobby: watchers, replays, a duel arranged in the chat. */
 static BYTE *tag_face_viewer;         /* ours, while it renders */
 static char tag_face_prefix[32]="game/face";
 static unsigned tag_face_rendering, tag_face_failed[8], tag_face_failures;
@@ -91,16 +92,20 @@ static int tag_faces_poll(void) {
     if(state!=2 || !there) tag_face_failed[tag_face_failures++%8]=face;
     return state==2 && there;
 }
-/* The next person of `room` without faces: their rendering starts. Only on the map. */
+/* Whether person `face` is still to be rendered: not there, and never failed. */
+static int tag_face_due(unsigned face) {
+    for(unsigned i=0;i<8;++i) if(tag_face_failed[i]==face) return 0;
+    return face && !tag_face_there(face);
+}
+/* The next person of `room` without faces: their rendering starts. */
 static void tag_faces_next(const char *room) {
     if(!tag_faces_ready || tag_face_rendering || strncmp(room,"room|",5)) return;
     for(const char *line=strchr(room,'\n'); line; line=strchr(line,'\n')) {
         ++line;
-        char hex[YO3_TAG_AVATAR*4+2], name[40]; unsigned short looks[YO3_TAG_AVATAR]; unsigned count, face, failed=0;
+        char hex[YO3_TAG_AVATAR*4+2], name[40]; unsigned short looks[YO3_TAG_AVATAR]; unsigned count, face;
         if(strncmp(line,"seat|",5) || !yo3_tag_field(line,3,name,sizeof name) || strcmp(name,"person")
             || !yo3_tag_field(line,10,hex,sizeof hex) || !(face=yo3_tag_avatar(hex,looks,&count))) continue;
-        for(unsigned i=0;i<8;++i) failed|=tag_face_failed[i]==face;
-        if(failed || tag_face_there(face)) continue;
+        if(!tag_face_due(face)) continue;
         tag_face_start(face,looks,count);
         return;
     }

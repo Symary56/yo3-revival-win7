@@ -421,7 +421,7 @@ the **Partner** tab reaches your partner only, the **Opponent** tab both opponen
   Duel Log (Main Menu → Duel Log → Latest Duel Logs) afterwards if you stayed to the end.
 - The computer's characters talk to the other team in the **Opponents** tab; yours says a last word in the **Partner** tab. They
   don't answer what you type, as one you duel alone can.
-- A partner who is a person has no cut-ins, and shows as a silhouette to someone watching and in the replay.
+- A partner who is a person has no cut-ins.
 
 ## Chatting
 

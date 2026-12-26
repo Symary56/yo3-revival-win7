@@ -7,6 +7,14 @@ const MAX_DECK_REVEAL: usize = 5;
 
 /// How many times a random pick's outline runs along the hand before it stops (`roulette`).
 const ROULETTE_ROUNDS: u32 = 2;
+/// `bytes` for the connection DLL in commands `id` {head | part << 8, 12 bytes}, the last one's filled with zeros.
+fn in_parts(id: u32, head: u32, bytes: &[u8]) -> Vec<Message> {
+    bytes.chunks(12).zip(0..).map(|(chunk, part)| {
+        let word = |at: usize| u32::from_le_bytes(std::array::from_fn(|i| chunk.get(at + i).copied().unwrap_or(0)));
+        command(id, [head | part << 8, word(0), word(4), word(8)])
+    }).collect()
+}
+
 impl Translator {
     /// The client commands for the engine's events (prompts excluded).
     pub fn events(&mut self, messages: &[Json]) -> Vec<Message> {
@@ -514,6 +522,7 @@ impl Translator {
     pub fn tag_sides(&mut self, sides: &TagSides) {
         self.partners(sides.waiting.each_ref().map(|(main, extra)| (&main[..], &extra[..])));
         self.tag_faces = sides.faces.clone().map(Some);
+        self.tag_avatars = sides.avatars.clone();
         for side in 0..2 {
             self.partner_first[side] = sides.partner_starts[side];
             // Nobody to show or to swap with.
@@ -528,8 +537,7 @@ impl Translator {
             // Its end's NUL fits in the last part.
             let mut bytes = name.as_bytes()[..name.floor_char_boundary(3 * 12 - 1)].to_vec();
             bytes.resize(3 * 12, 0);
-            let word = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-            bytes.chunks(12).enumerate().map(|(part, b)| command(TAG_NAME, [side | (part as u32) << 8, word(b), word(&b[4..]), word(&b[8..])])).collect::<Vec<_>>()
+            in_parts(TAG_NAME, side, &bytes)
         }).collect()
     }
 
@@ -637,7 +645,9 @@ impl Translator {
 
     /// The tag duel's cockpit at the start: each side's partner waiting in the strip under its portrait.
     pub fn tag_opening(&mut self) -> Vec<Message> {
-        (0..2).flat_map(|side| self.tag_face(side)).collect()
+        let mut out: Vec<Message> = self.tag_avatars.iter().zip(0..).flat_map(|(avatar, side)| in_parts(TAG_AVATAR, side | (avatar.len() as u32) << 16, avatar)).collect();
+        out.extend((0..2).flat_map(|side| self.tag_face(side)));
+        out
     }
 
     /// The connection DLL's 0x5F2 for a side: who plays (portrait and name bar) and who waits (the strip), with the

@@ -317,6 +317,10 @@ const TAG_HIDDEN: u32 = 0x20000;
 /// (`tools/mod/tag-duel.h`) names the partner by it; without it, by the character's name of the client's own texts, which
 /// a person has none of.
 pub const TAG_NAME: u32 = 0x5F9;
+/// A tag partner's looks, for a partner who is a person {side | part << 8 | the avatar's bytes << 16, 12 bytes of its
+/// `avatar1`}, an engine command no stock dispatcher handles: a client draws the faces of a duel's two duelists only. The
+/// connection DLL (`tools/mod/tag-faces.h`) has it draw the partner's too; without it they are a silhouette.
+pub const TAG_AVATAR: u32 = 0x5FA;
 /// The pause marker {seq}, an engine command no stock dispatcher handles: the player's empty chance in the opponent's
 /// turn waits for it (`Translator::pacing`); the connection DLL (`tools/mod/duel-observer.h`) answers duelRequestName
 /// `REVIVAL_CAUGHT_UP {seq}` once the client has played the batch before it, can't tell, or after 5 s.
@@ -565,6 +569,8 @@ pub struct TagSides {
     pub waiting: [(Vec<u16>, Vec<u16>); 2],
     /// Each side's own duelist's name, its other one's, and that one's face (0x10000 | `tag::face`).
     pub faces: [(String, String, u32); 2],
+    /// The other duelist's `avatar1`, empty for one who has none (a character).
+    pub avatars: [Vec<u8>; 2],
     /// The other duelist's cards are in play at the start.
     pub partner_starts: [bool; 2],
     /// The side is one duelist alone.
@@ -580,6 +586,7 @@ pub struct Translator {
     /// Each client side's (leader's name, partner's name, partner's face: 0x10000 | `tag::face`), for the
     /// connection DLL's portrait and name bar at each swap (`tools/mod/tag-duel.h`).
     tag_faces: [Option<(String, String, u32)>; 2],
+    tag_avatars: [Vec<u8>; 2],
     /// Each side that starts with its partner's cards in play (the side going second: EDOPro swaps team 1 at its first
     /// turn, which brings its leader in).
     partner_first: [bool; 2],
@@ -931,6 +938,7 @@ impl Translator {
             bench: [None, None],
             partner_turn: [false; 2],
             tag_faces: [None, None],
+            tag_avatars: [vec![], vec![]],
             partner_first: [false; 2],
             first,
             sides,

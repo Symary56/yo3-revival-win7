@@ -9,6 +9,7 @@ pub fn native(id: u32) -> Coverage {
     if id == super::native::CHECKPOINT || id == crate::clock::SETTLE || id == crate::translate::TAG_FACE || id == crate::translate::PAUSE
         || id == crate::translate::TAG_SLIDE || id == crate::translate::THINKING || id == crate::translate::ROULETTE
         || id == crate::translate::BIG_NUMBER || id == crate::translate::DESTINY || id == crate::translate::TAG_NAME
+        || id == crate::translate::TAG_AVATAR
     {
         return Coverage::Presentation;
     }
