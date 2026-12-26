@@ -13,15 +13,15 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
-## Unreleased
+## v0.1.78 (2026-12-26)
 
 - **Watch tag duels.** Find someone who is in one, open their Player Information and press Watch Duel, as for any duel. Both teams'
   hands stay hidden.
 - **Tag duels leave a replay.** A tag duel with other people is in your Duel Log afterwards, with both partners taking turns.
 - **Computer players talk in your tag duels.** The characters you play against greet you, comment and have the last word, in the
   Opponents tab. Your own computer partner says something at the end.
-- **Everyone has their face in tag duels.** Your friends' avatars show when you watch a tag duel, in its replay and in one arranged
-  from the chat, where a partner used to be a silhouette.
+- **Everyone has their face in tag duels.** When you watch a tag duel or play its replay, partners who are people show
+  their own avatar.
 - **NPCs think with less of your PC.** The same moves, worked out about three times faster, which helps most on slow PCs and
   busy servers.
 - **NPCs stop throwing cards away in tag duels.** They only counted their partner's hand after the turn passed, so every card they
