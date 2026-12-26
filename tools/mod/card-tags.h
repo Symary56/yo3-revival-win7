@@ -93,20 +93,11 @@ static CardTagsLoad card_tags_load_original;
 static CardTagsMarkSet card_tags_mark_set_original;
 static void (*card_tags_invoke_next)(void *, const char *, const void *, unsigned);
 
-/* A GET on the server's card tags through the launcher's relay: the body in `body` (NUL-ended), its length, or -1. */
+/* A GET on the server's card tags: the body in `body` (NUL-ended), its length, or -1. */
 static int card_tags_get(const char *route, char *body, int size) {
-    static char reply[65536], request[512];
-    if (!cookie_hex[0]) return -1;
-    int n = snprintf(request, sizeof request, "GET /session/%s/web/card-tags%s HTTP/1.0\r\nConnection: close\r\n\r\n", cookie_hex, route);
-    int got = n > 0 && n < (int)sizeof request ? helper_request(request, n, reply, sizeof reply, 5000) : 0;
-    if (got < 12 || memcmp(reply + 9, "200", 3)) return -1;
-    const char *at = strstr(reply, "\r\n\r\n");
-    if (!at) return -1;
-    at += 4;
-    int len = (int)(got - (at - reply));
-    if (len >= size) len = size - 1;
-    memcpy(body, at, len); body[len] = 0;
-    return len;
+    char path[256];
+    snprintf(path, sizeof path, "card-tags%s", route);
+    return helper_get(path, body, size, 5000);
 }
 
 /* `row|byte` lines into the byte array (bit 7 set on a tagged row, 0 on one without). The rows written. */

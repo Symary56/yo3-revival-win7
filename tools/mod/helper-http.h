@@ -17,4 +17,25 @@ static int helper_request(const char *request, int length, char *reply, int capa
     reply[got] = 0;
     return got;
 }
+
+/* A GET on a page of the server's through the launcher's relay (/session/<cookie>/web/<route>): the body in `body`
+ * (NUL-ended, cut to `size`), its length, or -1 with an empty body when there is no answer. */
+static int helper_get(const char *route, char *body, int size, DWORD wait) {
+    static char request[4096];
+    int room=size+4096, len=-1; /* the reply's headers before it */
+    body[0]=0;
+    int n=cookie_hex[0] ? snprintf(request,sizeof request,"GET /session/%s/web/%s HTTP/1.0\r\nConnection: close\r\n\r\n",cookie_hex,route) : 0;
+    char *reply=n>0 && n<(int)sizeof request ? HeapAlloc(GetProcessHeap(),0,(SIZE_T)room) : NULL;
+    if(!reply) return -1;
+    int got=helper_request(request,n,reply,room,wait);
+    const char *at=got>=12 && !memcmp(reply+9,"200",3) ? strstr(reply,"\r\n\r\n") : NULL;
+    if(at) {
+        at+=4;
+        len=got-(int)(at-reply);
+        if(len>=size) len=size-1;
+        memcpy(body,at,(size_t)len); body[len]=0;
+    }
+    HeapFree(GetProcessHeap(),0,reply);
+    return len;
+}
 #endif

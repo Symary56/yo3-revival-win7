@@ -29,16 +29,9 @@ static int present_encode(const char *text, char *out, size_t cap) {
 }
 /* A GET on the server's present routes: the body in `body`, or an empty one when there is no answer. */
 static void present_get(const char *route, char *body, int size) {
-    static char reply[65536], request[4096];
-    body[0]=0;
-    int n=snprintf(request,sizeof request,"GET /session/%s/web/present/%s HTTP/1.0\r\nConnection: close\r\n\r\n",cookie_hex,route);
-    int got=cookie_hex[0] && n>0 && n<(int)sizeof request ? helper_request(request,n,reply,sizeof reply,10000) : 0;
-    const char *at=got>=12 && !memcmp(reply+9,"200",3) ? strstr(reply,"\r\n\r\n") : NULL;
-    if(!at) { tag_log("present: no answer\r\n"); return; }
-    at+=4;
-    int len=(int)(got-(at-reply));
-    if(len>=size) len=size-1;
-    memcpy(body,at,len); body[len]=0;
+    static char path[4096];
+    int n=snprintf(path,sizeof path,"present/%s",route);
+    if(n>=(int)sizeof path || helper_get(path,body,size,10000)<0) { body[0]=0; tag_log("present: no answer\r\n"); }
 }
 static const char *present_text(const GfxValue *v) { const char *t=(v->type & 0x8f)==4 || (v->type & 0x8f)==5 ? yo3_gfx_string((const Yo3Gfx *)v) : NULL; return t?t:""; }
 static unsigned present_number(const GfxValue *v) { return (v->type & 0x8f)==3 && v->v.number>0 ? (unsigned)v->v.number : 0; }

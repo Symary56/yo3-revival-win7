@@ -501,21 +501,11 @@ static void __attribute__((cdecl,force_align_arg_pointer)) tag_hall_donate(BYTE 
     starter_log(r>32 ? "[YO3 MOD] coming soon: opened the donation page\r\n" : "[YO3 MOD] coming soon: could not open the donation page\r\n");
 }
 
-/* A GET on the server's Tag Duel Hall routes through the launcher's relay (/session/<cookie>/web/tag/...): the reply's
- * body in `body`, its length, or -1. */
+/* A GET on the server's Tag Duel Hall routes: the reply's body in `body`, its length, or -1. */
 static int tag_hall_get(const char *route, char *body, int size) {
-    static char reply[65536];
-    static char request[4096];
-    int n=snprintf(request,sizeof request,"GET /session/%s/web/tag/%s HTTP/1.0\r\nConnection: close\r\n\r\n",cookie_hex,route);
-    int got=n>0 && n<(int)sizeof request ? helper_request(request,n,reply,sizeof reply,5000) : 0;
-    if(got<12 || memcmp(reply+9,"200",3)) return -1;
-    const char *at=strstr(reply,"\r\n\r\n");
-    if(!at) return -1;
-    at+=4;
-    int len=(int)(got-(at-reply));
-    if(len>=size) len=size-1;
-    memcpy(body,at,len); body[len]=0;
-    return len;
+    static char path[4096];
+    int n=snprintf(path,sizeof path,"tag/%s",route);
+    return n<(int)sizeof path ? helper_get(path,body,size,5000) : -1;
 }
 
 /* YO3TagRoster(): the team screen asks for the roster (crates/yo3-server/src/tag.rs) and gets it as yo3Roster(text). */
