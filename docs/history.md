@@ -125,6 +125,33 @@ sides" is a deal one player won from both seats: play decided it, not the cards.
 - **Still there**: the bot may use a Trap Monster such as Metal Reflect Slime earlier than it needs to. A rule for that one
   case only moved the early play from the Draw Phase to the Main Phase, so it was dropped too.
 
+## 2026-12-26 — The duel bot's score learned from its own duels, and not kept
+
+- **How**: 2,400 mirrored bot duels at 0.1 s a decision on 51 decks (17 of the game's characters, three levels; the eight decks
+  of the matches left out). Each turn's first position as the bot's player sees it, with who won: 2,066 decided duels, 23,775
+  positions. A logistic fit, judged on duels it had not seen (loss, lower is better, and how often it names the winner):
+
+| Score | Loss | Right |
+| --- | --- | --- |
+| `Board::value` as it is | 0.539 | 70.9% |
+| The same terms, learned amounts | 0.529 | 71.9% |
+| With each side's strongest monster, LP under 4000 and the bot's next battle | 0.521 | 72.0% |
+
+- **What it found**: against LP, a card is worth 1.7 to 2.6 times today's 700; LP under 4000 count about 2.7 times; the
+  strongest monster counts more than the sum; the pieces that bring a boss out show no worth. A Set Trap came out against the
+  bot, probably because it Sets when it has nothing better, so that one was not taken over.
+- **It does not win more**, at 0.7 s against v0.1.77's rules on mirrored deals:
+
+| Tried | Won–lost (undecided) | Deals won / lost from both sides |
+| --- | --- | --- |
+| The same terms, learned amounts | 121–112 (23) | 15 / 9 |
+| With the three new terms | 120–109 (27) | 16 / 11 |
+| With the three new terms, 1,024 fresh duels | **460–461 (103)** | 54 / 51 |
+
+- **The matches do tell bots apart**: the same bot won 237–10 (9 undecided) against its rules without looking ahead (`brain`
+  `rules`), and 164–61 (31) against looking only at the move itself (`reach` `action`). So a further gain is not hidden
+  by the luck of the draw: planning, an opponent with its real cards and a better general score each add nothing that shows.
+
 ## 2026-12-26 — The duel bot's copies rewound, and two ideas that did not win
 
 - **Where the thinking time went**: a copy of the duel took 30–40 ms, about 30 of them reading the scripts, and playing a
