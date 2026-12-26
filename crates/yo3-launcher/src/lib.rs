@@ -219,6 +219,8 @@ impl Proxy {
                 while let Ok((mut local, _)) = listener.accept().await {
                     // Room for the largest frame the game takes (its 1 MiB packet buffer) in one send: see `relay`.
                     let _ = socket2::SockRef::from(&local).set_send_buffer_size(GAME_SEND_BUFFER);
+                    // Every frame leaves at once, a large one's last piece too.
+                    let _ = local.set_nodelay(true);
                     let endpoint = endpoint.clone();
                     let mut active = active.subscribe();
                     let (relays, mut lost) = (relays.clone(), lost.subscribe());
@@ -643,6 +645,8 @@ enum WebFailure {
     Unreachable,
     /// The server connected but didn't send the page in time.
     Timeout,
+    /// The answer is longer than the relay hands on.
+    TooLong,
 }
 
 impl WebFailure {
@@ -660,6 +664,8 @@ impl WebFailure {
                  dropped. Try again in a moment. If the game lost its connection too, check the server in the launcher."),
             WebFailure::Timeout => (504, "The server took too long",
                 "The server you joined connected but didn't send this page in time. Try again in a moment."),
+            WebFailure::TooLong => (502, "This page is too long",
+                "The server you joined sent more than the launcher can show. If you run the server, please report it."),
         };
         let html = format!("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{title}</title><style>\
             body{{font-family:sans-serif;max-width:40em;margin:3em auto;padding:0 1em;line-height:1.5;color:#1b2340;background:#f4f6fb}}\
@@ -681,7 +687,12 @@ where R: AsyncRead + Unpin, W: tokio::io::AsyncWrite + Unpin {
         // A page for the player's browser: whatever the server sent, it is shown sandboxed (#39). A page that doesn't
         // come in time is a page saying so (#74), not a request left hanging.
         let mut answer = vec![];
-        match tokio::time::timeout(wait, remote.take(max).read_to_end(&mut answer)).await {
+        match tokio::time::timeout(wait, remote.take(max + 1).read_to_end(&mut answer)).await {
+            // Never cut: what reads it (a page, the profile, the added cards) would take the piece for the whole.
+            Ok(Ok(read)) if read as u64 > max => {
+                yo3_tunnel::diagnostics::event(&format!("A web answer of the server is longer than {max} bytes: not handed on"));
+                local.write_all(&WebFailure::TooLong.page()).await?
+            }
             Ok(read) => { read?; local.write_all(&web_page(&answer)).await? }
             Err(_) => local.write_all(&WebFailure::Timeout.page()).await?,
         }
@@ -717,9 +728,10 @@ mod tests {
     }
 
     /// The added cards outgrew a page's 1 MiB (2,941 cards, about 2.3 MB on 2026-12-07): cut there, the launcher read a
-    /// broken list and closed the game. Their own limit lets the whole list through; a page is still cut at its own.
+    /// broken list and closed the game. Their own limit lets the whole list through; a longer answer than its limit is an
+    /// error that says so, never a piece passed as the whole.
     #[tokio::test]
-    async fn the_added_cards_pass_whole_where_a_page_is_cut() {
+    async fn the_added_cards_pass_whole_where_a_page_is_too_long() {
         let body = vec![b'x'; 3 << 20];
         for (max, whole) in [(ADDED_CARDS_MAX, true), (WEB_PAGE_MAX, false)] {
             let (mut remote, mut server) = tokio::io::duplex(1 << 16);
@@ -734,6 +746,8 @@ mod tests {
             let _ = writer.await;
             let got = out.len() - out.windows(4).position(|w| w == b"\r\n\r\n").unwrap() - 4;
             assert_eq!(got == body.len(), whole, "{max}: {got} of {} bytes", body.len());
+            assert_eq!(out.starts_with(b"HTTP/1.1 200"), whole);
+            assert_eq!(String::from_utf8_lossy(&out).contains("This page is too long"), !whole);
         }
     }
     #[test]
@@ -967,7 +981,7 @@ mod tests {
     #[test]
     fn a_page_that_cant_be_fetched_says_why_in_the_sandbox() {
         for (failure, status, words) in [(WebFailure::Refused, "403", "Sign in again"), (WebFailure::NotReady, "503", "Still signing in"),
-            (WebFailure::Unreachable, "502", "didn't answer"), (WebFailure::Timeout, "504", "took too long")] {
+            (WebFailure::Unreachable, "502", "didn't answer"), (WebFailure::Timeout, "504", "took too long"), (WebFailure::TooLong, "502", "too long")] {
             let page = String::from_utf8(failure.page()).unwrap();
             assert!(page.starts_with(&format!("HTTP/1.1 {status} ")), "{page}");
             assert!(page.contains("Content-Security-Policy: sandbox; default-src 'none'") && page.contains(words), "{failure:?}: {page}");

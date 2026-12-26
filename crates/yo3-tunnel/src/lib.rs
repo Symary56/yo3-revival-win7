@@ -163,7 +163,15 @@ pub const KEEPALIVE_IDLE: Duration = Duration::from_secs(45);
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 pub const KEEPALIVE_PROBES: u32 = 4;
 
-pub fn keep_alive(tcp: &TcpStream) -> std::io::Result<()> {
+/// The options of a connection between a launcher and a server, set at both ends: keepalive, and every message sent at
+/// once. A duel's messages are small and follow each other, and without the latter one waits until the other end has
+/// acknowledged the one before (tens of milliseconds, a round trip more on a slow line).
+pub fn link_options(tcp: &TcpStream) -> std::io::Result<()> {
+    tcp.set_nodelay(true)?;
+    keep_alive(tcp)
+}
+
+fn keep_alive(tcp: &TcpStream) -> std::io::Result<()> {
     let keepalive = socket2::TcpKeepalive::new().with_time(KEEPALIVE_IDLE).with_interval(KEEPALIVE_INTERVAL);
     #[cfg(not(windows))]
     let keepalive = keepalive.with_retries(KEEPALIVE_PROBES);
@@ -274,8 +282,7 @@ impl Endpoint {
                 socket.connect(to).await.context("connect to server")?
             }
         };
-        tcp.set_nodelay(true)?;
-        keep_alive(&tcp)?;
+        link_options(&tcp)?;
         *stage = "TLS handshake";
         let mut tls = self.connector.connect(self.name.clone(), tcp).await.context("server certificate or TLS handshake failed")?;
         *stage = "transport write";
@@ -502,12 +509,13 @@ mod response_finalization {
 #[cfg(test)]
 mod keepalive {
     #[tokio::test]
-    async fn connections_to_the_host_keep_alive() {
+    async fn connections_to_the_host_keep_alive_and_send_at_once() {
         // A host gone without closing (asleep, network lost) left the game waiting with no message; keepalive makes
         // the connection drop, and the game then shows its own disconnect dialogs.
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let tcp = tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
-        super::keep_alive(&tcp).unwrap();
+        super::link_options(&tcp).unwrap();
+        assert!(tcp.nodelay().unwrap());
         let sock = socket2::SockRef::from(&tcp);
         assert!(sock.keepalive().unwrap());
         #[cfg(target_os = "linux")]

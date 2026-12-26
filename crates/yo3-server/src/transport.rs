@@ -256,7 +256,8 @@ pub(crate) async fn accept_loop(listener: TcpListener, acceptor: Arc<std::sync::
         // A connected client may stay silent for good (`net::IDLE_TIMEOUT`), so a machine that went away without
         // closing (asleep, its network gone) is found by keepalive, as the launcher finds a host that is gone: the
         // connection drops within about a minute and a half, and a duel it was in ends (`Table::leave`).
-        if let Err(e) = yo3_tunnel::keep_alive(&tcp) { tracing::debug!(peer = %peer, error = %e, "[tls] keepalive not set"); }
+        // Its small messages leave at once too, as the launcher's do.
+        if let Err(e) = yo3_tunnel::link_options(&tcp) { tracing::debug!(peer = %peer, error = %e, "[tls] connection options not set"); }
         let settings = gate.settings.now();
         if open.load(std::sync::atomic::Ordering::Relaxed) >= settings.max_connections {
             tracing::warn!(peer = %peer, "[tls] refused: {} connections open (max-connections)", settings.max_connections);

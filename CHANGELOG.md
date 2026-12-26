@@ -19,6 +19,11 @@ Older entries describe their release at the time. For current setup, use the [RE
   busy servers.
 - **NPCs stop throwing cards away in tag duels.** They only counted their partner's hand after the turn passed, so every card they
   played looked free, and they Set Spells such as Polymerization for nothing.
+- **Auto Duel always finds the match.** When two players pressed it at the same moment, one could be left on "Waiting for
+  opponent" while the other went into the duel.
+- **Online duels answer a little sooner.** Small messages leave at once instead of waiting for the one before to arrive.
+- **One duel can't slow the others.** While a computer thought in one duel, every other duel on the server had its clock
+  held up.
 
 ## v0.1.77 (2026-12-25)
 

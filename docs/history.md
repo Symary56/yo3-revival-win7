@@ -8,6 +8,7 @@ M6. The ✅ and ▶ in a heading meant done and in progress when it was written;
 
 **Contents**
 
+- [2026-12-26 — Network review after the shared duel table](#2026-12-26--network-review-after-the-shared-duel-table)
 - [2026-12-25 — How smart are the NPCs? The bot against AI mode](#2026-12-25--how-smart-are-the-npcs-the-bot-against-ai-mode)
 - [2026-12-25 — Four small security fixes](#2026-12-25--four-small-security-fixes)
 - [2026-12-25 — The remaining Windows checks](#2026-12-25--the-remaining-windows-checks)
@@ -78,6 +79,35 @@ M6. The ✅ and ▶ in a heading meant done and in progress when it was written;
 - [M4: Accounts, collection and economy](#m4-accounts-collection-and-economy)
 - [✅ M5: Duels](#-m5-duels)
 - [▶ M6: Play with friends](#-m6-play-with-friends)
+
+## 2026-12-26 — Network review after the shared duel table
+
+Every way a message reaches a game was read again, looking for faults like #65's (a reply that arrived in pieces).
+
+Found and fixed:
+
+- **An Auto Duel match could reach a game too soon.** The player who waited first got `0x1978` the moment the second one
+  asked. Pressing Auto Duel together left the first on "Waiting for opponent", as tag duels had shown live. The clock pairs
+  players now, once both have waited two seconds; someone who cancels in that time is left out. The computer's Ultimate
+  Match keeps the same two seconds.
+- **Small messages could wait for the one before to be acknowledged.** Only the launcher's side of the connection to the
+  server sent at once. The server's side and the launcher's side towards the game do now (`yo3_tunnel::link_options`).
+- **One duel could hold up every duel's clock.** The clock checked the tables one after another, on one thread. Each has
+  a thread of its own now (`duel::tick_table`).
+- **An answer longer than the relay's limit was cut and passed on as whole.** It is an error page saying so now, which the
+  deck and added-card fetches take for a failure.
+
+Live (two headless clients on a scratch server): Auto Duel confirmed on both, their `0x1798` 64 ms apart; both got `0x1978`
+2.1 s later and both took it. Janken, a turn each, a summon seen from both sides; one game stopped and the other player got
+the win screen.
+
+Checked and fine: whole frames to the game (#65); frames past the client's 1 MiB buffer; keepalive at both ends; the check
+for a server that is gone; a connection cut inside TLS; two messages for one game in the duel's order (one table, one
+outbox). `tests/web_limits.rs` measures what the game's own code reads over the relay: with every card tagged, the card
+tags are 61,481 of the 65,335 bytes the connection DLL has room for, the closest to a limit.
+
+Left as it is: a reply on the front connection goes out after the hub is unlocked, so another player's push can pass it by
+microseconds. The connection DLL reads a banlist for the Tag Duel Hall through a 64 KB buffer (Revival Season takes 4 KB).
 
 ## 2026-12-25 — How smart are the NPCs? The bot against AI mode
 
