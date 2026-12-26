@@ -572,8 +572,8 @@ pub fn duel_over(player_id: u32, result: u32, record: [u32; 3]) -> Message {
 }
 
 /// The same for a duel that changes no record (a tag duel's, #97): no `*_add`.
-pub fn duel_over_uncounted(player_id: u32, result: u32, record: [u32; 3]) -> Message {
-    duel_over_with(player_id, result, record, None, false)
+pub fn duel_over_uncounted(player_id: u32, result: u32, record: [u32; 3], dlog_url: Option<&str>) -> Message {
+    duel_over_with(player_id, result, record, dlog_url, false)
 }
 
 /// The same with the duel's log: its `dlogURL` in the result item, which DuelResult (`0x512070`, once the `0x2009` is in
@@ -1540,7 +1540,7 @@ impl Hub {
         if !linked { self.award_titles(ended.player_id, Some((&stats, ended.result, ended.start_lp))); }
         if !linked && ended.npc && ended.result == 1 { self.give_npc_recipe(ended.player_id, ended.opponent); }
         let me = self.online.values().find(|o| o.player_id == ended.player_id);
-        let (host, name, level) = me.map(|o| (o.host.clone(), o.name.clone(), o.level)).unwrap_or_default();
+        let (name, level) = me.map(|o| (o.name.clone(), o.level)).unwrap_or_default();
         let (opponent_name, opponent_level) = match self.online.values().find(|o| !ended.npc && o.player_id == ended.opponent) {
             Some(o) => (o.name.clone(), o.level),
             None => ("CPU".to_string(), 0),
@@ -1548,40 +1548,22 @@ impl Hub {
         // A duel against an NPC is kept too: the stock client skips the `dlogURL` step for one (DuelResult `0x512070`:
         // MainGamen `+0x804` is set), which the connection DLL lets it take (`tools/mod/npc-duel-log.h`, issue #12).
         // One the engine didn't play has nothing to replay, and isn't kept.
-        let saved = self.duel_logs.as_ref().filter(|_| !ended.npc || ended.replay.is_some()).map(|dir| {
-            let end_time = chrono::Utc::now().timestamp() as u32;
-            let mut log = crate::duellog::Log {
+        let file = (!ended.npc || ended.replay.is_some()).then(|| {
+            let log = crate::duellog::Log {
                 duel_id: ended.duel_id,
                 player_1: ended.player_id,
                 player_2: ended.opponent,
                 match_type: ended.match_type,
                 dlv_1: level,
                 dlv_2: opponent_level,
-                end_time,
                 pname_1: name,
                 pname_2: opponent_name,
-                comment: String::new(),
                 owner: ended.player_id,
-                body: vec![],
+                ..Default::default()
             };
-            if let Some(replay) = &ended.replay {
-                // The replay shows the player who went first first.
-                let [a, b] = &replay.sides;
-                (log.player_1, log.player_2, log.dlv_1, log.dlv_2) = (a.player_id, b.player_id, a.level, b.level);
-                (log.pname_1, log.pname_2) = (a.name.clone(), b.name.clone());
-                log.body = replay.body(ended.duel_id, ended.match_type, end_time);
-            }
-            (log.save(dir), log)
-        });
-        let file = match saved {
-            Some((Ok(file), _)) => Some(file),
-            Some((Err(e), _)) => {
-                tracing::warn!("duel log not saved: {e}");
-                None
-            }
-            None => None,
-        };
-        let url = file.as_ref().map(|f| format!("http://{host}:{}/duellogs/{f}", self.http_port));
+            self.keep_log(log, ended.replay.as_ref())
+        }).flatten();
+        let url = file.as_ref().map(|f| self.log_url(ended.player_id, f));
         let mut over = duel_over_with_log(ended.player_id, ended.result, record, url.as_deref());
         // An official event's duel carries the player's new score: the dispatcher (0x4F4C9E) copies `score_<player_id>`
         // into `event_score`, which the lobby and the result screen's star effect show. A duel between linked accounts
@@ -1596,6 +1578,26 @@ impl Hub {
             self.ask_to_rate(ended.player_id, ended.opponent);
         }
         file
+    }
+
+    /// Keeps `log`'s owner's copy of a duel that just ended, with its `replay`; its file name, none without a log directory.
+    fn keep_log(&self, mut log: crate::duellog::Log, replay: Option<&crate::duellog::Replay>) -> Option<String> {
+        let dir = self.duel_logs.as_ref()?;
+        log.end_time = chrono::Utc::now().timestamp() as u32;
+        if let Some(replay) = replay {
+            // The replay shows the player who went first first.
+            let [a, b] = &replay.sides;
+            (log.player_1, log.player_2, log.dlv_1, log.dlv_2) = (a.player_id, b.player_id, a.level, b.level);
+            [log.pname_1, log.pname_2] = replay.names.clone();
+            log.body = replay.body(log.duel_id, log.match_type, log.end_time);
+        }
+        log.save(dir).inspect_err(|e| tracing::warn!("duel log not saved: {e}")).ok()
+    }
+
+    /// Where `player`'s game downloads the kept log `file`.
+    fn log_url(&self, player: u32, file: &str) -> String {
+        let host = self.online.values().find(|o| o.player_id == player).map(|o| o.host.as_str()).unwrap_or_default();
+        format!("http://{host}:{}/duellogs/{file}", self.http_port)
     }
 
     /// Whether two players' accounts are linked (seen on one device or address) while the server's fair-play rule
@@ -4855,11 +4857,10 @@ impl FrontSession {
         };
         let Some(table) = table else { return refused };
         // The hub is free while the table is locked (the table locks the hub when a duel ends).
-        let Some(players) = table.locked().players() else { return refused };
+        let Some(duelists) = table.locked().duelists_to_watch() else { return refused };
         let hub = self.hub();
-        let record = |id: u32| hub.online.values().find(|o| o.player_id == id).map(|o| o.record.clone());
-        let (Some(first), Some(second)) = (record(players[0]), record(players[1])) else { return refused };
-        let sleeves = [hub.sleeve(players[0]), hub.sleeve(players[1])];
+        let [Some(first), Some(second)] = duelists.each_ref().map(|d| hub.duelist_record(d)) else { return refused };
+        let sleeves = duelists.map(|d| d.player().map_or(0, |id| hub.sleeve(id)));
         drop(hub);
         let (host, port) = self.duel_server();
         let data = Message::record()

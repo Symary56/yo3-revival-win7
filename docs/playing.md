@@ -415,10 +415,13 @@ the **Partner** tab reaches your partner only, the **Opponent** tab both opponen
   on theirs. With a computer partner, or one who left, yours alone is enough.
 - The clocks are the team's; the total time is twice a normal duel's. If one of you runs out, the team loses.
 - Someone who signs out before the duel opens, or whose game never gets there, is replaced by the computer too.
-- It gives a duel's BP (not when accounts played from one place face each other) but no win or loss, title or ranking. It can't be
-  watched and leaves no replay. [Destiny Draw](#destiny-draw) works in it when the server has it on.
-- Each game can draw only its own player and the leader of the other team: the other two show a silhouette and have
-  no cut-ins.
+- It gives a duel's BP (not when accounts played from one place face each other) but no win or loss, title or ranking.
+  [Destiny Draw](#destiny-draw) works in it when the server has it on.
+- Others can watch it (Player Information → Watch Duel), with both teams' hands hidden, and it is in your
+  Duel Log (Main Menu → Duel Log → Latest Duel Logs) afterwards if you stayed to the end.
+- The computer's characters talk to the other team in the **Opponents** tab; yours says a last word in the **Partner** tab. They
+  don't answer what you type, as one you duel alone can.
+- A partner who is a person has no cut-ins, and shows as a silhouette to someone watching and in the replay.
 
 ## Chatting
 

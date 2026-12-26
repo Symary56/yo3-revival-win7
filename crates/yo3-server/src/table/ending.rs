@@ -3,7 +3,8 @@
 use std::time::Instant;
 
 use super::{DISCONNECTED, NO_SHOW, SIGNED_OUT, SWAP_GRACE, SWAP_TIME, TagSeat, Table, Who, team};
-use crate::duel::{ReplayTag, command, lead_janken, tag_replay_commands};
+use crate::duel::{command, janken_of, tag_replay_commands};
+use crate::duellog::{Replay, Side};
 use crate::front::{Ended, Hub, MATCH_MODE, SINGLE_MODE, chat_note};
 use crate::lock::Locked;
 use crate::wire::{cmd, result};
@@ -17,6 +18,9 @@ pub(super) fn winner(t: usize, result: u32) -> Option<usize> {
 fn result_of(won: Option<usize>, t: usize) -> u32 {
     match won { Some(w) if w == t => result::WON, Some(_) => result::LOST, None => result::DRAW }
 }
+
+/// The letters a name's column in the client's list of duel logs shows (live 2026-12-26: the 18th runs under "V.S.").
+const LIST_NAME: usize = 17;
 
 impl Table {
     /// A duel's end: the match's once a side has won the majority of `best_of` (the result screens), else the next duel's
@@ -82,8 +86,7 @@ impl Table {
         for (s, out) in self.out.iter_mut().enumerate() {
             if let Some(t) = self.seats[s].view.as_mut() { out.extend(t.surrender_end(team(s) == loses)); }
         }
-        // A spectator watches from seat 0's side.
-        for m in crate::translate::surrender_commands(loses == 0) { self.tell_spectators(&m); }
+        for m in crate::translate::surrender_commands(loses == self.watched()) { self.tell_spectators(&m); }
         self.duel_over(Some(1 - loses));
     }
 
@@ -92,7 +95,7 @@ impl Table {
         for s in (0..4).filter(|&s| self.seats[s].who == Who::Here) {
             self.out[s].push(command(cmd::DUEL_END, [result_of(won, team(s)), reason, 0, 0]));
         }
-        self.tell_spectators(&command(cmd::DUEL_END, [result_of(won, 0), reason, 0, 0]));
+        self.tell_spectators(&command(cmd::DUEL_END, [result_of(won, self.watched()), reason, 0, 0]));
     }
 
     /// Team `t` loses the duel for a reason of the client's: out of time.
@@ -130,12 +133,13 @@ impl Table {
             if self.rules.matched { hub.end_match(self.duel_id, won.filter(|_| !self.rules.tag_result).and_then(|t| self.plan.seats[t * 2].player())); }
         }
         // After the duel's end they were sent.
-        self.tell_spectators(&command(cmd::MATCH_END, [result_of(won, 0), 0, 0, 0]));
+        self.tell_spectators(&command(cmd::MATCH_END, [result_of(won, self.watched()), 0, 0, 0]));
     }
 
     fn report_tag(&self, hub: &mut Hub, won: Option<usize>) {
+        let replay = self.replay();
         for s in (0..4).filter(|&s| self.here(s)) {
-            if let Some(id) = self.plan.seats[s].player() { hub.finish_tag_duel(&self.plan, id, result_of(won, team(s)), true); }
+            if let Some(id) = self.plan.seats[s].player() { hub.finish_tag_duel(&self.plan, id, result_of(won, team(s)), Some((self.duel_id, replay.as_ref()))); }
         }
     }
 
@@ -143,7 +147,7 @@ impl Table {
     fn report_duelists(&self, hub: &mut Hub, won: Option<usize>) {
         // A debug duel whose commands were used counts for nothing unless the host says it does (#104).
         let debug = self.dev.iter().any(crate::devduel::Runner::used) && !self.world.settings.now().debug_duels_count;
-        let replay = self.replay(hub);
+        let replay = self.replay();
         for s in [0, 2] {
             let Some(player_id) = self.plan.seats[s].player() else { continue };
             let (opponent, npc) = match self.plan.seats[2 - s] {
@@ -168,52 +172,57 @@ impl Table {
         }
     }
 
+    /// The two duelists across from each other as a replay shows them (`duellog::Side`), by team, taken as the duel opens:
+    /// at its end one may have left. A pair's deck is the one in play then.
+    pub(super) fn duelists(&self) -> [Side; 2] {
+        let hub = self.hub.locked();
+        [0, 1].map(|t| {
+            let deck = &self.seats[t * 2 + self.in_play_at_start(t)].dealt;
+            // Against a character the player's record is always the first kind.
+            let kind = if self.rules.character { t } else { usize::from(t != self.first) };
+            let (npc, name) = match &self.plan.seats[t * 2] {
+                TagSeat::Player { id, name } => {
+                    let side = hub.side(*id, deck, kind as u32);
+                    // Someone who isn't here any more is known by their seat's name.
+                    return if side.name.is_empty() { Side { name: name.clone(), ..side } } else { side };
+                }
+                TagSeat::Computer { npc, name } => (*npc, name.clone()),
+                TagSeat::Nobody => (0, String::new()),
+            };
+            // A tag duel's partners, when they are characters: the other side's and this one's, in the NPC's record (its wins
+            // and losses, 0 otherwise). The DLL makes their cut-in models with the duel's, as in the duel itself (a model
+            // made later never finishes a motion).
+            let id = |s: usize| match self.plan.seats[s] { TagSeat::Computer { npc, .. } => npc, _ => 0 };
+            Side {
+                player_id: npc, name, main: deck.main.len() as u32, extra: deck.extra.len() as u32, player_type: kind as u32,
+                record: [id((1 - t) * 2 + 1), id(t * 2 + 1), 0],
+                // A character plays with the default card backs. Its flag is the NPC mark (duellog::NPC_MARK): the client's
+                // replay never says which side is an NPC, and the connection DLL makes this one an NPC by it (its faces and
+                // cut-ins).
+                country: crate::duellog::NPC_MARK.into(),
+                ..Side::default()
+            }
+        })
+    }
+
     /// The last duel as a replay (`duellog::Replay`, #12): from the side of whoever went first, with that side first and
     /// every card shown. None for a duel the engine didn't play. The client fetches it through the connection DLL, which
     /// lets DuelResult (0x512070) take its dlogURL step for a duel against a character too (`tools/mod/npc-duel-log.h`).
-    fn replay(&self, hub: &Hub) -> Option<crate::duellog::Replay> {
+    fn replay(&self) -> Option<Replay> {
         if self.history.is_empty() || !self.ordered { return None }
         let teams = [self.first, 1 - self.first];
-        // The decks in play as the duel started: a pair going second starts with its partner's.
-        let decks = teams.map(|t| &self.seats[t * 2 + self.in_play_at_start(t)].dealt);
-        let mut sides = teams.map(|t| {
-            // Against a character the player's record is always the first kind.
-            let kind = if self.rules.character { t } else { usize::from(t != self.first) };
-            let person = self.plan.seats[t * 2].player().or(self.plan.seats[2 - t * 2].player()).unwrap_or(0);
-            hub.side(person, &self.seats[t * 2 + self.in_play_at_start(t)].dealt, kind as u32)
+        let (playing, tag) = self.sides(teams.map(|t| t * 2));
+        let decks = playing.map(|p| &self.seats[p].dealt);
+        let janken = janken_of(self.janken, self.first == 0);
+        let commands = tag_replay_commands(&self.world, decks, tag.as_ref(), janken, self.lps(teams), &self.history);
+        let sides = teams.map(|t| self.kept[t].clone());
+        // The list of logs names both of a team of people's duel where its column has the room, else the leader.
+        let names = teams.map(|t| {
+            let both = format!("{} & {}", self.plan.seats[t * 2].name(), self.plan.seats[t * 2 + 1].name());
+            let pair = self.rules.tag_result && self.plan.seats[t * 2 + 1] != TagSeat::Nobody && both.chars().count() <= LIST_NAME;
+            if pair { both } else { self.kept[t].name.clone() }
         });
-        for (side, t) in sides.iter_mut().zip(teams) {
-            let TagSeat::Computer { npc, name } = &self.plan.seats[t * 2] else { continue };
-            (side.player_id, side.name) = (*npc, name.clone());
-            (side.level, side.title, side.record, side.avatar, side.speeches) = (0, 0, [0; 3], vec![], vec![]);
-            // A character plays with the default card backs. Its flag is the NPC mark (duellog::NPC_MARK): the client's
-            // replay never says which side is an NPC, and the connection DLL makes this one an NPC by it (its faces and
-            // cut-ins).
-            (side.protector, side.country) = (0, crate::duellog::NPC_MARK.into());
-            // A tag duel's partners, the player's and the NPC's, in the NPC's record (its wins and losses, 0 otherwise):
-            // the DLL makes their cut-in models with the duel's, as in the duel itself (a model made later never finishes a
-            // motion).
-            if self.plan.is_tag() {
-                let id = |s: usize| match self.plan.seats[s] { TagSeat::Computer { npc, .. } => npc, _ => 0 };
-                side.record = [id((1 - t) * 2 + 1), id(t * 2 + 1), 0];
-            }
-        }
-        let tag = self.plan.is_tag().then(|| {
-            let waiting = |t: usize| &self.seats[t * 2 + 1 - self.in_play_at_start(t)].dealt;
-            let name = |s: usize| self.plan.seats[s].name().to_string();
-            ReplayTag {
-                partners: teams.map(|t| (waiting(t).main.clone(), waiting(t).extra.clone())),
-                faces: Some(teams.map(|t| (name(t * 2), name(t * 2 + 1), self.face(t * 2 + 1)))),
-            }
-        });
-        let janken = lead_janken(self.janken, self.first == 0);
-        let commands = tag_replay_commands(&self.world, decks, tag.as_ref(), janken, self.lp, &self.history);
-        Some(crate::duellog::Replay { sides, commands })
-    }
-
-    /// Each team's role in play as the duel started.
-    fn in_play_at_start(&self, t: usize) -> usize {
-        usize::from(t != self.first && self.plan.seats[t * 2 + 1] != TagSeat::Nobody)
+        Some(Replay { sides, names, commands })
     }
 
     /// The hub ended this duel before it began (someone's deck was refused, and everyone was sent back to the map):
@@ -245,7 +254,7 @@ impl Table {
         let Some(id) = left.filter(|_| self.rules.stand_ins) else { return };
         // Leaving a duel under way is a loss without BP, whatever becomes of the duel; and they are in no duel now.
         let mut hub = self.hub.locked();
-        if self.ordered { hub.finish_tag_duel(&self.plan, id, result::LOST, false); }
+        if self.ordered { hub.finish_tag_duel(&self.plan, id, result::LOST, None); }
         hub.left_tag_duel(self.duel_id, id);
     }
 
@@ -258,6 +267,7 @@ impl Table {
         let s = &mut self.seats[seat];
         (s.who, s.outbox) = (if self.rules.stand_ins { Who::Computer } else { Who::Gone }, None);
         if speaking { self.speakers[t] = None }
+        if let Some(v) = self.voices.as_mut() { v.leaves(seat); }
         if ![t * 2, t * 2 + 1].iter().any(|&s| matches!(self.seats[s].who, Who::Here | Who::Awaited)) { return self.team_gone(t) }
         (self.seats[seat].view, self.seats[seat].check) = (None, None);
         self.stand_in(seat, came, speaking);

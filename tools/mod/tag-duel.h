@@ -25,7 +25,7 @@ static int tag_who_known;
 static int tag_partner_talking;
 static void (*tag_partner_end_hook)(void);
 #define YO3_TAG_NPC 0x10000u
-/* The face slot of a partner who is a person (a tag duel among people, crates/yo3-server/src/tag_table.rs PLAYER_FACE):
+/* The face slot of a partner who is a person (a tag duel among people, crates/yo3-server/src/table/mod.rs PLAYER_FACE):
  * the game renders only its own avatar and the matched opponent's: theirs we have it render from the lobby, tag-faces.h, or
  * they are our silhouette (art/tag-duel/person-*), and they have no cut-in (the side's model is the leader's, who isn't playing). */
 #define YO3_TAG_PERSON 0xffeu
@@ -432,13 +432,27 @@ static void tag_cutin_install(void) {
     }
 }
 
+/* A replay's partners by name (0x5F9): the server's texts aren't kept in its log. */
+static char tag_replay_names[2][YO3_TAG_NAME];
+/* What the last duel's commands left is not this one's. */
+static void tag_scene(void *scene) {
+    if(tag_faces_scene==scene) return;
+    memset(tag_saved,0,sizeof tag_saved); memset(tag_partner_face,0,sizeof tag_partner_face); memset(tag_replay_names,0,sizeof tag_replay_names);
+    tag_faces_scene=scene;
+}
+void tag_name_command(const uint32_t *params, void *scene) {
+    tag_scene(scene);
+    unsigned words[3]={params[1],params[2],params[3]};
+    yo3_tag_name_part(tag_replay_names[params[0]&1],params[0]>>8,words);
+}
+
 void npc_chat_partner_tab(void *scene); /* npc-chat.h: the partners' chat tab */
 void npc_chat_opponents(void *scene);   /* npc-chat.h: the Opponent tab for two */
 void tag_duel_command(const uint32_t *params, void *scene) {
     char line[400], name[YO3_TEXT_UNITS*3];
     if(tag_partner_end_hook) tag_partner_end_hook();
     unsigned side=params[0]&1, face=params[1], slot=params[2], wait_slot=params[3]&0xffff, partner=params[3]>>16;
-    if(tag_faces_scene!=scene) { memset(tag_saved,0,sizeof tag_saved); memset(tag_partner_face,0,sizeof tag_partner_face); tag_faces_scene=scene; }
+    tag_scene(scene);
     if(face&YO3_TAG_HIDDEN) tag_hand_open(side,0);
     BYTE *cockpit=*(BYTE **)((BYTE *)scene+0x8c);
     BYTE *duel=cockpit?*(BYTE **)(cockpit+0x38):NULL;
@@ -460,8 +474,8 @@ void tag_duel_command(const uint32_t *params, void *scene) {
     if(tag_partner_face[0]) npc_chat_partner_tab(scene); /* none for a lone duelist against two */
     if(tag_partner_face[1]) npc_chat_opponents(scene);
     /* A replay has no names (the server's texts aren't kept in its log) and no partner models from the setup: the names
-     * are the game's own (the side's player block: +0x3C4 the name, +0x400 the NPC id or 0; a partner's from its UI text,
-     * 21000 + 2 * slot, as the NPC loader 0x51C4F0 takes it). Its partners' models come from its NPC block, made with the
+     * are the game's own (the side's player block: +0x3C4 the name, +0x400 the NPC id or 0; a partner's comes before (0x5F9), or in
+     * a log from before that from its UI text, 21000 + 2 * slot, as the NPC loader 0x51C4F0 takes it). Its partners' models come from its NPC block, made with the
      * duel's (tag_setup_hook): one made later, at a 0x5F2, started its first motion and never finished it (live). */
     int replay=tag_replaying();
     /* The duel's player blocks (0x46D820: the singleton *0x82D2BC, 0x408 bytes a side, as the faces' loader 0x4F8180 reads them). */
@@ -472,7 +486,8 @@ void tag_duel_command(const uint32_t *params, void *scene) {
     int npc_side=block?*(int *)(block+0x400)!=0:side==1 && main_gamen && *(int *)(main_gamen+0x808)!=0;
     char leader[YO3_TEXT_UNITS*3]="", partner_name[YO3_TEXT_UNITS*3]="";
     if(block) WideCharToMultiByte(CP_UTF8,0,tag_wstr(block+0x3c4),-1,leader,sizeof leader,NULL,NULL);
-    if(replay && tag_partner_face[side])
+    if(replay && tag_replay_names[side][0]) snprintf(partner_name,sizeof partner_name,"%s",tag_replay_names[side]);
+    else if(replay && tag_partner_face[side])
         WideCharToMultiByte(CP_UTF8,0,tag_ui_text(21000+2*TAG_SLOT(tag_partner_face[side])),-1,partner_name,sizeof partner_name,NULL,NULL);
     int partner_plays=(face&YO3_TAG_NPC)!=0 && tag_partner_face[side];
     if(tag_partner_face[side]) {

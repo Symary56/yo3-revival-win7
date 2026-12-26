@@ -88,6 +88,13 @@ static void yo3_tag_plain(char *text) {
     }
     *to=0;
 }
+/* A replay's partner's name comes in parts of 12 bytes (engine command 0x5F9 {side | part << 8, three words}): part `at`
+ * of `name`, which holds YO3_TAG_NAME bytes and stays NUL-ended. */
+static void yo3_tag_name_part(char *name, unsigned at, const unsigned words[3]) {
+    if(at>=(YO3_TAG_NAME-1)/12) return;
+    memcpy(name+at*12,words,12);
+    name[at*12+12]=0;
+}
 /* The size a name of `units` characters fits `width` pixels at, from `size` down to 9 (Arial's glyphs average about
  * 0.55 of the size). */
 static int yo3_tag_name_size(int units, double width, int size) {

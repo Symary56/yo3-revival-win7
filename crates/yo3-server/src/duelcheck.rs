@@ -1557,14 +1557,16 @@ pub mod selfplay {
         }
         // Tag duels: the partners' cards wait off the table, the same uids in both translators.
         if let Some(p) = &data.partners {
-            let (pm, pt) = (&p[client_team], &p[1 - client_team]);
-            let sides = [(&pm.0[..], &pm.1[..]), (&pt.0[..], &pt.1[..])];
-            t.partners(sides);
-            full.partners(sides);
+            let sides = crate::translate::TagSides {
+                waiting: [p[client_team].clone(), p[1 - client_team].clone()],
+                faces: [("Leader".into(), "Partner".into(), 0x10000 | 3), ("Rival".into(), "Rival's partner".into(), 0x10000 | 4)],
+                ..Default::default()
+            };
+            t.tag_sides(&sides);
+            full.tag_sides(&sides);
             for (uid, row) in full.partner_rows() {
                 model.know(uid, row);
             }
-            t.tag_faces([("Leader".into(), "Partner".into(), 0x10000 | 3), ("Rival".into(), "Rival's partner".into(), 0x10000 | 4)]);
         }
         let deck = |(main, extra): (&[u16], &[u16])| Deck { id: 0, name: String::new(), main: main.to_vec(), extra: extra.to_vec(), side: vec![], protector: 0 };
         let mut opening = vec![setup(first, &deck(mine), &deck(theirs))];

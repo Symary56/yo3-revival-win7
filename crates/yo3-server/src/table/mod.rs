@@ -145,7 +145,7 @@ pub struct Table {
     seats: [Seat; 4],
     /// How the computer plays: by seat, or one for all of a character's duel.
     brains: Vec<Box<dyn Brain>>,
-    /// What the characters say, in a duel against one (`voices.rs`).
+    /// What the computer's characters say (`voices.rs`).
     voices: Option<voices::Voices>,
     /// What each seat's game is to be sent (`flush`), and where the part the engine added last begins.
     out: [Vec<Message>; 4],
@@ -181,6 +181,8 @@ pub struct Table {
     pause: Option<(u32, Instant)>,
     /// Every engine message since the duel opened: for spectators who come later, and the replay.
     history: Vec<Json>,
+    /// The two duelists across from each other as the replay shows them, by team, as they were when the duel opened.
+    kept: [crate::duellog::Side; 2],
     spectators: Vec<watch::Spectator>,
     /// Debug duels (#104, `debug-duels` on when the duel opened): each engine team's `!dev` power, which only an admin's
     /// commands use (the front connection's chat checks).
@@ -261,6 +263,7 @@ impl Table {
             waiting_on: None,
             pause: None,
             history: vec![],
+            kept: Default::default(),
             spectators: vec![],
             dev: vec![],
             wins: [0; 2],
@@ -308,12 +311,6 @@ impl Table {
     /// Every decision of the character's waits `delay` and counts as slow (`YO3_SLOW_NPC`, tests).
     pub(crate) fn slow_decisions(&mut self, delay: Duration) {
         self.slow = Some(delay);
-    }
-
-    /// The players across from each other, once both sat: whom a spectator comes to watch.
-    pub fn players(&self) -> Option<[u32; 2]> {
-        if self.awaits_someone() { return None }
-        Some([self.plan.seats[0].player()?, self.plan.seats[2].player()?])
     }
 
     /// Whatever a seat's client says on its duel connection.
@@ -428,7 +425,7 @@ impl Table {
             }
         }
         if let (Some(v), Some(engine)) = (self.voices.as_mut(), self.engine.as_mut()) {
-            v.hear(engine, &self.world, &a.messages, a.status == "await", self.in_play[1] == 1);
+            v.hear(engine, &self.world, &a.messages, a.status == "await", self.in_play);
         }
     }
 
@@ -516,7 +513,8 @@ impl Table {
         for (s, (out, seat)) in self.out.iter_mut().zip(&self.seats).enumerate() {
             if seat.who == Who::Here { out.push(c.message(team(s), now)); }
         }
-        for w in &mut self.spectators { w.out.push(c.message(0, now)); }
+        let watched = c.message(self.watched(), now);
+        self.tell_spectators(&watched);
     }
 
     /// `seat`'s client has played the batch with settle marker `seq` (`clock::SETTLED`): the clocks the engine waits on

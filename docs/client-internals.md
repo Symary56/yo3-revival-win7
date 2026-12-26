@@ -2044,6 +2044,8 @@ line is a crash only if the game ended after it.
   the team's, 0 none). The mod reads it every 20 duel scene updates (and on a new scene) and opens tab 2 when empty, for an
   NPC (`MainGamen +0x808`) or a duel between players (`+0x94` is 2). Before, it opened the tab only when the scene's
   address changed, so a scene reused at the same address by the next duel never got it back (inferred, not reproduced).
+  Not in a replay (`0x82D2C0`'s first byte is 1) or while watching a duel (`MainGamen +0x8B8` is 5): the server hears no
+  duel tab from a watcher (live 2026-12-26: both tabs were there and led nowhere).
 - The name colour patch (`0x435DFD`) now makes every chat-type-4 line left white red, not only an NPC's.
 - Unread glow: `0x43A590` (ChatWindow vtable +0x5C, add a line; kind 2 for chat type 4) already calls the movie's `CallTab`
   with the tab id when the tab isn't shown and the line struct's first byte is 0; the movie turns the tab name yellow.

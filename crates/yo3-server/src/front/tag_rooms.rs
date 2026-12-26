@@ -590,21 +590,13 @@ impl Hub {
         // Its rule's regulation_id, which every client's Select Deck reads.
         let banlist = self.tag_banlist(at);
         let rule = vec![("match_type".to_string(), Value::U32(SINGLE_MODE)), ("regulation_id".to_string(), Value::U32(banlist))];
-        let record = |s: usize| match &plan.seats[s] {
-            TagSeat::Player { id, .. } => self.online.values().find(|o| o.player_id == *id).map(|o| o.record.clone()).unwrap_or_else(Message::record),
-            // A record with an `npc_id` is a character's to the client (0x51BF90: the NPC loader 0x51C4F0, which reads
-            // `npc_name`): its own portrait, faces and cut-ins rather than the plain avatar's, and by `npc_type` its series'
-            // mark for a flag (0x501FBC).
-            TagSeat::Nobody => Message::record(),
-            TagSeat::Computer { npc, name } => Player::new(*npc, name).record().with("npc_id", Value::U32(*npc)).with("npc_name", Value::text(name)).with("npc_type", Value::U32(self.flags.series(*npc))),
-        };
         let pushes: Vec<(u32, Message)> = (0..4).filter_map(|s| plan.seats[s].player().map(|id| (id, s))).map(|(id, s)| {
             let data = rule.iter().fold(Message::record().with("name", Value::text("duelData")), |m, (k, v)| m.with(k, v.clone()));
-            let vs = record((1 - s / 2) * 2).with("name", Value::text("vsPlayerData"));
+            let vs = self.duelist_record(&plan.seats[(1 - s / 2) * 2]).unwrap_or_else(Message::record).with("name", Value::text("vsPlayerData"));
             (id, Message::reply(0x1978).item(vs).item(data.with("duel_id", Value::U32(duel_id))))
         }).collect();
         tracing::info!("tag duel {duel_id}: {}", plan.seats.iter().map(TagSeat::name).collect::<Vec<_>>().join(", "));
-        self.matches.insert(duel_id, Match { players: plan.players(), tag: Some(plan), rule, times: None, watchable: false, made: Instant::now(), event: None, cpu: false });
+        self.matches.insert(duel_id, Match { players: plan.players(), tag: Some(plan), rule, times: None, watchable: true, made: Instant::now(), event: None, cpu: false });
         for (id, push) in pushes { self.push(id, &push); }
         let room = &mut self.tag_rooms.all[at];
         if !room.lobby { self.tag_rooms.all.remove(at); return }
@@ -612,6 +604,21 @@ impl Hub {
         room.told_busy = false;
         for m in room.seats.iter_mut().flatten() { (m.ready, m.set, m.arrived) = (None, false, false); }
         self.push_lobby(at);
+    }
+
+    /// The record of a duelist for the games that show them as one of a duel's two. None for a player who isn't online and
+    /// whose name the seat doesn't know (a duel of one against one: it is over without them); a tag duel goes on for
+    /// someone who left, with their name on the plain avatar.
+    pub(super) fn duelist_record(&self, seat: &TagSeat) -> Option<Message> {
+        match seat {
+            TagSeat::Player { id, name } => self.online.values().find(|o| o.player_id == *id).map(|o| o.record.clone())
+                .or_else(|| (!name.is_empty()).then(|| Player::new(0, name).record())),
+            // A record with an `npc_id` is a character's to the client (0x51BF90: the NPC loader 0x51C4F0, which reads
+            // `npc_name`): its own portrait, faces and cut-ins rather than the plain avatar's, and by `npc_type` its series'
+            // mark for a flag (0x501FBC).
+            TagSeat::Computer { npc, name } => Some(Player::new(*npc, name).record().with("npc_id", Value::U32(*npc)).with("npc_name", Value::text(name)).with("npc_type", Value::U32(self.flags.series(*npc)))),
+            TagSeat::Nobody => None,
+        }
     }
 
     /// Duel `duel_id` is over: its lobby is open for the next one.
@@ -696,18 +703,24 @@ impl Hub {
         }
     }
 
-    /// A tag duel's end for one of its people: the result screen, and the BP of a duel when it `counts` and no two people
-    /// on opposite teams have linked accounts (#64). No record, title or rating yet.
-    pub fn finish_tag_duel(&mut self, plan: &TagPlan, player: u32, result: u32, counts: bool) {
+    /// A tag duel's end for one of its people: the result screen, and when they played to the `end` (the duel's id and
+    /// replay) their copy of its log, and the BP of a duel when no two people on opposite teams have linked accounts (#64).
+    /// No record, title or rating yet.
+    pub fn finish_tag_duel(&mut self, plan: &TagPlan, player: u32, result: u32, end: Option<(u32, Option<&crate::duellog::Replay>)>) {
         let linked = plan.seats[..2].iter().filter_map(TagSeat::player)
             .any(|a| plan.seats[2..].iter().filter_map(TagSeat::player).any(|b| self.linked(a, b)));
         let rival = plan.seat_of(player).map(|s| &plan.seats[(1 - s / 2) * 2]);
         let rival = match rival { Some(TagSeat::Player { id, .. } | TagSeat::Computer { npc: id, .. }) => *id, _ => 0 };
         let record = self.records.get(&(player, rival)).copied().unwrap_or_default();
-        self.push(player, &duel_over_uncounted(player, result, record));
+        let log = |(duel_id, replay): (u32, Option<&crate::duellog::Replay>)| {
+            let log = crate::duellog::Log { duel_id, match_type: SINGLE_MODE, owner: player, ..Default::default() };
+            self.keep_log(log, Some(replay?)).map(|file| self.log_url(player, &file))
+        };
+        let url = end.and_then(log);
+        self.push(player, &duel_over_uncounted(player, result, record, url.as_deref()));
         if linked {
             self.push(player, &chat_note(super::commands::SERVER, LINKED_DUEL));
-        } else if counts {
+        } else if end.is_some() {
             let bp = crate::shop::duel_bp(result);
             let paid = self.directory.as_ref().map(|d| { let mut d = d.locked(); (d.pay(player, bp), d.account_players(player)) });
             match paid {

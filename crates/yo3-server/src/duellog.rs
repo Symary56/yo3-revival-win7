@@ -32,7 +32,7 @@ use std::path::Path;
 const MAGIC: u16 = 0x09E7;
 /// The header's size: the body starts there.
 const HEADER: u32 = 360;
-const NAME: usize = 32;
+pub const NAME: usize = 32;
 const COMMENT: usize = 256;
 
 /// What a duel's log holds.
@@ -89,6 +89,8 @@ pub struct Side {
 #[derive(Clone, Debug, Default)]
 pub struct Replay {
     pub sides: [Side; 2],
+    /// How the list of logs names the two sides.
+    pub names: [String; 2],
     pub commands: Vec<[u32; 6]>,
 }
 
@@ -200,7 +202,7 @@ mod tests {
     #[test]
     fn a_replay_carries_each_players_protector_and_flag() {
         let side = |protector: u32, country: &str| Side { player_id: 1, protector, country: country.into(), ..Side::default() };
-        let replay = Replay { sides: [side(12, "JP"), side(0, "BR")], commands: vec![] };
+        let replay = Replay { sides: [side(12, "JP"), side(0, "BR")], ..Replay::default() };
         let body = replay.body(9, 1, 0);
         let block = |i: usize| &body[80 + i * BLOCK..80 + (i + 1) * BLOCK];
         let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());

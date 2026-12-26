@@ -21,6 +21,9 @@ static struct { uint32_t seq,scene; DWORD started; int active; } duel_settle;
 static struct { uint32_t seq,scene; DWORD started; int active; } duel_pause;
 #define YO3_TAG_COMMAND 0x5f2u
 void tag_duel_command(const uint32_t *params, void *scene); /* tag-duel.h */
+/* A replay's partner's name 0x5F9 {side | part << 8, 12 bytes} (tag-duel.h). */
+#define YO3_TAG_NAME_COMMAND 0x5f9u
+void tag_name_command(const uint32_t *params, void *scene);
 /* The tag swap's slide marker 0x5F4 and its frames (tag-slide.h): while a slide plays, the scene's command step waits. */
 #define YO3_TAG_SLIDE_COMMAND 0x5f4u
 void tag_slide_command(const uint32_t *params, void *scene);
@@ -136,6 +139,7 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_disp
         return;
     }
     if(id==YO3_TAG_COMMAND) { tag_duel_command(params,scene); return; }
+    if(id==YO3_TAG_NAME_COMMAND) { tag_name_command(params,scene); return; }
     if(id==YO3_TAG_SLIDE_COMMAND) { tag_slide_command(params,scene); tag_slide_holding=1; return; }
     if(id==YO3_THINKING_COMMAND) { duel_thinking_command(params); return; }
     if(id==YO3_ROULETTE_MARKER) { hand_roulette_command(params,scene); hand_roulette_holding=1; return; }

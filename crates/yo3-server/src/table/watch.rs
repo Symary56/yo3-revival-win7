@@ -1,11 +1,11 @@
-//! Spectators: a duel seen from seat 0's side, with both sides' hidden cards hidden.
+//! Spectators: a duel seen from one team's side ([`Table::watched`]), with both sides' hidden cards hidden.
 use std::time::Instant;
 
 use serde_json::Value as Json;
 use yo3_proto::Message;
 
-use super::Table;
-use crate::duel::{CLIENT, CPU, FIRST, SECOND, command, piles, setup};
+use super::{Table, TagSeat};
+use crate::duel::{CLIENT, CPU, FIRST, SECOND, command, janken_of, piles, setup};
 use crate::front::Outbox;
 use crate::translate::Translator;
 use crate::wire::cmd;
@@ -32,7 +32,19 @@ impl Spectator {
 }
 
 impl Table {
-    /// A spectator joins (0x1838 on the duel connection): if the duel is on it gets seat 0's opening and the duel so far,
+    /// The team whose side spectators see: team 0, or the other when the computer leads it. A client's own side is always a
+    /// person's, as in every duel it plays, and has no portrait of a character's to show there.
+    pub(super) fn watched(&self) -> usize {
+        usize::from(self.plan.seats[0].player().is_none())
+    }
+
+    /// The two duelists a spectator comes to watch, their own side's first, once everybody sat.
+    pub fn duelists_to_watch(&self) -> Option<[TagSeat; 2]> {
+        let t = self.watched();
+        (!self.awaits_someone()).then(|| [t, 1 - t].map(|t| self.plan.seats[t * 2].clone()))
+    }
+
+    /// A spectator joins (0x1838 on the duel connection): if the duel is on it gets the opening and the duel so far,
     /// replayed through its own view, and the clocks.
     pub fn watch(&mut self, outbox: Outbox) {
         let mut spectator = Spectator { outbox, view: None, out: vec![] };
@@ -40,7 +52,7 @@ impl Table {
             let (mut view, opening) = self.spectator_opening();
             spectator.out = opening;
             spectator.out.extend(view.events(&self.history));
-            if let Some(c) = &self.clocks { spectator.out.push(c.message(0, Instant::now())); }
+            if let Some(c) = &self.clocks { spectator.out.push(c.message(self.watched(), Instant::now())); }
             spectator.view = Some(view);
         }
         self.spectators.push(spectator);
@@ -56,27 +68,31 @@ impl Table {
         }
     }
 
-    /// Seat 0's opening for a spectator: its janken and turn order (which take the pre-duel screen to the field; 1502 {0}:
+    /// The watched side's opening for a spectator: its janken and turn order (which take the pre-duel screen to the field; 1502 {0}:
     /// no choice to make), then the setup, card table, duel start and LP.
     fn spectator_opening(&self) -> (Translator, Vec<Message>) {
-        let (mine, theirs) = (&self.seats[0].dealt, &self.seats[2].dealt);
-        let order = if self.first == 0 { CLIENT } else { CPU };
+        let own = self.watched();
+        let (playing, tag) = self.sides([own * 2, (1 - own) * 2]);
+        let [mine, theirs] = playing.map(|p| &self.seats[p].dealt);
+        let order = if self.first == own { CLIENT } else { CPU };
         let view = self.world.card_view();
         let (mut translator, mut table) = Translator::spectating(order, [&mine.main, &theirs.main], view.cards);
         translator.tokens(self.world.token_rows.clone());
         translator.tuners(view.tuners);
         table.extend(translator.extra_decks([&mine.extra, &theirs.extra]));
-        let [result, their_hand, my_hand] = self.janken;
+        if let Some(sides) = &tag { translator.tag_sides(sides); }
+        let [result, their_hand, my_hand] = janken_of(self.janken, own == 0);
         let mut out = vec![
             command(cmd::JANKEN_BEGIN, [0; 4]),
             command(cmd::JANKEN_RESOLVE, [result, their_hand, my_hand, 0]),
             command(cmd::FIRST_BEGIN, [0; 4]),
-            command(cmd::FIRST_RESOLVE, [if self.first == 0 { FIRST } else { SECOND }, 0, 0, 0]),
+            command(cmd::FIRST_RESOLVE, [if self.first == own { FIRST } else { SECOND }, 0, 0, 0]),
             setup(order, mine, theirs),
         ];
         out.extend(table);
-        out.extend(translator.opening(self.lp));
+        out.extend(translator.opening_each(self.lps([own, 1 - own])));
         out.extend(piles());
+        out.extend(translator.tag_opening());
         (translator, out)
     }
 

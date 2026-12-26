@@ -312,6 +312,11 @@ impl Side {
 pub const TAG_FACE: u32 = 0x5F2;
 /// In [`TAG_FACE`]'s face: that side's hand is a partner's the player may not see, so the DLL draws it as card backs.
 const TAG_HIDDEN: u32 = 0x20000;
+/// A replay's tag partner's name {side | part << 8, 12 bytes of its UTF-8}, an engine command no stock dispatcher handles:
+/// a duel's log keeps numbers only, so a server text named in a [`TAG_FACE`] isn't there. The connection DLL
+/// (`tools/mod/tag-duel.h`) names the partner by it; without it, by the character's name of the client's own texts, which
+/// a person has none of.
+pub const TAG_NAME: u32 = 0x5F9;
 /// The pause marker {seq}, an engine command no stock dispatcher handles: the player's empty chance in the opponent's
 /// turn waits for it (`Translator::pacing`); the connection DLL (`tools/mod/duel-observer.h`) answers duelRequestName
 /// `REVIVAL_CAUGHT_UP {seq}` once the client has played the batch before it, can't tell, or after 5 s.
@@ -552,6 +557,19 @@ struct Pad {
     asked: Option<std::time::Instant>,
 }
 const PAD_IDLE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// A tag duel's two sides as a view shows them (#97), the client's own first.
+#[derive(Clone, Debug, Default)]
+pub struct TagSides {
+    /// The cards that wait off the table at the start (main, extra), as CARD_Prop rows.
+    pub waiting: [(Vec<u16>, Vec<u16>); 2],
+    /// Each side's own duelist's name, its other one's, and that one's face (0x10000 | `tag::face`).
+    pub faces: [(String, String, u32); 2],
+    /// The other duelist's cards are in play at the start.
+    pub partner_starts: [bool; 2],
+    /// The side is one duelist alone.
+    pub alone: [bool; 2],
+}
 
 #[derive(Clone)]
 pub struct Translator {

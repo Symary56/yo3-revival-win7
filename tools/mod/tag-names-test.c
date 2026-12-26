@@ -33,6 +33,15 @@ int main(void) {
     yo3_tag_plain(escaped);
     assert(!strcmp(escaped,"A & B <x> & &lt;"));
     assert(yo3_tag_name_size(10,267,20)==20 && yo3_tag_name_size(40,267,20)==12 && yo3_tag_name_size(400,267,20)==9);
+    /* A replay's partner: the parts in turn, one that ends inside its part, and none past the room. */
+    char told[YO3_TAG_NAME+4]; unsigned words[3];
+    memset(told,'x',sizeof told);
+    memcpy(words,"Yami Yugi an",12); yo3_tag_name_part(told,0,words);
+    assert(!strcmp(told,"Yami Yugi an"));
+    memcpy(words,"d Tea\0\0\0\0\0\0",12); yo3_tag_name_part(told,1,words);
+    assert(!strcmp(told,"Yami Yugi and Tea"));
+    yo3_tag_name_part(told,10,words); yo3_tag_name_part(told,4000,words);
+    assert(told[YO3_TAG_NAME]=='x' && !strcmp(told,"Yami Yugi and Tea"));
     puts("tag names: ok");
     return 0;
 }

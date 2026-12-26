@@ -278,6 +278,55 @@ fn asked_janken(rx: &mut UnboundedReceiver<Message>) -> bool {
     std::iter::from_fn(|| rx.try_recv().ok()).any(|m| m.get("id") == Some(&Value::U32(1500)))
 }
 
+/// Watch Duel on duel `id`, asked by a client on the map.
+fn asks_to_watch(c: &mut Client, id: u32) -> Message { one(c.send(req_with(0x1838, &[("duel_id", Value::U32(id))]))) }
+
+fn part(m: &Message, name: &str) -> Message {
+    m.items.iter().find(|i| i.get("name") == Some(&Value::text(name))).cloned().unwrap_or_else(|| panic!("no {name}: {m:?}"))
+}
+
+#[test]
+fn anyone_may_watch_a_tag_duel_and_is_shown_its_two_leaders() {
+    // Against two characters: the second avatar's record is Seto Kaiba's, with the npc_id the game's NPC loader (0x51C4F0)
+    // takes. Before everyone sat there is nothing to watch.
+    let (server, mut c) = with_characters();
+    say(&mut c[0], "tagduel with Duelist 1");
+    say(&mut c[1], "tagduel yes");
+    say(&mut c[0], "tagduel against Seto Kaiba");
+    say(&mut c[0], "tagduel against Joey Wheeler");
+    say(&mut c[0], "tagduel start");
+    for x in &mut c[..2] { wait(x); }
+    start(&server);
+    let id = matched(&mut c[0]).expect("a match").0;
+    let deck = || DuelEntry { deck: Deck { main: vec![1; 40], ..Deck::default() }, duel_id: Some(id), ..DuelEntry::default() };
+    for p in [1001, 1002] { server.hub.lock().unwrap().enter_duel(p, deck()); }
+    let _first = connect(&server, 1001);
+    assert_eq!(asks_to_watch(&mut c[3], id).request(), Some(0x183A), "someone is missing");
+    let _second = connect(&server, 1002);
+    let r = asks_to_watch(&mut c[3], id);
+    assert_eq!(r.request(), Some(0x1839));
+    assert_eq!(part(&r, "avatar_1").get("player_id"), Some(&Value::U32(1001)));
+    let theirs = part(&r, "avatar_2");
+    assert_eq!((theirs.get("npc_name").and_then(|v| v.as_str()), theirs.get("npc_id").is_some()), (Some("Seto Kaiba".into()), true));
+    assert_eq!(part(&r, "duelData").get("duel_id"), Some(&Value::U32(id)));
+    // Player Information's Watch Duel button is lit for the duel's people (duel_watch).
+    let list = one(c[3].send(req_with(0x2CF0, &[("search_flag", Value::U32(1)), ("base_point", Value::U32(0)), ("front_num", Value::U32(100))])));
+    let entry = list.items.iter().find(|i| i.get("player_id") == Some(&Value::U32(1002))).expect("listed");
+    assert_eq!(["duel_status", "duel_id", "duel_watch"].map(|k| entry.get(k).and_then(Value::as_u32)), [Some(3), Some(id), Some(1)]);
+}
+
+#[test]
+fn a_tag_duel_whose_leader_left_can_still_be_watched() {
+    let (server, mut c, id) = matched_four();
+    let mut duels: Vec<_> = (1001..=1004).map(|p| connect(&server, p)).collect();
+    duels.remove(0);
+    c.remove(0);
+    let watcher = &mut server.join(1009, "Watcher");
+    let r = asks_to_watch(watcher, id);
+    assert_eq!(r.request(), Some(0x1839));
+    assert_eq!(part(&r, "avatar_1").get("pname").and_then(|v| v.as_str()), Some("Duelist 0".into()));
+}
+
 fn sent_out(c: &mut Client) -> bool { c.pushed().iter().any(|m| m.request() == Some(0x2009)) }
 
 #[test]

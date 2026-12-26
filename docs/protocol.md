@@ -547,7 +547,9 @@ DLL sets 0 with the tab and -1 again at its end (Enter did nothing there, live 2
 `NpcChat::as_partner` whose model is told it is the player's partner), whose answers come back with chat type 5. On the
 NPC side, whoever plays now speaks: the leader's partner has its own lines (`table/voices.rs`, watching the same
 messages; its lines are kept while it plays, `Said::who`). The Opponent tab's words go to the one playing
-(`Voices::turn_to` lends the hub that NPC's chat at each swap), and the one playing first greets.
+(`Voices::turn_to` lends the hub that NPC's chat at each swap), and the one playing first greets. In a tag duel among people the
+same voices speak to everyone across from them (type 4), and at the end to their own partner (type 5); nobody's chat is lent, so typed
+lines go to people only.
 
 **Status: confirmed** live (2026-12-11, scratch server, private display `:78`): an NPC duel showed Lobby, TRADE and
 Opponent, with Kaiba's greeting in the Opponent tab. After the fix, a line typed in the Opponent tab
@@ -1419,7 +1421,11 @@ DuelResult takes as the match result (see below); without it the spectator went 
 even with a `0x2009` pushed to its front connection, which a watching DuelResult never reads). The front refuses
 (`0x183A`) a duel that isn't being played between two seated players, or a hosted duel whose `watch` isn't 1 (Allow
 Watch Duel ON). Live: Joey watched Yugi and Kaiba's Auto Duel from turn 1 (both hands face down, the clocks running),
-and when Kaiba quit, Joey's client went back to the map. Live (Match Mode, `--duel-lp 1000`): after Yugi won the first
+and when Kaiba quit, Joey's client went back to the map. A tag duel among people (#97) is watched the same way: `avatar_1`
+and `avatar_2` are the two leaders' records (a computer's with its `npc_id`, as in the match push; someone who left by name
+only), the opening adds what a player's has (the partners' cards in the table, the first `0x5F2`s), and the side is team 0's,
+or team 1's when a computer leads team 0 (`Table::watched`). Watching sets MainGamen `+0x8B8` to 5, by which the DLL leaves
+the duel's chat tabs closed. **Confirmed** live 2026-12-26. Live (Match Mode, `--duel-lp 1000`): after Yugi won the first
 duel, Joey's client went to the pre-duel screen and waited there while Yugi used Card Swap and both played the janken;
 the second duel's opening took it to the field with the match's win marks (Yugi one), and at the match's end (Yugi 2–0)
 it went back to the map.
@@ -3386,7 +3392,10 @@ Our NPC block's `country` is `"\1N"` (`duellog::NPC_MARK`, no country's code), a
 (`npc-duel-log.h`) sets that block's `npc_id` from its `player_id` before the loader reads it. Status **confirmed** (live:
 Kaiba's portrait, faces and cut-ins in the replay). A tag duel's replay has its partners' swaps and the DLL's `0x5F2`s
 (`duel::tag_replay_commands`, the same translator setup as the duel, from the decks as the engine played them); the
-names' texts aren't kept, so the DLL names the sides from the blocks (`pname`) and the partners from their UI texts. The
+names' texts aren't kept, so the DLL names the sides from the blocks (`pname`) and the partners by our command **`0x5F9`**
+(`translate::TAG_NAME`) `{side | part << 8, 12 bytes of UTF-8}`, three parts a side before the first `0x5F2` (a person's name is in no
+UI text; a log from before has none and an older DLL ignores it: the character's UI text then). Among people each of them gets
+a log and its `dlogURL` when they stayed to the end; a computer's side is the NPC block, a person's their own. The
 NPC block's `n_win` and `n_lose` are the partners' NPC ids (the player's, the NPC's; 0 in other duels), which the DLL
 reads there to make their cut-in models with the duel's (our own fields, read only by the DLL; a model made later in the
 replay started its first motion and never finished it, live).

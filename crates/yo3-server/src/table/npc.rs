@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value as Json;
 
-use super::{AGAINST_A_CHARACTER, TagPlan, TagSeat, Table, voices::Voices};
+use super::{AGAINST_A_CHARACTER, TagPlan, TagSeat, Table, voices::{Character, Voices}};
 use crate::front::{Deck, DuelEntry, Hub, World};
 use crate::llm_voice::Llm;
 use crate::lock::Locked;
@@ -90,7 +90,8 @@ impl Table {
         // it, and answering whenever the model can't), and speaks for it, by the settings and the saved provider.
         let llm = Llm::for_duel(&settings, self.world.llm_provider.as_ref(), &name);
         self.brains = vec![self.character_brain(llm.as_ref(), &style, team)];
-        self.voices = Some(Voices::new(&self.world, &self.hub, &self.plan, llm, u64::from(team), blind, style["sees"] == true, seed));
+        let character = Character { llm, blind, sees: style["sees"] == true };
+        self.voices = Some(Voices::of_character(&self.world, &self.hub, &self.plan, character, u64::from(team), seed));
         style["skills"].as_array().into_iter().flatten().filter_map(Json::as_str).map(|s| (team, s.to_string())).collect()
     }
 

@@ -510,9 +510,32 @@ impl Translator {
         vec![command(cmd::ZONES_USABLE, [usable(own) | usable(1 - own) << 16, 0, 0, 0]), command(cmd::RELATIONS_REDRAW, [0; 4])]
     }
 
+    /// Tag duels: who the two sides are, and the cards of those who wait.
+    pub fn tag_sides(&mut self, sides: &TagSides) {
+        self.partners(sides.waiting.each_ref().map(|(main, extra)| (&main[..], &extra[..])));
+        self.tag_faces = sides.faces.clone().map(Some);
+        for side in 0..2 {
+            self.partner_first[side] = sides.partner_starts[side];
+            // Nobody to show or to swap with.
+            if sides.alone[side] { (self.tag_faces[side], self.bench[side]) = (None, None); }
+        }
+    }
+
+    /// Tag duels: the partners' names for a replay ([`TAG_NAME`]).
+    pub fn tag_names(&self) -> Vec<Message> {
+        let named = self.tag_faces.iter().enumerate().filter_map(|(side, f)| Some((side as u32, &f.as_ref()?.1)));
+        named.flat_map(|(side, name)| {
+            // Its end's NUL fits in the last part.
+            let mut bytes = name.as_bytes()[..name.floor_char_boundary(3 * 12 - 1)].to_vec();
+            bytes.resize(3 * 12, 0);
+            let word = |b: &[u8]| u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+            bytes.chunks(12).enumerate().map(|(part, b)| command(TAG_NAME, [side | (part as u32) << 8, word(b), word(&b[4..]), word(&b[8..])])).collect::<Vec<_>>()
+        }).collect()
+    }
+
     /// Tag duels (#97 spike): each side's partner's Deck (main, extra) as CARD_Prop rows, kept off the table until their
     /// first turn. Uids follow the duel's, each side's by its parity (#99: the client reads a card's owner from it).
-    pub fn partners(&mut self, decks: [(&[u16], &[u16]); 2]) {
+    fn partners(&mut self, decks: [(&[u16], &[u16]); 2]) {
         let mut next = self.sides.iter().flat_map(|s| s.zones.values()).flatten().map(|c| c.uid).max().unwrap_or(0) + 0x801;
         let in_order = self.in_order;
         for (p, (main, extra)) in decks.iter().enumerate() {
@@ -521,25 +544,9 @@ impl Translator {
         }
     }
 
-    /// Tag duels: each client side's (leader's name, partner's name, partner's face) for the portrait and name bar.
-    pub fn tag_faces(&mut self, faces: [(String, String, u32); 2]) {
-        self.tag_faces = faces.map(Some);
-    }
-
-    /// Tag duels: a client side of one duelist, who has no partner to show or to swap with.
-    pub fn plays_alone(&mut self, side: usize) {
-        self.tag_faces[side & 1] = None;
-        self.bench[side & 1] = None;
-    }
-
     /// Tag duels: the partners' cards off the table, (uid, row), for the duel check's model of the hidden ones.
     pub fn partner_rows(&self) -> Vec<(u32, u16)> {
         self.bench.iter().flatten().flat_map(|(deck, extra)| deck.iter().chain(extra)).map(|c| (c.uid, c.row)).collect()
-    }
-
-    /// Tag duels: client side `side` starts with its partner's cards in play and its leader's waiting.
-    pub fn partner_first(&mut self, side: usize) {
-        self.partner_first[side & 1] = true;
     }
 
     /// Whether engine team `team`'s partner plays now (its prompts are the partner's, not the client's).

@@ -239,6 +239,8 @@ where
             && !(who == "duel" && id == 0x200C)
             // Entering a duel between players (0x200A) is answered once the second player sits: the first waits.
             && !(who == "duel" && id == 0x200A)
+            // A watcher (0x1838) is shown the duel through the table, as its duelists are.
+            && !(who == "duel" && id == 0x1838)
             // Edit Deck's saves (0x1F4F without a duel_id, from the connection DLL) are kept unanswered on purpose.
             && !(who == "front" && id == 0x1F4F && m.get("duel_id").is_none())
             // An early rental return (issue #13) is answered by pushes.

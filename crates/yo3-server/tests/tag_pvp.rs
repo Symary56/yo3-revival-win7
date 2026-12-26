@@ -80,9 +80,13 @@ fn seated(world: World, decks: [Deck; 4], seed: u64) -> Four {
 }
 
 fn empty(world: World, plan: TagPlan, seed: u64) -> Four {
+    on(Arc::new(world), Arc::new(Mutex::new(Hub::default())), plan, seed)
+}
+
+/// The table of a server whose people are signed in.
+fn on(world: Arc<World>, hub: Arc<Mutex<Hub>>, plan: TagPlan, seed: u64) -> Four {
     let quick = !world.npc_decks.is_empty();
-    let hub = Arc::new(Mutex::new(Hub::default()));
-    let mut table = Table::tag(Arc::new(world), hub.clone(), DUEL, plan, seed);
+    let mut table = Table::tag(world, hub.clone(), DUEL, plan, seed);
     // The line-up tests are about the table, not the bot: its rules alone, without the look-ahead.
     if quick { table.play_style(&serde_json::json!({ "brain": "rules" })) }
     Four { table, hub, inbox: (0..4).map(|_| unbounded_channel().1).collect(), log: Default::default() }
@@ -311,6 +315,163 @@ fn every_line_up_of_people_and_computers_plays_to_its_end() {
             assert!(same, "line-up {mask:04b}: {ended:?}");
         } }
     }
+}
+
+/// The duel of `mask`'s people against each other and the computers, played to its end by itself.
+fn play_out(four: &mut Four, mask: u8, seed: u64) {
+    open_duel(four, mask, seed);
+    for _ in 0..2000 {
+        if four.table.is_over() { return }
+        four.table.play_for_them();
+    }
+    panic!("line-up {mask:04b} never ends");
+}
+
+#[test]
+fn people_watch_a_tag_duel_from_its_start_or_later_and_see_no_hidden_card() {
+    use yo3_server::translate::{TAG_FACE, TAG_SLIDE};
+    use yo3_server::wire::zone::{DECK, EXTRA, HAND};
+    // Four people; two people whose team the computer's faces; and a team that the computer leads, seen from the other.
+    for (mask, seat) in [(0b1111u8, 0usize), (0b0011, 0), (0b1110, 2)] {
+        let Some(world) = world_with_computers() else { return };
+        let mut four = empty(world, line_up(mask), 40 + u64::from(mask));
+        for s in people_of(mask) { sit(&mut four, s, plain_decks()[s].clone()); }
+        let watch = |four: &mut Four| { let (tx, rx) = unbounded_channel(); four.table.watch(tx); rx };
+        let mut early = watch(&mut four);
+        open_duel(&mut four, mask, u64::from(mask));
+        // Whoever comes in the third turn is shown the duel so far.
+        for _ in 0..12 { if !four.table.is_over() { four.table.play_for_them(); } }
+        let mut late = watch(&mut four);
+        for _ in 0..2000 { if four.table.is_over() { break } four.table.play_for_them(); }
+        let seen = |rx: &mut UnboundedReceiver<Message>| commands(&std::iter::from_fn(|| rx.try_recv().ok()).collect::<Vec<_>>());
+        let (early, late) = (seen(&mut early), seen(&mut late));
+        assert_eq!(early, late, "line-up {mask:04b}: both watched the same duel");
+        assert_eq!(ends_of(&early), ends(four.all(seat)), "line-up {mask:04b}: seen from seat {seat}'s side");
+        let hidden = |place: u32| [HAND, DECK, EXTRA].contains(&(place >> 8 & 0xFF));
+        assert!(early.iter().all(|(id, [_, row, _, place])| *id != 1000 || *row == 0 || !hidden(*place)), "line-up {mask:04b}: a hidden card is told");
+        assert!(early.iter().any(|(id, _)| *id == TAG_FACE), "line-up {mask:04b}: who plays now");
+        let slides: Vec<_> = early.iter().filter(|(id, _)| *id == TAG_SLIDE).collect();
+        assert!(!slides.is_empty() && slides.iter().all(|(_, p)| p[2] == 0), "line-up {mask:04b}: partners' cards slide face down: {slides:?}");
+    }
+}
+
+fn ends_of(commands: &[(u32, [u32; 4])]) -> Vec<u32> {
+    commands.iter().filter(|(id, _)| *id == 2).map(|(_, p)| p[0]).collect()
+}
+
+/// A kept duel log: its list's names, each side's (player id, name, record, country) and the commands.
+type Kept = ([String; 2], [(u32, String, [u32; 3], Vec<u8>); 2], Vec<(u32, [u32; 4])>);
+
+fn read_log(bytes: &[u8]) -> Kept {
+    let int = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    let text = |b: &[u8]| String::from_utf8(b.iter().copied().take_while(|c| *c != 0).collect()).unwrap();
+    let body: Vec<u8> = bytes[360..].chunks(2).flat_map(|p| std::iter::repeat_n(p[0], p[1] as usize)).collect();
+    // The header's names end where its comment begins; its length is the body's.
+    let names = [36, 68].map(|at| text(&bytes[at..at + 32]));
+    let sides = [80, 80 + 0x21D0].map(|at| {
+        let b = &body[at..];
+        (int(b, 0), text(&b[44..76]), [32, 36, 40].map(|k| int(b, k)), b[204..208].to_vec())
+    });
+    let commands = body[80 + 2 * 0x21D0 + 4..].chunks(24).map(|c| (int(c, 0), [8, 12, 16, 20].map(|k| int(c, k)))).collect();
+    (names, sides, commands)
+}
+
+#[test]
+fn everyone_who_plays_a_tag_duel_to_its_end_keeps_its_replay() {
+    use yo3_server::translate::{TAG_FACE, TAG_NAME};
+    for (n, (mask, alone)) in [(0b1111u8, false), (0b0011, false), (0b0101, false), (0b1101, true)].into_iter().enumerate() {
+        let Some(mut world) = world_with_computers() else { return };
+        world.token_rows.clear();
+        let dir = std::env::temp_dir().join(format!("yo3-tag-replay-{}-{n}", std::process::id()));
+        let mut plan = line_up(mask);
+        if alone { plan.seats[1] = TagSeat::Nobody; }
+        let mut four = empty(world, plan.clone(), 60 + n as u64);
+        four.hub.lock().unwrap().keep_duel_logs(&dir, 8080);
+        for s in people_of(mask) { sit(&mut four, s, plain_decks()[s].clone()); }
+        play_out(&mut four, mask, n as u64);
+        let logs = yo3_server::store::duel_log_names(&dir).unwrap();
+        for s in people_of(mask) {
+            let file = logs.iter().find(|l| l.ends_with(&format!("-{}.dlog", 1001 + s))).unwrap_or_else(|| panic!("line-up {mask:04b}: no log of seat {s}: {logs:?}"));
+            let (names, sides, commands) = read_log(&yo3_server::store::duel_log(&dir, file).unwrap().unwrap());
+            // Whoever went first is first; 1503 {1} says so to the client's own side.
+            let first = if sides[0].1 == plan.seats[0].name() { 0 } else { 1 };
+            for (i, t) in [first, 1 - first].into_iter().enumerate() {
+                let (leader, partner) = (&plan.seats[t * 2], &plan.seats[t * 2 + 1]);
+                // Both names where the list's column has the room ("CPU 2 & CPU 3"), else the leader's.
+                let both = format!("{} & {}", leader.name(), partner.name());
+                let fits = *partner != TagSeat::Nobody && both.len() <= 17;
+                assert_eq!(names[i], if fits { both } else { leader.name().to_string() }, "line-up {mask:04b}");
+                assert_eq!(sides[i].1, leader.name());
+                let computer = |s: &TagSeat| if let TagSeat::Computer { npc, .. } = s { *npc } else { 0 };
+                assert_eq!(sides[i].3.starts_with(b"\x01N"), computer(leader) != 0, "line-up {mask:04b}: a character's side is marked");
+                if computer(leader) != 0 {
+                    assert_eq!(sides[i].2, [computer(&plan.seats[(1 - t) * 2 + 1]), computer(partner), 0], "line-up {mask:04b}: the partners' models");
+                }
+                // The partner's name comes with the replay's own commands.
+                let told: Vec<u8> = commands.iter().filter(|(id, p)| *id == TAG_NAME && p[0] & 0xFF == i as u32).flat_map(|(_, p)| p[1..].iter().flat_map(|w| w.to_le_bytes())).collect();
+                assert_eq!(String::from_utf8(told.into_iter().take_while(|b| *b != 0).collect()).unwrap(), partner.name(), "line-up {mask:04b}");
+                assert_eq!(commands.iter().any(|(id, p)| *id == TAG_FACE && p[0] & 1 == i as u32), *partner != TagSeat::Nobody);
+            }
+            assert_eq!(ends_of(&commands).len(), 1, "line-up {mask:04b}: the duel's end");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn someone_who_left_keeps_no_replay_and_the_others_still_see_their_name() {
+    let Some(world) = world_with_computers() else { return };
+    let dir = std::env::temp_dir().join(format!("yo3-tag-left-{}", std::process::id()));
+    let mut four = empty(world, line_up(0b1111), 77);
+    four.hub.lock().unwrap().keep_duel_logs(&dir, 8080);
+    for s in 0..4 { sit(&mut four, s, plain_decks()[s].clone()); }
+    open_duel(&mut four, 0b1111, 3);
+    four.table.leave(0);
+    for _ in 0..2000 { if four.table.is_over() { break } four.table.play_for_them(); }
+    let logs = yo3_server::store::duel_log_names(&dir).unwrap();
+    assert_eq!(logs.len(), 3, "{logs:?}");
+    let (_, sides, _) = read_log(&yo3_server::store::duel_log(&dir, &logs[0]).unwrap().unwrap());
+    assert!(sides.iter().any(|s| s.1 == "Duelist 0" && s.0 == 1001), "{sides:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_computers_characters_speak_to_everyone_across_and_say_goodbye_to_their_partner() {
+    let Some(mut world) = world_with_computers() else { return };
+    world.test_lp = Some(1000);
+    let server = common::Server::with_world(world);
+    let dir = std::env::temp_dir().join(format!("yo3-tag-said-{}", std::process::id()));
+    server.hub.lock().unwrap().keep_duel_logs(&dir, 8080);
+    let mut fronts: Vec<_> = [0, 1, 2].map(|s| server.join(1001 + s, &format!("Duelist {s}"))).into();
+    // Duelists 0 and 1 against Duelist 2 and Joey, who has lines; a computer without a character's lines says nothing.
+    let mut plan = line_up(0b0111);
+    plan.seats[3] = TagSeat::Computer { npc: 123, name: "Joey Wheeler".into() };
+    let mut four = on(server.world.clone(), server.hub.clone(), plan, 21);
+    for s in 0..3 { sit(&mut four, s, plain_decks()[s].clone()); }
+    play_out(&mut four, 0b0111, 0);
+    let mut said = [vec![], vec![], vec![]];
+    let mut replays = 0;
+    // Each line goes when the games would be showing its moment; the last word is the last of a duel played at once.
+    for _ in 0..90 {
+        std::thread::sleep(Duration::from_secs(1));
+        // The partner is told last: whoever has the last word, the others have it.
+        for (front, said) in fronts.iter_mut().zip(&mut said).rev() {
+            let pushed = front.pushed();
+            replays += pushed.iter().filter(|m| m.request() == Some(0x2009) && format!("{m:?}").contains("dlogURL")).count();
+            said.extend(pushed.iter().filter(|m| m.request() == Some(0x2455)).flat_map(|m| m.items.clone()).filter_map(|l| {
+                let text = |k: &str| l.get(k).and_then(Value::as_str).map(|t| t.to_string());
+                Some((l.get("chat_type")?.as_u32()?, text("pname")?, text("chat_str")?))
+            }).filter(|(_, who, _)| who == "Joey Wheeler"));
+        }
+        if !said[2].is_empty() { break }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(replays, 3, "each result screen has its replay to download");
+    let [a, b, own] = said;
+    assert!(!a.is_empty() && a.iter().all(|(tab, ..)| *tab == 4), "the Opponent tab: {a:?}");
+    assert_eq!(a, b, "both across from Joey read the same words");
+    assert_eq!(own.iter().map(|(tab, ..)| *tab).collect::<Vec<_>>(), [5], "one last word to Joey's own partner: {own:?}");
+    assert_eq!(own[0].2, a.last().unwrap().2);
 }
 
 #[test]

@@ -13,7 +13,7 @@ use yo3_proto::{Message, Packet, Value};
 
 use crate::front::{Deck, DuelEntry, Hub, Outbox, World};
 use crate::table::{DISCONNECTED, Shared, Table};
-use crate::translate::Translator;
+use crate::translate::{TagSides, Translator};
 use crate::wire::{cmd, request, result, zone};
 
 /// Request id of the server's duel messages. A guess: the pump (0x5233A0) reads only
@@ -225,10 +225,10 @@ pub(crate) fn pile_counts(decks: [&Deck; 2]) -> [Message; 4] {
         .map(|(player, zone, count)| command(cmd::PILE_COUNT, [player, zone, count, 0]))
 }
 
-/// The janken {result, the opponent's hand, own hand} as the player who went first saw it, given as seat 0's (or the
-/// player's) was: `lead_saw_it` when that player is the one who went first.
-pub fn lead_janken([result, theirs, mine]: [u32; 3], lead_saw_it: bool) -> [u32; 3] {
-    if lead_saw_it { [result, theirs, mine] } else { [[0, 2, 1][result as usize % 3], mine, theirs] }
+/// The janken {result, the opponent's hand, own hand} as one team saw it, given as team 0's (or the player's) was:
+/// `team_0` when it is that team's.
+pub fn janken_of([result, theirs, mine]: [u32; 3], team_0: bool) -> [u32; 3] {
+    if team_0 { [result, theirs, mine] } else { [[0, 2, 1][result as usize % 3], mine, theirs] }
 }
 
 /// The commands of a duel's replay (`duellog.rs`): the duel from the side of the player who went first (the first
@@ -236,20 +236,12 @@ pub fn lead_janken([result, theirs, mine]: [u32; 3], lead_saw_it: bool) -> [u32;
 /// (Konami's replays hide no card: no card table entry with row 0 in 227 original logs, so both hands show). `history`
 /// is every engine message of the duel.
 pub fn replay_commands(world: &World, decks: [&Deck; 2], janken: [u32; 3], lp: u32, history: &[serde_json::Value]) -> Vec<[u32; 6]> {
-    tag_replay_commands(world, decks, None, janken, lp, history)
-}
-
-/// A tag duel's partners for its replay, by replay seat (the one who went first, then the other): each partner's (main,
-/// extra) rows, and each seat's (leader's name, partner's name, partner's face) for the connection DLL's 0x5F2. Seat 1,
-/// going second, starts with its partner's cards in play, as the engine played it.
-pub struct ReplayTag {
-    pub partners: [(Vec<u16>, Vec<u16>); 2],
-    pub faces: Option<[(String, String, u32); 2]>,
+    tag_replay_commands(world, decks, None, janken, [lp; 2], history)
 }
 
 /// [`replay_commands`] for a duel that may be a tag duel: with `tag`, the partners' cards come in at each MSG_TAG_SWAP
-/// and the 0x5F2s say who plays, as in the duel (the names' texts are not kept: the DLL names them in a replay).
-pub fn tag_replay_commands(world: &World, decks: [&Deck; 2], tag: Option<&ReplayTag>, janken: [u32; 3], lp: u32,
+/// and the 0x5F2s say who plays, as in the duel (the names' texts are not kept: 0x5F9s give the DLL the partners').
+pub fn tag_replay_commands(world: &World, decks: [&Deck; 2], tag: Option<&TagSides>, janken: [u32; 3], lps: [u32; 2],
                            history: &[serde_json::Value]) -> Vec<[u32; 6]> {
     let view = world.card_view();
     let (mut translator, table) = Translator::new(CLIENT, [&decks[0].main, &decks[1].main], view.cards.clone());
@@ -264,16 +256,11 @@ pub fn tag_replay_commands(world: &World, decks: [&Deck; 2], tag: Option<&Replay
     ];
     messages.extend(table);
     messages.extend(translator.extra_decks([&decks[0].extra, &decks[1].extra]));
-    if let Some(t) = tag {
-        translator.partners([(&t.partners[0].0, &t.partners[0].1), (&t.partners[1].0, &t.partners[1].1)]);
-        translator.partner_first(1);
-        if let Some(faces) = &t.faces {
-            translator.tag_faces(faces.clone());
-        }
-    }
-    messages.extend(translator.opening(lp));
+    if let Some(sides) = tag { translator.tag_sides(sides); }
+    messages.extend(translator.opening_each(lps));
     messages.extend(pile_counts(decks));
     messages.extend(piles());
+    messages.extend(translator.tag_names());
     messages.extend(translator.tag_opening());
     messages.extend(translator.events(history));
     // The match's end for the leading player, which takes a watching client's DuelResult out of the duel.

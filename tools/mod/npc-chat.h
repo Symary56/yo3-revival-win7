@@ -7,7 +7,7 @@
  * in an NPC duel, where +0x808 holds the NPC. So the first update of an NPC duel's scene opens it the same way, and the
  * map's chat reset (chat-lobby.h, slot 14) closes it again. The server sends the NPC's lines with chat type 4, which the
  * window shows in that tab (0x435FD0), and hears the player's Opponent-tab lines (chat type 4, to_id 0) as words to the
- * NPC (crates/yo3-server/src/front.rs, chat). Not in a replay. The chat window is the scene registry's 0xFFFFD8FC, as
+ * NPC (crates/yo3-server/src/front.rs, chat). Not in a replay or a duel being watched. The chat window is the scene registry's 0xFFFFD8FC, as
  * the game looks it up (0x40A500's +0x60, lookup vtable +0x30).
  *
  * A tag duel (#97) also gets the partners' tab: the window's fifth slot (tab switch 6, bit 6 of +0xEC; chat type 5, which
@@ -34,6 +34,12 @@
 #define YO3_CHAT_WINDOW_ID 0xffffd8fcu
 #define YO3_CHAT_TAB_OPPONENT 2u
 #define YO3_CHAT_TAB_PARTNERS 6u
+/* Nobody here to talk with: a replay, or a duel being watched (MainGamen +0x8B8 is 5 from Watch Duel on, 0x4A35F0: the
+ * duel's setup hides both hands by it, 0x515790). The server hears no duel tab from a watcher. */
+static int npc_chat_onlooker(void) {
+    BYTE *main=*(BYTE **)game_address(0x82d2bc);
+    return tag_replaying() || (main && *(DWORD *)(main+0x8b8)==5);
+}
 static int npc_chat_partners;   /* the partners' tab is ours this duel */
 static void *npc_chat_window;   /* the window whose Opponent tab we opened, until the map's chat resets */
 static void *npc_chat_scene;    /* the duel scene it was opened for */
@@ -118,7 +124,7 @@ static void npc_chat_name_opponents(void) {
     }
 }
 void npc_chat_opponents(void *scene) {
-    if(npc_chat_two==scene || tag_replaying()) return;
+    if(npc_chat_two==scene || npc_chat_onlooker()) return;
     npc_chat_two=scene;
     starter_log("[YO3 MOD] npc chat: two opponents\r\n");
 }
@@ -128,8 +134,8 @@ void npc_chat_frame(void *scene);
 void npc_chat_partner_tab(void *scene) {
     npc_chat_frame(scene); /* the marker may come in the scene's first update, before its frame hook */
     /* A tag duel among people: the game opened the Opponent tab itself, so the window isn't known yet. */
-    if(!npc_chat_window && !tag_replaying() && (npc_chat_window=npc_chat_find())!=NULL) npc_chat_scene=scene;
-    if(npc_chat_partners || !npc_chat_window || scene!=npc_chat_scene || tag_replaying()) return;
+    if(!npc_chat_window && !npc_chat_onlooker() && (npc_chat_window=npc_chat_find())!=NULL) npc_chat_scene=scene;
+    if(npc_chat_partners || !npc_chat_window || scene!=npc_chat_scene || npc_chat_onlooker()) return;
     npc_chat_tab(npc_chat_window,YO3_CHAT_TAB_PARTNERS,1);
     npc_chat_partners=1;
     int *event=(int *)((BYTE *)npc_chat_window+YO3_CHAT_EVENT_ID);
@@ -149,7 +155,7 @@ void npc_chat_frame(void *scene) {
     BYTE *main=*(BYTE **)game_address(0x82d2bc);
     if(!main) return;
     DWORD npc=*(DWORD *)(main+0x808);
-    if(!yo3_npc_chat_wanted(npc,*(DWORD *)(main+0x94),tag_replaying())) return;
+    if(!yo3_npc_chat_wanted(npc,*(DWORD *)(main+0x94),npc_chat_onlooker())) return;
     void *window=npc_chat_find();
     if(!window) return;
     /* Not just on a new scene: two duels in a row can reuse the scene's address, and the game closes the tab with its

@@ -204,7 +204,7 @@ fn the_result_screen_shows_the_record_against_this_opponent() {
     assert_eq!([int("win"), int("lose"), int("draw")], [Some(3), Some(2), Some(1)]);
     assert_eq!([int("win_add"), int("lose_add"), int("draw_add")], [Some(0), Some(1), Some(0)]);
     // A tag duel changes no record, and its result screen says so (#97): "(+000)".
-    let push = yo3_server::front::duel_over_uncounted(1002, 1, [3, 2, 1]);
+    let push = yo3_server::front::duel_over_uncounted(1002, 1, [3, 2, 1], None);
     let players = push.items[0].items.iter().find(|i| i.get("name").and_then(Value::as_str).as_deref() == Some("players"));
     let result = &players.expect("players").items[0].items[0];
     assert_eq!(["win", "win_add", "lose_add", "draw_add"].map(|k| result.get(k).and_then(Value::as_u32)), [Some(3), Some(0), Some(0), Some(0)]);
@@ -288,7 +288,7 @@ fn a_replay_runs_from_the_janken_to_the_matchs_end() {
     // field), then the card table, the duel's start and LP, the engine's events, the duel's end (command 2) and 1505,
     // which takes a watching client's DuelResult out of the duel.
     use serde_json::json;
-    use yo3_server::duel::{lead_janken, replay_commands};
+    use yo3_server::duel::{janken_of, replay_commands};
     use yo3_server::front::Deck;
     let deck = |first: u16| Deck { main: (first..first + 5).collect(), ..Deck::default() };
     let world = yo3_server::front::World::new(vec![]);
@@ -305,9 +305,9 @@ fn a_replay_runs_from_the_janken_to_the_matchs_end() {
     assert_eq!(commands[commands.len() - 2][2], 1, "player 0 won");
     assert_eq!(commands[commands.len() - 1][2], 1, "the match too");
     // A janken that the other seat's player saw: the result and the hands swap.
-    assert_eq!(lead_janken([1, 2, 0], true), [1, 2, 0]);
-    assert_eq!(lead_janken([1, 2, 0], false), [2, 0, 2]);
-    assert_eq!(lead_janken([0, 1, 1], false), [0, 1, 1]);
+    assert_eq!(janken_of([1, 2, 0], true), [1, 2, 0]);
+    assert_eq!(janken_of([1, 2, 0], false), [2, 0, 2]);
+    assert_eq!(janken_of([0, 1, 1], false), [0, 1, 1]);
 }
 
 #[test]
@@ -316,17 +316,20 @@ fn a_tag_duels_replay_swaps_in_the_partners_and_says_who_plays_issue_97() {
     // connection DLL (tag-duel.h) never showed a partner's portrait, strip or cut-ins. With the partners, the opening
     // says each side's player (seat 1, going second, starts with its partner) and a swap brings the partner's Deck in.
     use serde_json::json;
-    use yo3_server::duel::{lead_janken, tag_replay_commands, ReplayTag};
+    use yo3_server::duel::{janken_of, tag_replay_commands};
+    use yo3_server::translate::TagSides;
     use yo3_server::front::Deck;
     let world = yo3_server::front::World::new(vec![]);
     let first = Deck { main: (100..140).collect(), ..Deck::default() };
     let second = Deck { main: (200..240).collect(), ..Deck::default() };
-    let tag = ReplayTag {
-        partners: [((300..340).collect(), vec![]), ((400..440).collect(), vec![])],
-        faces: Some([("You".into(), "Yami Yugi".into(), 0x10000 | 3), ("Seto Kaiba".into(), "Joey Wheeler".into(), 0x10000 | 6)]),
+    let tag = TagSides {
+        waiting: [((300..340).collect(), vec![]), ((400..440).collect(), vec![])],
+        faces: [("You".into(), "Yami Yugi".into(), 0x10000 | 3), ("Seto Kaiba".into(), "Joey Wheeler".into(), 0x10000 | 6)],
+        partner_starts: [false, true],
+        ..TagSides::default()
     };
     let history = [json!({ "type": 161, "player": 0, "deck_size": 35, "hand": [], "extra": [] })];
-    let commands = tag_replay_commands(&world, [&first, &second], Some(&tag), lead_janken([1, 2, 0], true), 8000, &history);
+    let commands = tag_replay_commands(&world, [&first, &second], Some(&tag), janken_of([1, 2, 0], true), [8000; 2], &history);
     let faces: Vec<&[u32; 6]> = commands.iter().filter(|c| c[0] == 0x5F2).collect();
     assert!(faces.len() >= 3, "the opening's two and the swap's: {faces:?}");
     assert_eq!((faces[0][2], faces[0][3]), (0, 0), "seat 0's leader plays first");
@@ -335,7 +338,7 @@ fn a_tag_duels_replay_swaps_in_the_partners_and_says_who_plays_issue_97() {
     let rows: Vec<u32> = commands.iter().filter(|c| c[0] == 1000).map(|c| c[3]).collect();
     assert!(rows.iter().any(|r| (300..340).contains(r)), "the partner's Deck comes into the card table at the swap");
     // Without the partners, as before: no 0x5F2.
-    let plain = tag_replay_commands(&world, [&first, &second], None, lead_janken([1, 2, 0], true), 8000, &history);
+    let plain = tag_replay_commands(&world, [&first, &second], None, janken_of([1, 2, 0], true), [8000; 2], &history);
     assert!(!plain.iter().any(|c| c[0] == 0x5F2));
 }
 
@@ -346,17 +349,20 @@ fn a_tag_swap_slides_the_leaving_cards_out_and_the_partners_in_issue_97() {
     // hand, Deck and Extra Deck off the screen, and phase 1 after the partner's hand is drawn and their portrait shown
     // slides the new ones in.
     use serde_json::json;
-    use yo3_server::duel::{lead_janken, tag_replay_commands, ReplayTag};
+    use yo3_server::duel::{janken_of, tag_replay_commands};
+    use yo3_server::translate::TagSides;
     use yo3_server::front::Deck;
     let world = yo3_server::front::World::new(vec![]);
     let first = Deck { main: (100..140).collect(), ..Deck::default() };
     let second = Deck { main: (200..240).collect(), ..Deck::default() };
-    let tag = ReplayTag {
-        partners: [((300..340).collect(), vec![]), ((400..440).collect(), vec![])],
-        faces: Some([("You".into(), "Yami Yugi".into(), 0x10000 | 3), ("Seto Kaiba".into(), "Joey Wheeler".into(), 0x10000 | 6)]),
+    let tag = TagSides {
+        waiting: [((300..340).collect(), vec![]), ((400..440).collect(), vec![])],
+        faces: [("You".into(), "Yami Yugi".into(), 0x10000 | 3), ("Seto Kaiba".into(), "Joey Wheeler".into(), 0x10000 | 6)],
+        partner_starts: [false, true],
+        ..TagSides::default()
     };
     let history = [json!({ "type": 161, "player": 0, "deck_size": 35, "hand": [], "extra": [] })];
-    let commands = tag_replay_commands(&world, [&first, &second], Some(&tag), lead_janken([1, 2, 0], true), 8000, &history);
+    let commands = tag_replay_commands(&world, [&first, &second], Some(&tag), janken_of([1, 2, 0], true), [8000; 2], &history);
     let slides: Vec<(usize, &[u32; 6])> = commands.iter().enumerate().filter(|(_, c)| c[0] == 0x5F4).collect();
     assert_eq!(slides.len(), 2, "one slide out and one slide in for the one swap: {slides:?}");
     let ((out_at, out), (in_at, back)) = (slides[0], slides[1]);
@@ -367,7 +373,7 @@ fn a_tag_swap_slides_the_leaving_cards_out_and_the_partners_in_issue_97() {
     assert!(swap.iter().any(|c| c[0] == 0x5F2), "the partner's portrait is shown before their cards slide in");
     assert!(!commands[..out_at].iter().any(|c| c[0] == 1000 && (300..340).contains(&c[3])), "nothing of theirs before");
     // A duel that isn't a tag duel never slides.
-    let plain = tag_replay_commands(&world, [&first, &second], None, lead_janken([1, 2, 0], true), 8000, &history);
+    let plain = tag_replay_commands(&world, [&first, &second], None, janken_of([1, 2, 0], true), [8000; 2], &history);
     assert!(!plain.iter().any(|c| c[0] == 0x5F4));
 }
 
@@ -376,12 +382,12 @@ fn a_replay_sets_each_piles_count_before_drawing_it() {
     // #101: a replay has no setup message, so the piles' counts (the duel record 0x1C8/0x1CC, pop 0x522A50 case
     // 0x3FF) stayed 0 and both Decks and Extra Decks were drawn empty. Konami's replays send 1023 {player, place,
     // count} before each pile's 22 (1023 {0, 13, 41}, then the table entry, then 22 {0, 13}); live, their piles showed.
-    use yo3_server::duel::{lead_janken, replay_commands};
+    use yo3_server::duel::{janken_of, replay_commands};
     use yo3_server::front::Deck;
     let world = yo3_server::front::World::new(vec![]);
     let first = Deck { main: (100..140).collect(), extra: vec![500, 501], ..Deck::default() };
     let second = Deck { main: (200..245).collect(), ..Deck::default() };
-    let commands = replay_commands(&world, [&first, &second], lead_janken([1, 2, 0], true), 8000, &[]);
+    let commands = replay_commands(&world, [&first, &second], janken_of([1, 2, 0], true), 8000, &[]);
     let counts: Vec<[u32; 3]> = commands.iter().filter(|c| c[0] == 1023).map(|c| [c[2], c[3], c[4]]).collect();
     assert_eq!(counts, [[0, 13, 40], [1, 13, 45], [0, 12, 2], [1, 12, 0]]);
     let at = |id: u32| commands.iter().position(|c| c[0] == id).unwrap();

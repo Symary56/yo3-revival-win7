@@ -88,8 +88,7 @@ pub struct Said {
     /// The language model's line for this moment, still being written (crate::llm_voice): sent instead of `text` when it is in
     /// by the time the client shows the moment (`deliver`).
     pub pending: Option<crate::llm_voice::Pending>,
-    /// Who says it in a tag duel (#97): 0 the NPC leader, 1 its partner (the one playing when the moment came), 2 the
-    /// player's own partner (in the partners' tab, [`PARTNER_CHAT`]).
+    /// Which of the duel's characters says it (`table/voices.rs`).
     pub who: u8,
     /// The duel's end line (the winner's or loser's `win`/`lose`): in a tag duel every partner says theirs, not only
     /// the one playing when it ended.
@@ -188,6 +187,8 @@ pub struct Banter {
     over: bool,
     /// The player wears the Millennium Eye (crate::npc::wears_millennium_eye): a character who sees can't, and says so.
     blind: bool,
+    /// It plays without its power to see hidden cards, and never speaks of one (a tag duel among people).
+    sightless: bool,
     /// The language model's line for the line just chosen, taken into its `Said`; and the damage a `hurt` moment is about.
     pending: Option<crate::llm_voice::Pending>,
     amount: Option<u64>,
@@ -210,6 +211,7 @@ impl Banter {
             clock: 0.0,
             over: false,
             blind: false,
+            sightless: false,
             pending: None,
             amount: None,
         }
@@ -242,6 +244,17 @@ impl Banter {
     pub fn blind(mut self) -> Banter {
         self.blind = self.has("blind");
         self
+    }
+
+    /// This NPC has no power here to see hidden cards, and says nothing of any.
+    pub fn without_sight(mut self) -> Banter {
+        self.sightless = true;
+        self
+    }
+
+    /// Whom it speaks to from now on.
+    pub fn address(&mut self, you: &str) {
+        if self.you != you { self.you = you.to_string(); }
     }
 
     /// The opening line.
@@ -289,7 +302,7 @@ impl Banter {
                         None
                     } else if self.blind {
                         self.chance("blind", 0.35).then(|| self.line("blind", None)).flatten()
-                    } else if self.has("eye_hand") && self.chance("eye_hand", 0.5) {
+                    } else if !self.sightless && self.has("eye_hand") && self.chance("eye_hand", 0.5) {
                         let hand = duel.hand(1 - self.npc);
                         let card = self.pick(&hand).and_then(|cid| duel.card_name(cid)).map(str::to_string);
                         card.and_then(|card| self.line("eye_hand", Some(&card)))
@@ -303,7 +316,7 @@ impl Banter {
                 Some(Event::Draw(d)) if d.player == self.npc && self.turn_player == Some(self.npc) && self.has("heart") => {
                     self.chance("heart", 0.35).then(|| self.line("heart", None)).flatten()
                 }
-                Some(Event::Set(a)) if a.loc.controller == 1 - self.npc && self.has("eye_set") && !self.blind => {
+                Some(Event::Set(a)) if a.loc.controller == 1 - self.npc && self.has("eye_set") && !self.blind && !self.sightless => {
                     let card = cid(&a.loc).and_then(|c| duel.card_name(c)).map(str::to_string);
                     card.filter(|_| self.chance("eye_set", 0.5)).and_then(|card| self.line("eye_set", Some(&card)))
                 }

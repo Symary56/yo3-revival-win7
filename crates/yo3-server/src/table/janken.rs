@@ -15,7 +15,7 @@ fn judge(mine: u32, theirs: u32) -> u32 {
 
 /// A decisive janken {result, the opponent's hand, own hand} as the other side saw it.
 fn seen_from_across(seen: [u32; 3]) -> [u32; 3] {
-    crate::duel::lead_janken(seen, false)
+    crate::duel::janken_of(seen, false)
 }
 
 impl Table {
