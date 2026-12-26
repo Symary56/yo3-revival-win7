@@ -161,9 +161,10 @@ fn a_model_plays_kaiba_against_the_duel_bot() {
             scope.spawn(|| loop {
                 let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if n >= first + duels { break }
-                // With named characters: one deal, both sides of it, then the next character.
+                // With named characters: one deal, both sides of it, then the next character. Even seeds only: the
+                // decks are shuffled by `seed | 1`, so an odd one deals its even neighbour's hands again.
                 let (seat, seed) = match &named {
-                    Some(list) => (list[(n / 2) as usize % list.len()].clone(), 20_000 + n / 2),
+                    Some(list) => (list[(n / 2) as usize % list.len()].clone(), 20_000 + n / 2 * 2),
                     None => (Seat { deck: if kaiba.deck.0.is_empty() { selfplay::deck(n * 2) } else { kaiba.deck.clone() }, ..kaiba.clone() }, n),
                 };
                 // The same deck on both seats, the model on alternate seats: the deck and going first even out.
