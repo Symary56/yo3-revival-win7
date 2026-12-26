@@ -1590,6 +1590,50 @@ mod tests {
     }
 
     #[test]
+    fn a_rewound_duel_plays_on_as_the_one_that_was_never_played_ahead() {
+        let Some(vendor) = fetched_vendor() else { return };
+        // The look-ahead keeps one copy a thread and rewinds it after each line: whatever the line did (cards made, effects
+        // registered, Lua's memory grown and collected) must be gone. Each time the duel is saved, played ahead by the
+        // placeholder, rewound, and then has to say byte for byte what a copy that never played ahead says.
+        let mut session = Session::new(Cards::open(&vendor).expect("the card data"));
+        let deck = |cids: &[u32]| cids.iter().copied().cycle().take(40).collect::<Vec<u32>>();
+        let new = json!({ "op": "new", "seed": 11, "lp": 8000, "decks": [{ "main": deck(&[4007, 4041, 4844, 5318, 4343]), "extra": [] },
+            { "main": deck(&[4007, 4041, 4844, 5318, 4343]), "extra": [] }], "names": {} });
+        let answer: Json = serde_json::from_str(&session.handle(&new.to_string())).unwrap();
+        assert_eq!(answer["errors"], json!([]), "{answer}");
+        let library = session.cards.borrow().library.clone();
+        let build = || crate::bot::build(&library, &session.setup, &session.history).expect("a copy").0;
+        // The next prompt's messages, answered by the placeholder.
+        let step = |duel: &mut Duel| -> Vec<u8> {
+            let mut said = vec![];
+            while duel.process() == Status::Continue {
+                said.extend(duel.messages());
+            }
+            said.extend(duel.messages());
+            if let Some(prompt) = decode::messages(&said).unwrap_or_default().last() {
+                duel.respond(&crate::encode::response(&crate::bot::policy::simple(prompt)));
+            }
+            said
+        };
+        let (mut rewound, mut straight) = (build(), build());
+        let first = |duel: &mut Duel| {
+            let prompt = answer["messages"].as_array().and_then(|m| m.last()).expect("the first prompt");
+            duel.respond(&crate::encode::response(&crate::bot::policy::simple(prompt)));
+        };
+        first(&mut rewound);
+        first(&mut straight);
+        for round in 0..40 {
+            assert!(rewound.save(), "this system has a block for the duel");
+            for _ in 0..3 {
+                (0..60).for_each(|_| drop(step(&mut rewound)));
+                assert!(rewound.rewind());
+            }
+            assert_eq!(rewound.query_field(), straight.query_field(), "round {round}");
+            assert_eq!(step(&mut rewound), step(&mut straight), "round {round}");
+        }
+    }
+
+    #[test]
     fn the_bot_sets_a_flip_monster_instead_of_summoning_it_issue_80() {
         let Some(vendor) = fetched_vendor() else { return };
         // A player saw the computer summon its Jars in Attack Position: a Flip effect works only when the card is Set

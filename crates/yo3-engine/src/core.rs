@@ -85,6 +85,12 @@ unsafe extern "C" {
     fn YO3_DuelRelations(duel: *mut c_void, length: *mut u32) -> *mut c_void;
     fn YO3_DuelTurnCounts(duel: *mut c_void, length: *mut u32) -> *mut c_void;
     fn YO3_DuelPublic(duel: *mut c_void, length: *mut u32) -> *mut c_void;
+    // The memory a duel can be rewound in (src/arena.cpp).
+    fn YO3_ArenaNew() -> *mut c_void;
+    fn YO3_ArenaFree(arena: *mut c_void);
+    fn YO3_ArenaEnter(arena: *mut c_void) -> *mut c_void;
+    fn YO3_ArenaUsed(arena: *const c_void) -> usize;
+    fn YO3_ArenaHolds(arena: *mut c_void) -> c_int;
 }
 
 /// A build without the core (`no_core`, see build.rs): the program says so instead of linking.
@@ -107,6 +113,11 @@ mod missing {
     pub unsafe fn YO3_DuelRelations(_: *mut c_void, length: *mut u32) -> *mut c_void { unsafe { *length = 0 }; std::ptr::null_mut() }
     pub unsafe fn YO3_DuelTurnCounts(_: *mut c_void, length: *mut u32) -> *mut c_void { unsafe { *length = 0 }; std::ptr::null_mut() }
     pub unsafe fn YO3_DuelPublic(_: *mut c_void, length: *mut u32) -> *mut c_void { unsafe { *length = 0 }; std::ptr::null_mut() }
+    pub unsafe fn YO3_ArenaNew() -> *mut c_void { std::ptr::null_mut() }
+    pub unsafe fn YO3_ArenaFree(_: *mut c_void) {}
+    pub unsafe fn YO3_ArenaEnter(_: *mut c_void) -> *mut c_void { std::ptr::null_mut() }
+    pub unsafe fn YO3_ArenaUsed(_: *const c_void) -> usize { 0 }
+    pub unsafe fn YO3_ArenaHolds(_: *mut c_void) -> c_int { 0 }
 }
 #[cfg(no_core)]
 use missing::*;
@@ -203,10 +214,51 @@ unsafe extern "C" fn log_handler(payload: *mut c_void, text: *const c_char, kind
     callbacks.host.log(kind, &text.to_string_lossy());
 }
 
+/// The block of memory a duel lives in when it can be rewound (src/arena.cpp), and what it held when it was last saved.
+struct Arena {
+    block: *mut c_void,
+    saved: Vec<u8>,
+}
+
+impl Arena {
+    /// None when the system has no addresses to spare, or when the C++ library would keep some of the duel elsewhere.
+    fn new() -> Option<Arena> {
+        // SAFETY: a new block of our own, checked and freed here or in Drop.
+        let block = unsafe { YO3_ArenaNew() };
+        if block.is_null() {
+            return None;
+        }
+        let arena = Arena { block, saved: vec![] };
+        (unsafe { YO3_ArenaHolds(block) } == 1).then_some(arena)
+    }
+}
+
+impl Drop for Arena {
+    fn drop(&mut self) {
+        unsafe { YO3_ArenaFree(self.block) }
+    }
+}
+
+/// While it lives, this thread's C++ and Lua memory comes from a duel's block.
+struct Inside(*mut c_void);
+
+impl Inside {
+    fn enter(block: *mut c_void) -> Inside {
+        Inside(unsafe { YO3_ArenaEnter(block) })
+    }
+}
+
+impl Drop for Inside {
+    fn drop(&mut self) {
+        unsafe { YO3_ArenaEnter(self.0) };
+    }
+}
+
 /// One duel of the core.
 pub struct Duel {
     handle: *mut c_void,
     callbacks: *mut Callbacks,
+    arena: Option<Arena>,
 }
 
 /// What [`Duel::process`] returns.
@@ -220,6 +272,16 @@ pub enum Status {
 impl Duel {
     /// A duel with `flags` (the duel mode), each team's LP and both teams' draws; None when the core refuses it.
     pub fn new(seed: [u64; 4], flags: u64, lp: [u32; 2], start_draw: u32, host: Box<dyn Host>) -> Option<Duel> {
+        Duel::create(seed, flags, lp, start_draw, host, None)
+    }
+
+    /// As [`Duel::new`], in a block of memory of its own, so that it can be [saved](Duel::save) and
+    /// [rewound](Duel::rewind). An ordinary duel when there is no such block to be had.
+    pub fn rewindable(seed: [u64; 4], flags: u64, lp: [u32; 2], start_draw: u32, host: Box<dyn Host>) -> Option<Duel> {
+        Duel::create(seed, flags, lp, start_draw, host, Arena::new())
+    }
+
+    fn create(seed: [u64; 4], flags: u64, lp: [u32; 2], start_draw: u32, host: Box<dyn Host>, arena: Option<Arena>) -> Option<Duel> {
         let callbacks = Box::into_raw(Box::new(Callbacks { host }));
         let team = |lp: u32| Player { starting_lp: lp, starting_draw_count: start_draw, draw_count_per_turn: 1 };
         let options = DuelOptions {
@@ -240,30 +302,65 @@ impl Duel {
         };
         let mut handle = std::ptr::null_mut();
         // SAFETY: options is fully initialised and the callbacks outlive the duel (freed in Drop).
+        let inside = Inside::enter(arena.as_ref().map_or(std::ptr::null_mut(), |a| a.block));
         let status = unsafe { OCG_CreateDuel(&mut handle, &options) };
+        drop(inside);
         if status != 0 || handle.is_null() {
             drop(unsafe { Box::from_raw(callbacks) });
             return None;
         }
-        Some(Duel { handle, callbacks })
+        Some(Duel { handle, callbacks, arena })
+    }
+
+    /// Every call that lets the core take or free memory runs inside the duel's block.
+    fn inside(&self) -> Inside {
+        Inside::enter(self.arena.as_ref().map_or(std::ptr::null_mut(), |a| a.block))
+    }
+
+    /// Keeps the duel as it is now for [`Duel::rewind`]; false when it can't be rewound.
+    pub fn save(&mut self) -> bool {
+        let Some(arena) = &mut self.arena else { return false };
+        // SAFETY: the block's used part, which nothing changes meanwhile (`&mut self`).
+        let used = unsafe { std::slice::from_raw_parts(arena.block as *const u8, YO3_ArenaUsed(arena.block)) };
+        arena.saved.clear();
+        arena.saved.extend_from_slice(used);
+        true
+    }
+
+    /// Whether it can be [rewound](Duel::rewind).
+    pub fn is_saved(&self) -> bool {
+        self.arena.as_ref().is_some_and(|a| !a.saved.is_empty())
+    }
+
+    /// The duel is again as it was when last [saved](Duel::save); false when it never was.
+    pub fn rewind(&mut self) -> bool {
+        let Some(arena) = self.arena.as_mut().filter(|a| !a.saved.is_empty()) else { return false };
+        // SAFETY: the bytes came from this block, at these addresses: all the core's and Lua's pointers are into it, or to
+        // code, constants and the callbacks, which don't move. What was taken since is past the saved part or free again.
+        unsafe { std::ptr::copy_nonoverlapping(arena.saved.as_ptr(), arena.block as *mut u8, arena.saved.len()) };
+        true
     }
 
     pub fn load_script(&mut self, name: &str, text: &[u8]) -> bool {
+        let _inside = self.inside();
         let name = CString::new(name).unwrap_or_default();
         unsafe { OCG_LoadScript(self.handle, text.as_ptr() as *const c_char, text.len() as u32, name.as_ptr()) == 1 }
     }
 
     #[expect(clippy::too_many_arguments, reason = "the core's OCG_NewCardInfo, field by field")]
     pub fn new_card(&mut self, team: u8, duelist: u8, code: u32, controller: u8, location: u32, sequence: u32, position: u32) {
+        let _inside = self.inside();
         let info = NewCardInfo { team, duelist, code, con: controller, loc: location, seq: sequence, pos: position };
         unsafe { OCG_DuelNewCard(self.handle, &info) }
     }
 
     pub fn start(&mut self) {
+        let _inside = self.inside();
         unsafe { OCG_StartDuel(self.handle) }
     }
 
     pub fn process(&mut self) -> Status {
+        let _inside = self.inside();
         match unsafe { OCG_DuelProcess(self.handle) } {
             0 => Status::End,
             1 => Status::Awaiting,
@@ -273,21 +370,25 @@ impl Duel {
 
     /// The messages since the last call: each a u32 length and its bytes.
     pub fn messages(&mut self) -> Vec<u8> {
+        let _inside = self.inside();
         let mut length = 0;
         let buffer = unsafe { OCG_DuelGetMessage(self.handle, &mut length) };
         copy(buffer, length)
     }
 
     pub fn respond(&mut self, response: &[u8]) {
+        let _inside = self.inside();
         unsafe { OCG_DuelSetResponse(self.handle, response.as_ptr() as *const c_void, response.len() as u32) }
     }
 
     pub fn count(&mut self, team: u8, location: u32) -> u32 {
+        let _inside = self.inside();
         unsafe { OCG_DuelQueryCount(self.handle, team, location) }
     }
 
     /// One card's query (empty: a u16 0).
     pub fn query(&mut self, flags: u32, controller: u8, location: u32, sequence: u32, overlay_sequence: u32) -> Vec<u8> {
+        let _inside = self.inside();
         let info = QueryInfo { flags, con: controller, loc: location, seq: sequence, overlay_seq: overlay_sequence };
         let mut length = 0;
         let buffer = unsafe { YO3_DuelQuery(self.handle, &mut length, &info) };
@@ -296,6 +397,7 @@ impl Duel {
 
     /// A location's queries: a u32 size, then one query per card or slot.
     pub fn query_location(&mut self, flags: u32, controller: u8, location: u32) -> Vec<u8> {
+        let _inside = self.inside();
         let info = QueryInfo { flags, con: controller, loc: location, seq: 0, overlay_seq: 0 };
         let mut length = 0;
         let buffer = unsafe { YO3_DuelQueryLocation(self.handle, &mut length, &info) };
@@ -303,6 +405,7 @@ impl Duel {
     }
 
     pub fn query_field(&mut self) -> Vec<u8> {
+        let _inside = self.inside();
         let mut length = 0;
         let buffer = unsafe { YO3_DuelQueryField(self.handle, &mut length) };
         copy(buffer, length)
@@ -344,7 +447,10 @@ fn copy(buffer: *mut c_void, length: u32) -> Vec<u8> {
 impl Drop for Duel {
     fn drop(&mut self) {
         unsafe {
-            OCG_DestroyDuel(self.handle);
+            // A duel in a block of its own goes with the block.
+            if self.arena.is_none() {
+                OCG_DestroyDuel(self.handle);
+            }
             drop(Box::from_raw(self.callbacks));
         }
     }

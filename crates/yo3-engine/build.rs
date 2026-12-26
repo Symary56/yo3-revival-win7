@@ -52,9 +52,14 @@ fn main() {
     // Our queries over the core's (see the file).
     println!("cargo::rerun-if-changed=src/query.cpp");
     core.file("src/query.cpp");
+    // The memory a duel can be rewound in (the look-ahead's copies).
+    println!("cargo::rerun-if-changed=src/arena.cpp");
+    core.file("src/arena.cpp");
     core.compile("ocgcore");
     let mut lua = cc::Build::new();
     common(&mut lua);
+    println!("cargo::rerun-if-changed=src/lua-memory.h");
+    lua.flag("-include").flag("src/lua-memory.h");
     lua.flag("-x").flag("c++").flag("-include").flag(dir.join("lua/luaconf-customize.h").to_str().unwrap());
     lua.include(dir.join("lua/src"));
     for f in LUA {

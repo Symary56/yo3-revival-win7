@@ -8,9 +8,11 @@
 //! judging right after the action, kept to measure the bot against.
 //!
 //! The core can't copy a duel, so a copy is a new duel with the same seed and decks, given every answer since the
-//! start ([`Setup`], the history): it plays out exactly the same. A few copies are kept in step with the real duel
-//! ([`Pool`], rebuilt in the background while the duel goes on); the others are rebuilt when needed. Each option is
-//! tried on a thread of its own; the choice doesn't depend on timing, so a recorded duel replays the bot exactly.
+//! start ([`Setup`], the history): it plays out exactly the same. That takes tens of milliseconds, nearly all of it reading
+//! the scripts, so each thread makes one copy and keeps it for the whole duel ([`Pool`]): it is saved at the decision,
+//! rewound after each option it tried ([`Duel::rewind`]), and brought up to date by the answers given since at the next.
+//! The options are tried on several threads; the choice doesn't depend on timing, so a recorded duel replays the bot
+//! exactly.
 //!
 //! The bot plays fair, unless its [`Style`] says it sees (Pegasus and his Millennium Eye). In a copy its opponent plays
 //! only with its public cards: no chains, no optional effects, no cards from the hand, only its face-up monsters
@@ -48,9 +50,7 @@ const COMBO_FOLLOWUPS: usize = 8;
 const COMBO_DEPTH: usize = 2;
 /// A copy plays at most this many answers past the option before it is judged.
 const MAX_STEPS: usize = 600;
-/// Copies kept in step with the real duel: one for each thread, so a decision's first options start without a
-/// rebuild (late in a duel with a full field, replaying an answer costs the core up to 80 ms: each idle prompt checks
-/// every summon the Extra Deck allows).
+/// Copies kept for the duel: one for each thread.
 fn pool_size() -> usize {
     threads()
 }
@@ -60,10 +60,8 @@ fn threads() -> usize {
     std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8)
 }
 
-/// How long the bot may weigh one decision before it settles for the options it has tried. Each try needs a copy of
-/// the duel, and once the pool's are used a copy is rebuilt by replaying every answer so far: late in a long duel a
-/// decision took up to 2.7 s (tests/npc_bot.rs, seed 9001). The option of doing nothing more is always tried first,
-/// each thread tries at least one option, and the two-step lines wait for time left.
+/// How long the bot may weigh one decision before it settles for the options it has tried. The option of doing nothing
+/// more is always tried first, each thread tries at least one option, and the two-step lines wait for time left.
 pub const BUDGET: std::time::Duration = std::time::Duration::from_millis(700);
 /// [`BUDGET`], or `YO3_BOT_BUDGET_MS` when set: a test that compares two decisions gives the look-ahead time to finish,
 /// as a busy machine (the whole test suite at once) could cut one short and not the other.
@@ -288,7 +286,7 @@ pub struct Copy(pub(crate) Duel);
 // SAFETY: a Copy's duel is only ever made by `build` with a Quiet host (Send), and is used by one thread at a time.
 unsafe impl Send for Copy {}
 
-/// Copies kept in step with the real duel: `at` answers into its history, for duel `generation`.
+/// The duel's copies, for duel `generation`: each saved `at` answers into its history, and wherever its last line left it.
 #[derive(Default)]
 pub struct Pool {
     state: Mutex<PoolState>,
@@ -311,6 +309,14 @@ impl Pool {
 
     fn take(&self) -> Option<(Copy, usize)> {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).ready.pop()
+    }
+
+    /// Keeps a copy that can be rewound for the duel's next decision.
+    fn keep(&self, copy: Copy, at: usize) {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if s.ready.len() < pool_size() {
+            s.ready.push((copy, at));
+        }
     }
 
     /// Starts building copies in the background until [`pool_size`] are ready or on their way, from the duel as it is
@@ -353,7 +359,7 @@ fn settle(duel: &mut Duel, decode: bool) -> (Status, Vec<Json>) {
 
 /// A new copy of the duel `setup` began, after the answers `history`: None if the core refuses it.
 pub(crate) fn build(library: &Arc<Library>, setup: &Setup, history: &[Vec<u8>]) -> Option<Copy> {
-    let mut duel = Duel::new(setup.seed, duel_mode(), setup.lp, 5, Box::new(Quiet(library.clone())))?;
+    let mut duel = Duel::rewindable(setup.seed, duel_mode(), setup.lp, 5, Box::new(Quiet(library.clone())))?;
     for name in ["constant.lua", "utility.lua"] {
         let text = library.script(name).unwrap_or_default();
         duel.load_script(name, &text);
@@ -490,9 +496,10 @@ impl Explained {
 }
 
 impl Thinker<'_> {
-    /// The duel as it is now: a pooled copy brought up to date, else one rebuilt from the start.
+    /// The duel as it is now: one of the pool's copies brought up to date, else one built from the start.
     fn copy(&self) -> Option<Duel> {
         if let Some((Copy(mut duel), at)) = self.pool.take().filter(|(_, at)| *at <= self.history.len()) {
+            duel.rewind();
             for answer in &self.history[at..] {
                 duel.respond(answer);
                 settle(&mut duel, false);
@@ -500,6 +507,22 @@ impl Thinker<'_> {
             return Some(duel);
         }
         build(self.library, self.setup, self.history).map(|Copy(d)| d)
+    }
+
+    /// The duel as it is now in this thread's `copy`: rewound when it tried a line already, else made and saved.
+    fn at_decision<'c>(&self, copy: &'c mut Option<Duel>) -> Option<&'c mut Duel> {
+        if !copy.as_mut().is_some_and(Duel::rewind) {
+            *copy = self.copy();
+            copy.as_mut()?.save();
+        }
+        copy.as_mut()
+    }
+
+    /// This thread is done with its `copy`: the pool keeps it for the next decision.
+    fn done(&self, copy: Option<Duel>) {
+        if let Some(duel) = copy.filter(Duel::is_saved) {
+            self.pool.keep(Copy(duel), self.history.len());
+        }
     }
 
     /// What `me` sees of `duel` with this thinker's style.
@@ -541,8 +564,8 @@ impl Thinker<'_> {
 
     /// How the position looks to `me` after the answers `line` in a copy: the first answers the decision at hand,
     /// each further one the bot's next idle prompt. The copy plays on until [`Style::reach`] says to judge it.
-    fn try_line(&self, line: &Line, me: u8, hidden: &Hidden) -> f64 {
-        let Some(mut duel) = self.copy() else { return f64::NEG_INFINITY };
+    fn try_line(&self, copy: &mut Option<Duel>, line: &Line, me: u8, hidden: &Hidden) -> f64 {
+        let Some(duel) = self.at_decision(copy) else { return f64::NEG_INFINITY };
         let Line { answers: line, mut hold, quiet } = line.clone();
         duel.respond(&crate::encode::response(&line[0]));
         // The moment a held card waits for: the opponent attacks, or its End Phase comes (the turn's player is known from
@@ -559,7 +582,7 @@ impl Thinker<'_> {
             if std::time::Instant::now() > cutoff {
                 break;
             }
-            let (status, messages) = settle(&mut duel, true);
+            let (status, messages) = settle(duel, true);
             for m in &messages {
                 if m["type"] == msg::HINT && m["hint_type"] == hint::SELECTMSG && m["player"] == me {
                     hint = m["hint"].as_u64();
@@ -598,27 +621,27 @@ impl Thinker<'_> {
             } else if quiet && kind == msg::SELECT_IDLECMD && prompt["player"] == me {
                 let mut keeping = prompt.clone();
                 keeping["activates"] = json!([]);
-                self.copy_answer(&mut duel, &keeping, me, hidden, hint)
+                self.copy_answer(duel, &keeping, me, hidden, hint)
             } else {
-                self.copy_answer(&mut duel, prompt, me, hidden, hint)
+                self.copy_answer(duel, prompt, me, hidden, hint)
             };
             duel.respond(&crate::encode::response(&answer));
         }
         if !settled {
             return f64::NEG_INFINITY;
         }
-        self.observe(&mut duel, me, hidden).value()
+        self.observe(duel, me, hidden).value()
     }
 
     /// The bot's idle prompt after the actions `line` in a copy (each answering the bot's next idle prompt, the bot's
     /// rules answering what comes between), with the board then: None when the turn moves on first.
-    fn next_idle(&self, line: &[Json], me: u8, hidden: &Hidden) -> Option<(Json, Board)> {
-        let mut duel = self.copy()?;
+    fn next_idle(&self, copy: &mut Option<Duel>, line: &[Json], me: u8, hidden: &Hidden) -> Option<(Json, Board)> {
+        let duel = self.at_decision(copy)?;
         duel.respond(&crate::encode::response(&line[0]));
         let mut next = 1;
         let mut hint = None;
         for _ in 0..MAX_STEPS {
-            let (status, messages) = settle(&mut duel, true);
+            let (status, messages) = settle(duel, true);
             for m in &messages {
                 if m["type"] == msg::HINT && m["hint_type"] == hint::SELECTMSG && m["player"] == me {
                     hint = m["hint"].as_u64();
@@ -634,13 +657,13 @@ impl Thinker<'_> {
                     next += 1;
                     continue;
                 }
-                let board = self.observe(&mut duel, me, hidden);
+                let board = self.observe(duel, me, hidden);
                 return Some((prompt.clone(), board));
             }
             if [msg::SELECT_BATTLECMD, msg::ANNOUNCE_CARD].contains(&prompt["type"].as_u64().unwrap_or(0)) {
                 return None;
             }
-            let answer = self.copy_answer(&mut duel, prompt, me, hidden, hint);
+            let answer = self.copy_answer(duel, prompt, me, hidden, hint);
             duel.respond(&crate::encode::response(&answer));
         }
         None
@@ -675,10 +698,13 @@ impl Thinker<'_> {
         std::thread::scope(|scope| {
             let chunks: Vec<_> = (0..threads)
                 .map(|t| scope.spawn(move || {
+                    let mut copy = None;
                     // Past the deadline a thread stops after its first line; the lines left are not tried.
-                    (t..lines.len()).step_by(threads).enumerate()
+                    let tried = (t..lines.len()).step_by(threads).enumerate()
                         .take_while(|(k, _)| *k == 0 || std::time::Instant::now() < self.deadline)
-                        .map(|(_, i)| (i, self.try_line(&lines[i], me, hidden))).collect::<Vec<_>>()
+                        .map(|(_, i)| (i, self.try_line(&mut copy, &lines[i], me, hidden))).collect::<Vec<_>>();
+                    self.done(copy);
+                    tried
                 }))
                 .collect();
             for chunk in chunks {
@@ -794,7 +820,12 @@ impl Thinker<'_> {
             frontier.sort_by(|a, b| b.2.total_cmp(&a.2));
             frontier.truncate(firsts);
             let nexts: Vec<Option<(Json, Board)>> = std::thread::scope(|scope| {
-                let handles: Vec<_> = frontier.iter().map(|(_, line, _)| scope.spawn(move || self.next_idle(line, me, hidden))).collect();
+                let handles: Vec<_> = frontier.iter().map(|(_, line, _)| scope.spawn(move || {
+                    let mut copy = None;
+                    let next = self.next_idle(&mut copy, line, me, hidden);
+                    self.done(copy);
+                    next
+                })).collect();
                 handles.into_iter().map(|h| h.join().unwrap_or(None)).collect()
             });
             let mut lines = vec![];
