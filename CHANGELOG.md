@@ -13,6 +13,11 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
+## Unreleased
+
+- **NPCs think with less of your PC.** The same moves, worked out about three times faster, which helps most on slow PCs and
+  busy servers.
+
 ## v0.1.77 (2026-12-25)
 
 - **NPCs take a win that is on the field.** One with a monster that can attack directly (Jinzo #7, Spell Striker) sent its

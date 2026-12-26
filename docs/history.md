@@ -120,9 +120,33 @@ sides" is a deal one player won from both seats: play decided it, not the cards.
   all plans and `patient`, `springs` and `quiet` were not needed. It played the odd positions of three live duels as
   wanted, but against v0.1.77's bot on mirrored deals it came out 56–57 (15 undecided) at the 0.7 s an NPC gets, both
   sides of a deal won 6 times and lost 7. At 3 s it was 64–50 (14), 10 and 3, which luck gives about one time in eleven.
-  About 50 imagined turns fit in 0.7 s, so a faster copy of the duel would have to come first.
+  About 50 imagined turns fit in 0.7 s, so a faster copy of the duel would have to come first (it did, and planning still
+  did not win: 2026-12-26, below).
 - **Still there**: the bot may use a Trap Monster such as Metal Reflect Slime earlier than it needs to. A rule for that one
   case only moved the early play from the Draw Phase to the Main Phase, so it was dropped too.
+
+## 2026-12-26 — The duel bot's copies rewound, and two ideas that did not win
+
+- **Where the thinking time went**: a copy of the duel took 30–40 ms, about 30 of them reading the scripts, and playing a
+  line out 2–6 ms. Each thread now keeps one copy for the whole duel and rewinds it in about 1 ms
+  ([how](development.md#the-duel-bot)). The same 51 decisions of eight recorded duels came out the same, every option's value too,
+  2.8 to 3.2 times faster; a further line costs about a sixth. About 5 MB more a copy (up to 8, one a thread). The engine's tests
+  pass as a Windows program under Wine.
+- **It does not make the bot stronger by itself**: most decisions finished within the 0.7 s before.
+- **Tried and not kept, all at 0.7 s on mirrored deals** (`tests/npc_minds_bench.rs`; the code is not in the repository):
+
+| Tried | Against | Won–lost (undecided) | Deals won / lost from both sides |
+| --- | --- | --- | --- |
+| Planning, 48 more plans a decision | v0.1.77's rules | 61–50 (17) | 8 / 4 |
+| Planning, 400 more plans | v0.1.77's rules | 60–51 (17), the same deals | 11 / 5 |
+| Planning, 48 more plans, fresh deals | v0.1.77's rules | **111–114 (31)** | 11 / 14 |
+| An opponent that plays its real cards in the copies | v0.1.77's rules | 57–57 (14) | 11 / 10 |
+| The same, with planning | v0.1.77's rules | 63–48 (17) | 13 / 7 |
+| The same, with planning, fresh deals | planning alone | **52–63 (13)** | 6 / 12 |
+
+- **What it says**: searching more, and knowing the opponent's cards, do not help while the position's score
+  (`Board::value`) stays as it is. The opponent there was a crude one: it activated its first card at the bot's first attack,
+  Summon or effect. Bots also punish a careless attack less than people do, which these matches cannot show.
 
 ## 2026-12-25 — Four small security fixes
 

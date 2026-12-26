@@ -777,6 +777,12 @@ How it is built (`crates/yo3-engine/src/bot`):
 - **Characters** (`crates/yo3-server/src/npc_characters.json`): one record per NPC with its numbers, skills, brain and
   game plan (`"plan": {"bosses": [names], "pieces": [names]}`, for what scripts don't say: an Earthbound Immortal's
   Field Spell), and a note on how a change was measured.
+- **Copies that rewind** (`core.rs` `Duel::save`/`rewind`, `src/arena.cpp`): the core can't copy a duel, but it keeps nothing
+  outside its duel object and takes memory only through `operator new` and Lua's `realloc`. A copy's calls get theirs from one
+  block of addresses, so saving it is copying the block's used part and rewinding is copying that back. `operator new` is
+  replaced for the whole program (malloc, except inside such a call); build.rs puts `lua-memory.h` before Lua's files. A core
+  update that adds a mutable `static`, or a `malloc`, breaks this: `a_rewound_duel_plays_on_as_the_one_that_was_never_played_ahead`
+  is its test. The real duel is never in a block.
 - **Holding a card** (`Line::hold`, `bot/mod.rs`): at a chain window each card it could activate is also tried held, activated
   in the copy when the opponent attacks or in its End Phase, and "don't chain" counts as the best of those. Without it, not
   now meant never, and a Set card went off in the first window it gained anything. A card it could Set is tried sprung the
