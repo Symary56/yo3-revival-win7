@@ -132,6 +132,7 @@ fn event(kind: Kind) -> Event {
     };
     join(&mut a);
     join(&mut b);
+    server.settled();
     let mut duel = 0;
     let start = std::time::Instant::now();
     while duel == 0 && start.elapsed() < std::time::Duration::from_secs(3) {

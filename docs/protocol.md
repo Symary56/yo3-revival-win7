@@ -1531,8 +1531,12 @@ Live: Kaiba found Yugi's
 hosted duel in player search, sent the request, Yugi accepted, and both reached the janken.
 
 The server pairs the first two players waiting for the same `match_type`, gives the duel a `duel_id`, and pushes
-`0x1978 {vsPlayerData: the opponent's record, duelData {duel_id, match_type}}` to the one who waited at once and to the
-other a second after its `0x1799` (**guess**: the agent takes one message per step). Select Deck's `0x1F4F` then
+`0x1978 {vsPlayerData: the opponent's record, duelData {duel_id, match_type}}` to both. It does so from its clock, once a
+second, and only for players who have waited two seconds: the agent takes the push in its waiting step (`0x4A1D10`), some
+frames after `0x1799`, and a game that got it sooner stayed on "Waiting for opponent" for good (live with tag duels,
+2026-12-24). The game answers nothing to the push until its player picks a deck, so a lost one can't be noticed and sent
+again. Tests: `matching_contract` `players_who_press_auto_duel_together_are_matched_only_once_their_games_wait`. Select
+Deck's `0x1F4F` then
 keeps each player's deck with the opponent for the duel server, and `0x17D4` announces it as for an NPC duel.
 
 So an NPC duel does go through the duel server: the server announces it with `0x22C4`, the client connects and asks

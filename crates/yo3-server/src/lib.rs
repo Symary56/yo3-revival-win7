@@ -1015,11 +1015,16 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
                 // not the end of the clock.
                 let (hub, world) = (hub.clone(), world.clone());
                 let pass = tokio::task::spawn_blocking(move || {
-                    duel::tick_tables(&hub, std::time::Instant::now());
+                    // Each duel on a thread of its own: one whose computer takes its time holds up no other (`tick_table`).
+                    let tables = hub.locked().every_table();
+                    for (id, table) in tables {
+                        let hub = hub.clone();
+                        tokio::task::spawn_blocking(move || duel::tick_table(&hub, id, &table, std::time::Instant::now()));
+                    }
                     let mut hub = hub.locked();
                     hub.tick_matches(std::time::Instant::now());
-                    hub.match_waiting();
-                    hub.match_computers(&world);
+                    hub.match_waiting(std::time::Instant::now());
+                    hub.match_computers(&world, std::time::Instant::now());
                     hub.start_tag_duels(std::time::Instant::now());
                     hub.tick_events(std::time::Instant::now());
                     hub.tick_official(chrono::Utc::now().timestamp());

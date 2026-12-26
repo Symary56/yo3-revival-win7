@@ -177,6 +177,7 @@ fn a_game_that_became_stale_while_waiting_is_refused_at_select_deck_and_its_oppo
     let (mut a, mut b) = (game(&server, 1011, "Mai", Some(&loaded)), game(&server, 1012, "Tea", Some(&loaded)));
     auto(&mut a, 2);
     auto(&mut b, 2);
+    server.settled();
     let push = wait_push(&mut a, 0x1978).expect("matched");
     wait_push(&mut b, 0x1978).expect("matched");
     let duel = push.items.iter().find_map(|i| i.get("duel_id").and_then(Value::as_u32)).expect("duel_id");

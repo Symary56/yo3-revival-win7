@@ -557,8 +557,8 @@ struct Match {
 /// lost, or both clients gone). One player who came is handled at the table (`table::NO_SHOW`).
 pub const NO_JOIN: std::time::Duration = std::time::Duration::from_secs(180);
 
-/// How long the second player's match push waits after its 0x1799, so the agent has read that first (**guess**: it
-/// takes one message per step).
+/// How long both match pushes of a hosted duel wait after the host's Yes, so the challenger's agent has read that first
+/// (**guess**: it takes one message per step). An automatic match has [`tag_rooms::SETTLE`].
 const MATCH_PUSH_DELAY: std::time::Duration = std::time::Duration::from_millis(1000);
 
 /// The end of a duel (`result` 1 won, 2 lost, 3 draw), pushed on the player's front connection: duel data (tag 7)
@@ -1322,16 +1322,18 @@ impl Hub {
         crate::engine::running() + pending >= settings.now().max_duels
     }
 
-    /// Pairs the players waiting for an Auto Duel while the duel cap allows (called every second): at the cap a new
-    /// player waits rather than starting a duel the server can't run, and is matched once one ends.
-    pub fn match_waiting(&mut self) {
+    /// Pairs the players waiting for an Auto Duel, whoever waited longest first, while the duel cap allows (called every
+    /// second): at the cap a new player waits rather than starting a duel the server can't run, and is matched once one
+    /// ends. Only players who have waited [`tag_rooms::SETTLE`]: a game takes the match once its waiting window is there,
+    /// and one that got it before waited for good (two players who pressed Auto Duel at the same moment).
+    pub fn match_waiting(&mut self, now: std::time::Instant) {
         while !self.duels_busy() {
-            let n = self.waiting.len();
-            let Some((i, j)) = (0..n).find_map(|i| (i + 1..n).find(|&j| self.waiting[i].fits(&self.waiting[j])).map(|j| (i, j))) else { return };
+            let ready: Vec<usize> = (0..self.waiting.len()).filter(|&i| now.saturating_duration_since(self.waiting[i].since) >= tag_rooms::SETTLE).collect();
+            let fits = |i: usize, j: usize| self.waiting[i].fits(&self.waiting[j]);
+            let Some((i, j)) = ready.iter().enumerate().find_map(|(n, &i)| ready[n + 1..].iter().find(|&&j| fits(i, j)).map(|&j| (i, j))) else { return };
             let me = self.waiting.remove(j);
             let other = self.waiting.remove(i);
-            let (_, pushes) = self.pair(other, me);
-            for (player, push) in pushes { self.push(player, &push); }
+            for (player, push) in self.pair(other, me) { self.push(player, &push); }
         }
     }
 
@@ -1342,15 +1344,16 @@ impl Hub {
     /// every second after [`Hub::match_waiting`]). The client calls the event "PvP or PvCPU" (text 15261) and no more: the
     /// wait and its length are a **guess**. The opponent is a random NPC of the client's roster with a deck, pushed as a
     /// match (`0x1978`, the NPC as `vsPlayerData`) of one duel.
-    pub fn match_computers(&mut self, world: &World) {
+    pub fn match_computers(&mut self, world: &World, now: std::time::Instant) {
         let wait = self.settings.as_ref().map_or(Self::CPU_WAIT as u32, |s| s.now().ultimate_cpu_wait);
         let npcs: Vec<u32> = world.npcs.iter().copied().filter(|id| world.npc_offered(*id)).collect();
         if wait == 0 || npcs.is_empty() {
             return;
         }
-        let (now, clock) = (std::time::Instant::now(), chrono::Utc::now().timestamp());
+        let clock = chrono::Utc::now().timestamp();
+        let wait = std::time::Duration::from_secs(u64::from(wait)).max(tag_rooms::SETTLE);
         while !self.duels_busy() {
-            let waited = |w: &Waiting| now.saturating_duration_since(w.since) >= std::time::Duration::from_secs(u64::from(wait));
+            let waited = |w: &Waiting| now.saturating_duration_since(w.since) >= wait;
             let Some(at) = self.waiting.iter().position(|w| {
                 waited(w) && w.event.and_then(|e| self.official.get(e)).is_some_and(|e| e.kind.computer() && e.is_open(clock))
             }) else { return };
@@ -3334,31 +3337,22 @@ impl Hub {
         self.matches.iter().find(|(_, m)| m.players.contains(&player_id)).map(|(&d, _)| d)
     }
 
-    /// Queues a player for an automatic match, or matches them with the first player waiting for the same kind of
-    /// duel: then the new duel's id, the opponent, and both match pushes (the opponent's first).
-    fn wait_for_match(&mut self, me: Waiting) -> Option<(u32, [(u32, Message); 2])> {
+    /// Queues a player for an automatic match ([`Hub::match_waiting`] pairs them).
+    fn wait_for_match(&mut self, me: Waiting) {
         self.waiting.retain(|w| w.player_id != me.player_id);
         self.matches.retain(|_, m| !(m.cpu && m.players[0] == me.player_id));
-        // The same Rule Format matches, and Both matches either (two Both players get a Single duel, **guess**), under
-        // the same banlist (#63).
-        let at = self.waiting.iter().position(|w| w.fits(&me));
-        // At the duel cap the player waits like anyone without an opponent (`match_waiting` pairs them later).
-        let Some(at) = at.filter(|_| !self.duels_busy()) else {
-            self.waiting.push(me);
-            return None;
-        };
-        let other = self.waiting.remove(at);
-        Some(self.pair(other, me))
+        self.waiting.push(me);
     }
 
-    /// A new Auto Duel between `other` (waiting first) and `me`: its id and both match pushes (`other`'s first).
     /// The banlist an official event's duels are played under (#77: its match rule's `regulation_id`, which the game's
     /// Select Deck and the server's check read; entrants log in with the server's banlist like everyone).
     fn event_regulation(&self, event: Option<u32>) -> Option<u32> {
         event.and_then(|e| self.official.get(e)).and_then(|e| e.regulation).filter(|&r| r > 0)
     }
 
-    fn pair(&mut self, other: Waiting, me: Waiting) -> (u32, [(u32, Message); 2]) {
+    /// A new Auto Duel between `other` (waiting first) and `me`: both match pushes (`other`'s first). Two players who take
+    /// Both get a Single duel (**guess**).
+    fn pair(&mut self, other: Waiting, me: Waiting) -> [(u32, Message); 2] {
         self.last_duel += 1;
         let duel_id = self.last_duel;
         let match_type = match (other.match_type, me.match_type) {
@@ -3373,7 +3367,7 @@ impl Hub {
         };
         let pushes = [(other.player_id, push(&me.record)), (me.player_id, push(&other.record))];
         self.matches.insert(duel_id, Match { players: vec![other.player_id, me.player_id], tag: None, rule, times: None, watchable: true, made: std::time::Instant::now(), event: other.event, cpu: false });
-        (duel_id, pushes)
+        pushes
     }
 
     fn set_room(&mut self, id: u64, room: Option<u32>) {
@@ -4629,15 +4623,7 @@ impl FrontSession {
                 // In a tag duel's room (#97), Auto Duel is how each of its people gets ready.
                 let me = if event.is_none() { self.hub().tag_ready(me) } else { Some(me) };
                 let Some(me) = me else { return vec![Message::reply(0x1799)] };
-                let matched = self.hub().wait_for_match(me);
-                if let Some((_, [(other, to_other), (_, to_me)])) = matched {
-                    self.hub().push(other, &to_other);
-                    let outbox = self.outbox.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(MATCH_PUSH_DELAY);
-                        let _ = outbox.send(to_me);
-                    });
-                }
+                self.hub().wait_for_match(me);
                 Message::reply(0x1799)
             }
             // The wait cancelled (0x4A15D0).

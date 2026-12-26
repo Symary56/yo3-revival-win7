@@ -280,7 +280,7 @@ fn auto_duel_pairs_players_whatever_their_own_banlists() {
     let (mut a, mut b) = (s.join_saved(&d, ua), s.join_saved(&d, ub));
     auto_match(&mut a);
     auto_match(&mut b);
-    s.hub.lock().unwrap().match_waiting();
+    s.settled();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     let (mut got_a, mut got_b) = (false, false);
     while std::time::Instant::now() < deadline && !(got_a && got_b) {
@@ -390,6 +390,7 @@ fn ace_and_trump_go_into_the_players_record_and_the_opponents() {
     };
     auto(&mut c);
     auto(&mut k);
+    s.settled();
     let start = std::time::Instant::now();
     let mut pushed = k.pushed();
     while !pushed.iter().any(|m| m.request() == Some(0x1978)) && start.elapsed() < std::time::Duration::from_secs(3) {

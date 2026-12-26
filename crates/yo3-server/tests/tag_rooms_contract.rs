@@ -108,7 +108,7 @@ fn cancelling_auto_duel_and_leaving_hold_the_duel() {
     assert!(told(&mut c[1]).iter().any(|l| l.starts_with("Duelist 0 left. Duelist 1 leads the tag duel now.")));
     assert_eq!(say(&mut c[1], "tagduel leave"), ["You left the tag duel."]);
     // The two still in Auto Duel wait there for an ordinary duel, and get one: before, they waited for nothing.
-    server.hub.lock().unwrap().match_waiting();
+    server.settled();
     assert!(matched(&mut c[1]).is_some() && matched(&mut c[2]).is_some());
 }
 
@@ -215,7 +215,7 @@ fn someone_already_in_auto_duel_joins_ready_and_is_matched_with_nobody_else() {
     say(&mut c[1], "tagduel yes");
     say(&mut c[0], "tagduel start");
     wait(&mut c[2]);
-    server.hub.lock().unwrap().match_waiting();
+    server.settled();
     assert!(matched(&mut c[2]).is_none() && matched(&mut c[1]).is_none(), "Duelist 1 waits for the tag duel");
     wait(&mut c[0]);
     start(&server);
@@ -242,6 +242,7 @@ fn a_room_nobody_joined_goes_away_and_the_host_hears_why() {
     let out = c[1].send(req_with(0x1784, &[("event_id", Value::U32(2))]));
     let join = one(out).get("join_id").cloned().unwrap();
     c[1].send(req_with(0x1798, &[("event_id", Value::U32(2)), ("join_id", join), ("match_type", Value::U32(1)), ("level", Value::U32(0))]));
+    server.settled();
     assert!(matched(&mut c[0]).is_some());
 }
 

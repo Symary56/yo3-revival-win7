@@ -58,7 +58,7 @@ pub(super) struct Voices {
 }
 
 impl Voices {
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "Everything a character's voice knows of its duel, given once.")]
     pub fn new(world: &Arc<World>, hub: &Arc<Mutex<Hub>>, plan: &TagPlan, llm: Option<Llm>, team: u64, blind: bool, sees: bool, seed: u64) -> Voices {
         let player = plan.seats[0].player().unwrap_or(0);
         let front = hub.locked().front_of(player).map(|(_, outbox)| outbox);

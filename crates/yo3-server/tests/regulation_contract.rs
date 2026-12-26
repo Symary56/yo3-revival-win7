@@ -103,6 +103,7 @@ fn matched(server: &Server) -> (Client, Client, u32) {
         let join = one(c.send(req_with(0x1784, &[("event_id", Value::U32(2))])));
         c.send(req_with(0x1798, &[("event_id", Value::U32(2)), ("join_id", join.get("join_id").cloned().unwrap()), ("match_type", Value::U32(1))]));
     }
+    server.settled();
     let wait = |c: &mut Client| {
         let start = std::time::Instant::now();
         loop {
@@ -370,6 +371,7 @@ fn the_opponent_of_a_refused_player_is_sent_out_of_the_duel() {
     };
     auto(&mut a);
     auto(&mut b);
+    server.settled();
     let wait = |c: &mut Client| {
         let start = std::time::Instant::now();
         let mut out = c.pushed();

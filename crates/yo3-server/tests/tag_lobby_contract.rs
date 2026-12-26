@@ -369,7 +369,7 @@ fn another_banlist_or_another_deck_asks_for_ready_again() {
 
 #[test]
 fn a_lobby_of_ones_own_never_holds_an_auto_duel_or_an_invitation() {
-    let (_server, mut c) = open_lobby(0);
+    let (server, mut c) = open_lobby(0);
     ask(&mut c[1], "new|1");
     ask(&mut c[1], "invite|1|Duelist 0");
     ask(&mut c[0], "answer|yes");
@@ -379,6 +379,7 @@ fn a_lobby_of_ones_own_never_holds_an_auto_duel_or_an_invitation() {
         let join = one(c[i].send(req_with(0x1784, &[("event_id", Value::U32(2))]))).get("join_id").cloned().unwrap();
         c[i].send(req_with(0x1798, &[("event_id", Value::U32(2)), ("join_id", join), ("match_type", Value::U32(1)), ("level", Value::U32(0))]));
     }
+    server.settled();
     assert!(matched(&mut c[2]).is_some(), "an ordinary Auto Duel");
 }
 

@@ -160,8 +160,10 @@ fn participants_of_one_event_are_matched_and_nobody_else() {
     let auto = one(d.send(req_with(0x1784, &[("event_id", Value::U32(2))])));
     let join_id = int(&auto, "join_id").unwrap();
     d.send(req_with(0x1798, &[("event_id", Value::U32(2)), ("join_id", Value::U32(join_id)), ("match_type", Value::U32(1)), ("level", Value::U32(0))]));
-    assert!(pushed_within(&mut a, Duration::from_millis(200)).is_empty());
+    server.settled();
+    assert!(a.pushed().is_empty());
     assert_eq!(participate(&mut b, one_id).request(), Some(0x1799));
+    server.settled();
     let to_a = one(pushed_within(&mut a, Duration::from_secs(3)));
     let to_b = one(pushed_within(&mut b, Duration::from_secs(3)));
     assert_eq!(to_a.request(), Some(0x1978));
@@ -179,6 +181,7 @@ fn the_match_formats_are_played_as_matches() {
         let id = schedule(&server, kind, Prize::default());
         participate(&mut a, id);
         participate(&mut b, id);
+        server.settled();
         let to_a = one(pushed_within(&mut a, Duration::from_secs(3)));
         assert_eq!(int(named(&to_a, "duelData"), "match_type"), Some(3), "{kind:?}");
     }
@@ -191,18 +194,21 @@ fn cancel_and_leaving_take_the_player_out_of_the_queue() {
     let id = schedule(&server, Kind::DuelistTrial, Prize::default());
     participate(&mut a, id);
     participate(&mut b, id);
+    server.settled();
     let _ = pushed_within(&mut a, Duration::from_secs(3));
     // a and b are matched. Now c waits, cancels (0x17A2), and a later entrant isn't paired with them.
     participate(&mut c, id);
     assert_eq!(one(c.send(req_with(0x17A2, &[("event_id", Value::U32(id))]))).request(), Some(0x17A3));
     let mut d = server.join(1004, "Mai");
     participate(&mut d, id);
-    assert!(pushed_within(&mut c, Duration::from_millis(300)).is_empty());
+    server.settled();
+    assert!(c.pushed().is_empty());
     // Leaving the lobby (0x178E) ends the wait too.
     let mut e = server.join(1005, "Tea");
     participate(&mut e, id);
     assert_eq!(one(d.send(req_with(0x178E, &[("event_id", Value::U32(id))]))).request(), Some(0x178F));
-    assert!(pushed_within(&mut e, Duration::from_millis(300)).is_empty(), "nobody is left to match e with");
+    server.settled();
+    assert!(e.pushed().is_empty(), "nobody is left to match e with");
 }
 
 #[test]
@@ -220,7 +226,7 @@ fn an_event_under_another_banlist_is_joined_and_its_duels_carry_it() {
         let r = one(c.send(req_with(0x1798, &[("event_id", Value::U32(id)), ("join_id", Value::U32(join_id))])));
         assert_eq!(r.request(), Some(0x1799), "waiting, not refused");
     }
-    server.hub.lock().unwrap().match_waiting();
+    server.settled();
     let said = pushed_within(&mut a, Duration::from_secs(3));
     assert!(said.iter().flat_map(|m| &m.items).any(|i| i.get("chat_str").and_then(Value::as_str).is_some_and(|t| t.contains("played under the banlist 77"))), "{said:?}");
     let to_a = said.iter().find(|m| m.request() == Some(0x1978)).expect("the match");
@@ -233,6 +239,7 @@ fn matched(server: &Server, kind: Kind, prize: Prize) -> (Client, Client, u32, u
     let id = schedule(server, kind, prize);
     participate(&mut a, id);
     participate(&mut b, id);
+    server.settled();
     let to_a = one(pushed_within(&mut a, Duration::from_secs(3)));
     let _ = pushed_within(&mut b, Duration::from_secs(3));
     let duel = int(named(&to_a, "duelData"), "duel_id").unwrap();
@@ -359,7 +366,8 @@ fn with_computers(wait: u32) -> Server {
     server
 }
 
-fn computers(server: &Server) { server.hub.lock().unwrap().match_computers(&server.world); }
+/// The clock's pass for the computer's matches, `secs` from now.
+fn computers(server: &Server, secs: u64) { server.hub.lock().unwrap().match_computers(&server.world, Instant::now() + Duration::from_secs(secs)); }
 
 #[test]
 fn an_ultimate_entrant_nobody_joins_gets_a_computer_after_the_wait() {
@@ -367,10 +375,9 @@ fn an_ultimate_entrant_nobody_joins_gets_a_computer_after_the_wait() {
     let mut a = server.join(1001, "Yugi");
     let id = schedule(&server, Kind::Ultimate, Prize::default());
     assert_eq!(participate(&mut a, id).request(), Some(0x1799));
-    computers(&server);
-    assert!(pushed_within(&mut a, Duration::from_millis(200)).is_empty(), "not before the wait");
-    std::thread::sleep(Duration::from_millis(1100));
-    computers(&server);
+    computers(&server, 1);
+    assert!(a.pushed().is_empty(), "not before the wait, nor before its game takes a match (`tag_rooms::SETTLE`)");
+    computers(&server, 3);
     let push = one(pushed_within(&mut a, Duration::from_secs(3)));
     assert_eq!(push.request(), Some(0x1978));
     let vs = named(&push, "vsPlayerData");
@@ -382,8 +389,7 @@ fn an_ultimate_entrant_nobody_joins_gets_a_computer_after_the_wait() {
     assert!(int(data, "duel_id").is_some_and(|d| d > 0));
     assert_eq!(int(data, "match_type"), Some(1), "one duel counts as the match (guess)");
     // Paired once: no second push, and the player no longer waits.
-    std::thread::sleep(Duration::from_millis(1100));
-    computers(&server);
+    computers(&server, 3);
     assert!(pushed_within(&mut a, Duration::from_millis(200)).is_empty());
 }
 
@@ -394,16 +400,14 @@ fn the_computer_plays_only_in_the_ultimate_match_and_only_when_the_wait_is_on() 
     let (evolution, trial) = (schedule(&server, Kind::Evolution, Prize::default()), schedule(&server, Kind::DuelistTrial, Prize::default()));
     participate(&mut a, evolution);
     participate(&mut b, trial);
-    std::thread::sleep(Duration::from_millis(1100));
-    computers(&server);
+    computers(&server, 3);
     assert!(pushed_within(&mut a, Duration::from_millis(300)).is_empty() && b.pushed().is_empty());
     // A wait of 0 turns the computer off.
     let off = with_computers(0);
     let mut c = off.join(1003, "Joey");
     let id = schedule(&off, Kind::Ultimate, Prize::default());
     participate(&mut c, id);
-    std::thread::sleep(Duration::from_millis(100));
-    computers(&off);
+    computers(&off, 3);
     assert!(pushed_within(&mut c, Duration::from_millis(300)).is_empty());
 }
 
@@ -414,10 +418,10 @@ fn a_player_who_arrives_first_is_matched_before_the_computer() {
     let id = schedule(&server, Kind::Ultimate, Prize::default());
     participate(&mut a, id);
     participate(&mut b, id);
+    server.settled();
     let to_a = one(pushed_within(&mut a, Duration::from_secs(3)));
     assert_eq!(int(named(&to_a, "vsPlayerData"), "player_id"), Some(1002));
-    std::thread::sleep(Duration::from_millis(1100));
-    computers(&server);
+    computers(&server, 3);
     assert!(pushed_within(&mut a, Duration::from_millis(200)).is_empty() && b.pushed().len() == 1, "only the player match's push");
 }
 
@@ -427,8 +431,7 @@ fn the_computer_match_brings_the_npc_to_the_duel_and_counts_a_star_like_a_player
     let mut a = server.join(1001, "Yugi");
     let id = schedule(&server, Kind::Ultimate, Prize::default());
     participate(&mut a, id);
-    std::thread::sleep(Duration::from_millis(1100));
-    computers(&server);
+    computers(&server, 3);
     let push = one(pushed_within(&mut a, Duration::from_secs(3)));
     let (duel, npc) = (int(named(&push, "duelData"), "duel_id").unwrap(), int(named(&push, "vsPlayerData"), "player_id").unwrap());
     // Select Deck for the match's duel_id (0x1F4F) is accepted and the duel connection is told to play the NPC, not to sit

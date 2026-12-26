@@ -446,6 +446,7 @@ mod front {
         let (mut a, mut b) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"));
         auto(&mut a);
         auto(&mut b);
+        server.settled();
         let push = wait(&mut a).remove(0);
         wait(&mut b);
         let duel_id = push.items.iter().find_map(|i| i.get("duel_id").and_then(Value::as_u32)).expect("duel_id");

@@ -18,7 +18,6 @@ fn auto_match(c: &mut Client) -> Vec<Message> {
 }
 
 fn matched(c: &mut Client) -> bool {
-    std::thread::sleep(Duration::from_millis(400));
     c.pushed().iter().any(|m| m.request() == Some(0x1978))
 }
 
@@ -37,15 +36,17 @@ fn at_the_duel_cap_auto_duel_waits_and_is_matched_when_a_duel_ends() {
     let (mut a, mut b, mut c, mut d) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"), server.join(1003, "Joey"), server.join(1004, "Mai"));
     auto_match(&mut a);
     auto_match(&mut b);
+    server.settled();
     assert!(matched(&mut a) || matched(&mut b), "the first pair: one duel, the cap");
     // A matched duel counts before its engine starts: the next pair waits, as players with no opponent do.
     assert_eq!(auto_match(&mut c).iter().map(Message::request).collect::<Vec<_>>(), [Some(0x1799)]);
     auto_match(&mut d);
+    server.settled();
     assert!(!matched(&mut c) && !matched(&mut d));
     // The first duel ends: the clock's next pass pairs them.
     let first = server.hub.lock().unwrap().match_ids()[0];
     server.hub.lock().unwrap().end_match(first, None);
-    server.hub.lock().unwrap().match_waiting();
+    server.settled();
     assert!(matched(&mut c) && matched(&mut d));
 }
 
@@ -57,6 +58,7 @@ fn at_the_duel_cap_an_npc_duel_is_refused_with_the_reason_in_chat() {
     let (mut a, mut b, mut c) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"), server.join(1003, "Joey"));
     auto_match(&mut a);
     auto_match(&mut b);
+    server.settled();
     let rule = Message::record().with("cpu_id", Value::U32(124)).with("match_type", Value::U32(4));
     let npc = Message::reply(0x17AC).with("event_id", Value::U32(1)).with("join_id", Value::U32(1)).item(rule);
     let replies = c.send(yo3_proto::Packet::Message(npc.clone()));

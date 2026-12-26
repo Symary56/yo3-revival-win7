@@ -39,21 +39,25 @@ pub(crate) const CPU: u32 = 1;
 /// held, say by an engine call or a language model's answer) is skipped until the next second; one that panicked, under
 /// its lock or in this very check, ends its duel as a draw and goes, so one bad table never stops the others' clocks.
 pub fn tick_tables(hub: &Arc<Mutex<Hub>>, now: Instant) {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::TryLockError;
     // Collected first: a table locks the hub.
     let tables = hub.locked().every_table();
-    for (id, table) in tables {
-        let fine = match table.try_lock() {
-            Ok(mut t) => catch_unwind(AssertUnwindSafe(|| t.tick(now))).is_ok(),
-            Err(TryLockError::WouldBlock) => true,
-            Err(TryLockError::Poisoned(_)) => false,
-        };
-        if fine { continue }
-        tracing::error!("duel {id:?}: its table panicked; the duel ends as a draw");
-        let _ = catch_unwind(AssertUnwindSafe(|| table.locked().abort()));
-        if let Some(id) = id { hub.locked().end_match(id, None); }
-    }
+    for (id, table) in tables { tick_table(hub, id, &table, now) }
+}
+
+/// One table's part of [`tick_tables`]. The server gives each table a thread of its own, so a computer that takes its
+/// time in here (after a player's pause ran out, say) holds up nobody else's clock.
+pub fn tick_table(hub: &Arc<Mutex<Hub>>, id: Option<u32>, table: &crate::table::Shared, now: Instant) {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::sync::TryLockError;
+    let fine = match table.try_lock() {
+        Ok(mut t) => catch_unwind(AssertUnwindSafe(|| t.tick(now))).is_ok(),
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Poisoned(_)) => false,
+    };
+    if fine { return }
+    tracing::error!("duel {id:?}: its table panicked; the duel ends as a draw");
+    let _ = catch_unwind(AssertUnwindSafe(|| table.locked().abort()));
+    if let Some(id) = id { hub.locked().end_match(id, None); }
 }
 
 /// The duel prompt ids that name the server's texts: `TEXT_IDS + slot`, slots used in turn. The client's table
@@ -544,12 +548,12 @@ mod tests {
         // ENTER's autoSet (seated() sends 1: on), then the duel options 0xF {player, autoSet} as the player changes it.
         let (hub, [(mut a, _ra), (_b, _rb)]) = seated();
         let table = hub.locked().tables.get(&7).cloned().expect("the table");
-        assert_eq!(table.locked().manual_place(0), false);
+        assert!(!table.locked().manual_place(0));
         let options = |on| message(CLIENT_DUEL, &[("duelRequestName", request::DUEL_OPTIONS), ("player", 0), ("autoSet", on)]);
         a.handle(&options(0));
-        assert_eq!(table.locked().manual_place(0), true);
+        assert!(table.locked().manual_place(0));
         a.handle(&options(1));
-        assert_eq!(table.locked().manual_place(0), false);
+        assert!(!table.locked().manual_place(0));
     }
 
     #[test]

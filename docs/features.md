@@ -250,7 +250,7 @@ release, and "—" a row that is not implemented or unsupported.
 
 | Feature | Status | Since | Verified by | Notes / issues |
 | --- | --- | --- | --- | --- |
-| Auto Duel pairing (rule format) | Implemented | v0.0.1 (2026-11-09) | `matching_contract.rs`; live | Two clients matched and played to the end. |
+| Auto Duel pairing (rule format) | Implemented | v0.0.1 (2026-11-09) | `matching_contract.rs` (among them two who press Auto Duel together: matched once both games wait); live | Two clients matched and played to the end. |
 | Create Duel, passwords, Opponent's Limits (Friend, Team) | Implemented | v0.0.1 (2026-11-09) | `pvp_contract.rs`, `friends_contract.rs`, `team_contract.rs`; live |  |
 | A duel between two players on one table | Implemented | v0.0.1 (2026-11-09) | `pvp_contract.rs`, `duel_check.rs`; live; Windows VM (Windows against Linux) | Both views are kept in step by the duel check. |
 | Manner ratings after a player duel | Implemented | v0.0.1 (2026-11-09) | `manner_contract.rs`; live | Not asked after NPC duels or trades (the client has none). |

@@ -52,6 +52,11 @@ impl Server {
         Server { world: Arc::new(world), hub: Arc::new(Mutex::new(hub)) }
     }
 
+    /// The clock's pass once everyone in Auto Duel has waited long enough to be matched (`tag_rooms::SETTLE`).
+    pub fn settled(&self) {
+        self.hub.lock().unwrap().match_waiting(std::time::Instant::now() + std::time::Duration::from_secs(3));
+    }
+
     /// A client that logged in and selected `player_id`.
     pub fn join(&self, player_id: u32, name: &str) -> Client {
         self.join_as(Player::new(player_id, name))

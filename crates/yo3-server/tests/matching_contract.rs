@@ -59,12 +59,13 @@ fn a_player_asking_for_a_match_waits() {
 fn two_waiting_players_are_matched() {
     // The match push 0x1978 (0x4A2D30): item "vsPlayerData" (the opponent's record, loaded into MainGamen+0x408 like
     // the player list's records) and item "duelData" (copied into MainGamen+0x88C as the duel's rule; its duel_id is
-    // kept). The second player gets it after its 0x1799 (**guess**: the agent reads one message per step).
+    // kept). Both get it from the clock, once both have waited (`tag_rooms::SETTLE`).
     let server = Server::with_world(world());
     let (mut a, mut b) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"));
     auto_match(&mut a, 1);
     let r = auto_match(&mut b, 1);
     assert_eq!(r.iter().map(Message::request).collect::<Vec<_>>(), [Some(0x1799)]);
+    server.settled();
     let to_a = one(pushed_within(&mut a, Duration::from_secs(3)));
     let to_b = one(pushed_within(&mut b, Duration::from_secs(3)));
     for (push, opponent, name) in [(&to_a, 1002, "Kaiba"), (&to_b, 1001, "Yugi")] {
@@ -79,12 +80,36 @@ fn two_waiting_players_are_matched() {
 }
 
 #[test]
+fn players_who_press_auto_duel_together_are_matched_only_once_their_games_wait() {
+    // A game takes 0x1978 once its waiting window (0x4A1D10) is made, some frames after its 0x1799: one that got it sooner
+    // stayed on "Waiting for opponent" for good (live with tag duels, 2026-12-24). So nobody is matched before they
+    // have waited two seconds, however long the other has.
+    let server = Server::with_world(world());
+    let (mut a, mut b) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"));
+    auto_match(&mut a, 1);
+    auto_match(&mut b, 1);
+    let clock = |after: u64| server.hub.lock().unwrap().match_waiting(Instant::now() + Duration::from_millis(after));
+    clock(0);
+    clock(1500);
+    assert!(a.pushed().is_empty() && b.pushed().is_empty(), "too soon for their games");
+    // One who cancels in that time (0x17A2) isn't matched, and the other goes on waiting.
+    b.send(req_with(0x17A2, &[("event_id", Value::U32(2)), ("join_id", Value::U32(1))]));
+    clock(2100);
+    assert!(a.pushed().is_empty() && b.pushed().is_empty(), "the other cancelled");
+    auto_match(&mut b, 1);
+    clock(2100);
+    assert_eq!(one(a.pushed()).request(), Some(0x1978));
+    assert_eq!(one(b.pushed()).request(), Some(0x1978));
+}
+
+#[test]
 fn only_a_shared_kind_of_duel_is_matched() {
     let server = Server::with_world(world());
     let (mut a, mut b) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"));
     auto_match(&mut a, 1);
     auto_match(&mut b, 3);
-    assert!(pushed_within(&mut a, Duration::from_millis(1500)).is_empty());
+    server.settled();
+    assert!(a.pushed().is_empty());
     assert!(b.pushed().is_empty());
 }
 
@@ -97,7 +122,8 @@ fn a_cancelled_wait_is_left_out() {
     let r = one(a.send(req_with(0x17A2, &[("event_id", Value::U32(2)), ("join_id", Value::U32(1))])));
     assert_eq!(r.request(), Some(0x17A3));
     auto_match(&mut b, 1);
-    assert!(pushed_within(&mut a, Duration::from_millis(1500)).is_empty());
+    server.settled();
+    assert!(a.pushed().is_empty());
 }
 
 #[test]
@@ -108,6 +134,7 @@ fn a_matched_duel_keeps_both_decks_and_announces_the_duel_server() {
     let (mut a, mut b) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"));
     auto_match(&mut a, 1);
     auto_match(&mut b, 1);
+    server.settled();
     let push = one(pushed_within(&mut a, Duration::from_secs(3)));
     let duel_id = named(&push, "duelData").get("duel_id").and_then(Value::as_u32).expect("duel_id");
     pushed_within(&mut b, Duration::from_secs(3));
@@ -152,6 +179,8 @@ fn the_duel_menu_counts_the_players() {
     auto_match(&mut a, 1);
     assert_eq!(counts(&mut c), [0, 0, 1]);
     auto_match(&mut b, 1);
+    assert_eq!(counts(&mut c), [0, 0, 2]);
+    server.settled();
     assert_eq!(counts(&mut c), [2, 0, 0]);
 }
 
@@ -310,11 +339,13 @@ fn both_rule_formats_match_either() {
     let (mut a, mut b) = (server.join(1001, "Yugi"), server.join(1002, "Kaiba"));
     auto_match(&mut a, 6);
     auto_match(&mut b, 3);
+    server.settled();
     let push = one(pushed_within(&mut a, Duration::from_secs(3)));
     assert_eq!(named(&push, "duelData").get("match_type").and_then(Value::as_u32), Some(3));
     let (mut c, mut d) = (server.join(1003, "Joey"), server.join(1004, "Mai"));
     auto_match(&mut c, 6);
     auto_match(&mut d, 6);
+    server.settled();
     let push = one(pushed_within(&mut c, Duration::from_secs(3)));
     assert_eq!(named(&push, "duelData").get("match_type").and_then(Value::as_u32), Some(1));
 }
