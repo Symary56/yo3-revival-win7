@@ -783,6 +783,9 @@ How it is built (`crates/yo3-engine/src/bot`):
   replaced for the whole program (malloc, except inside such a call); build.rs puts `lua-memory.h` before Lua's files. A core
   update that adds a mutable `static`, or a `malloc`, breaks this: `a_rewound_duel_plays_on_as_the_one_that_was_never_played_ahead`
   is its test. The real duel is never in a block.
+- **Hands in a tag duel** (`TagHands`, `bot/mod.rs`): a line is judged at the bot's next turn, when MSG_TAG_SWAP has put the
+  partner's hand in place of its own. The hand put away is counted beside it, for both teams; without that, every card the
+  bot spent was free.
 - **Holding a card** (`Line::hold`, `bot/mod.rs`): at a chain window each card it could activate is also tried held, activated
   in the copy when the opponent attacks or in its End Phase, and "don't chain" counts as the best of those. Without it, not
   now meant never, and a Set card went off in the first window it gained anything. A card it could Set is tried sprung the

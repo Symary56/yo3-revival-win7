@@ -357,6 +357,64 @@ fn settle(duel: &mut Duel, decode: bool) -> (Status, Vec<Json>) {
     }
 }
 
+/// Tag duels: each team's hand put away for its partner's when a new turn came (MSG_TAG_SWAP). A line is judged at the
+/// bot's next turn, with the partner's hand in place of its own: without the hand put away, every card it spent was free.
+#[derive(Default)]
+struct TagHands {
+    /// Each team's hand in play, by passcode.
+    held: [Vec<u32>; 2],
+    away: [Vec<u32>; 2],
+}
+
+impl TagHands {
+    /// The hands in play now, before the duel runs on.
+    fn see(&mut self, duel: &mut Duel) {
+        for t in 0..2u8 {
+            let cards = decode::query_location(&duel.query_location(decode::QUERY_CODE, t, board::LOCATION_HAND)).unwrap_or_default();
+            self.held[t as usize] = cards.into_iter().flatten().map(|c| c.get(decode::QUERY_CODE).unwrap_or(0)).collect();
+        }
+    }
+
+    /// What happened to them since, up to each team's swap: the End Phase's discard comes in the same run as the swap.
+    fn follow(&mut self, messages: &[Json]) {
+        let team = |v: &Json| v.as_u64().unwrap_or(0) as usize & 1;
+        let code = |v: &Json| v.as_u64().unwrap_or(0) as u32;
+        let in_hand = |place: &Json| place["location"] == board::LOCATION_HAND;
+        for m in messages {
+            match m["type"].as_u64().unwrap_or(0) {
+                msg::MOVE => {
+                    if in_hand(&m["from"]) {
+                        let hand = &mut self.held[team(&m["from"]["controller"])];
+                        if let Some(i) = hand.iter().position(|&c| c == code(&m["card"])) {
+                            hand.swap_remove(i);
+                        }
+                    }
+                    if in_hand(&m["to"]) {
+                        self.held[team(&m["to"]["controller"])].push(code(&m["card"]));
+                    }
+                }
+                msg::DRAW => self.held[team(&m["player"])].extend(m["drawn"].as_array().into_iter().flatten().map(|c| code(&c["code"]))),
+                msg::TAG_SWAP => {
+                    let t = team(&m["player"]);
+                    self.away[t] = std::mem::take(&mut self.held[t]);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// `board` with the hands put away counted beside the partners'.
+    fn count_in(&self, board: &mut Board) {
+        for (side, away) in board.sides.iter_mut().zip(&self.away) {
+            side.hand += away.len() as u32;
+        }
+        let me = board.me as usize;
+        if !board.knowledge.pieces.is_empty() {
+            board.sides[me].own.extend(&self.away[me]);
+        }
+    }
+}
+
 /// A new copy of the duel `setup` began, after the answers `history`: None if the core refuses it.
 pub(crate) fn build(library: &Arc<Library>, setup: &Setup, history: &[Vec<u8>]) -> Option<Copy> {
     let mut duel = Duel::rewindable(setup.seed, duel_mode(), setup.lp, 5, Box::new(Quiet(library.clone())))?;
@@ -582,11 +640,18 @@ impl Thinker<'_> {
         // middle of something is not judged (#103: right after a Malefic's summon, before the core destroyed it, the
         // copy showed a 3000 ATK monster on the field).
         let mut settled = false;
+        let mut hands = (!self.setup.partners.is_empty()).then(TagHands::default);
         for _ in 0..MAX_STEPS {
             if std::time::Instant::now() > cutoff {
                 break;
             }
+            if let Some(hands) = &mut hands {
+                hands.see(duel);
+            }
             let (status, messages) = settle(duel, true);
+            if let Some(hands) = &mut hands {
+                hands.follow(&messages);
+            }
             for m in &messages {
                 if m["type"] == msg::HINT && m["hint_type"] == hint::SELECTMSG && m["player"] == me {
                     hint = m["hint"].as_u64();
@@ -634,7 +699,11 @@ impl Thinker<'_> {
         if !settled {
             return f64::NEG_INFINITY;
         }
-        self.observe(duel, me, hidden).value()
+        let mut board = self.observe(duel, me, hidden);
+        if let Some(hands) = &hands {
+            hands.count_in(&mut board);
+        }
+        board.value()
     }
 
     /// The bot's idle prompt after the actions `line` in a copy (each answering the bot's next idle prompt, the bot's
@@ -867,5 +936,25 @@ fn trace(m: &Json, board: &Board, options: &[Json], values: &[f64], took: std::t
         them.hand, me.monsters.len(), them.monsters.len(), took.as_millis());
     for (o, v) in options.iter().zip(values) {
         let _ = writeln!(file, "  {v:>10.0}  {o}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hand_put_away_is_the_one_left_after_the_end_phases_discard() {
+        // The discard and the swap come in one run of the core, with no prompt between them.
+        let mut hands = TagHands { held: [vec![1, 2, 2], vec![7]], away: Default::default() };
+        let place = |location: u32| json!({ "controller": 0, "location": location });
+        hands.follow(&[
+            json!({ "type": msg::DRAW, "player": 0, "drawn": [{ "code": 3 }] }),
+            json!({ "type": msg::MOVE, "card": 2, "from": place(2), "to": place(0x10) }),
+            json!({ "type": msg::TAG_SWAP, "player": 0 }),
+            json!({ "type": msg::DRAW, "player": 0, "drawn": [{ "code": 9 }] }),
+        ]);
+        hands.away[0].sort_unstable();
+        assert_eq!(hands.away, [vec![1, 2, 3], vec![]], "the partner's draw is not in it, and team 1 had no swap");
     }
 }

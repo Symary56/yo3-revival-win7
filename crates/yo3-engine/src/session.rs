@@ -1663,6 +1663,35 @@ mod tests {
     }
 
     #[test]
+    fn in_a_tag_duel_a_card_the_bot_spends_still_counts() {
+        let Some(vendor) = fetched_vendor() else { return };
+        // The look-ahead judges a play at the bot's next turn, when the partner's hand has taken the place of its own
+        // (MSG_TAG_SWAP): counting that hand alone made every card it played free, and Yami Yugi Set Polymerization and
+        // Premature Burial for nothing. A Polymerization (4837) it can't use is better held, alone or with a partner.
+        let deck = json!({ "main": vec![4837u32; 40], "extra": [] });
+        let mut team = deck.clone();
+        team["partner"] = deck.clone();
+        for decks in [[deck.clone(), deck], [team.clone(), team]] {
+            let tag = decks[0].get("partner").is_some();
+            let mut session = Session::new(Cards::open(&vendor).expect("the card data"));
+            let new = json!({ "op": "new", "seed": 5, "lp": 8000, "decks": decks, "names": {} });
+            let mut ask = |request: Json| -> Json { serde_json::from_str(&session.handle(&request.to_string())).unwrap() };
+            let mut answer = ask(new);
+            while answer["messages"].as_array().and_then(|m| m.last()).is_some_and(|p| p["type"] != msg::SELECT_IDLECMD) {
+                let thought = ask(json!({ "op": "think" }));
+                answer = ask(json!({ "op": "respond", "response": thought["response"] }));
+            }
+            let thought = ask(json!({ "op": "think", "explain": true }));
+            let value = |action: u64| {
+                thought["explain"]["options"].as_array().unwrap().iter().find(|o| o["response"]["action"] == action)
+                    .and_then(|o| o["value"].as_f64()).unwrap_or_else(|| panic!("no value for {action}: {thought}"))
+            };
+            assert!(value(4) < value(7), "tag {tag}: Setting it ({}) against ending the turn ({})", value(4), value(7));
+            assert_eq!(thought["response"]["action"], 7, "tag {tag}: {thought}");
+        }
+    }
+
+    #[test]
     fn think_explains_what_it_tried_only_when_asked() {
         let Some(vendor) = fetched_vendor() else { return };
         // Team 0's first prompts: the empty chain window (rules), then the Main Phase (look-ahead over Warwolf and Mirror Force).

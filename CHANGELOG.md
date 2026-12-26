@@ -17,6 +17,8 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 - **NPCs think with less of your PC.** The same moves, worked out about three times faster, which helps most on slow PCs and
   busy servers.
+- **NPCs stop throwing cards away in tag duels.** They only counted their partner's hand after the turn passed, so every card they
+  played looked free, and they Set Spells such as Polymerization for nothing.
 
 ## v0.1.77 (2026-12-25)
 

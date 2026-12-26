@@ -14,7 +14,7 @@ use super::policy::FACEDOWN_GUESS;
 use super::{Reach, Style};
 
 const LOCATION_DECK: u32 = 0x01;
-const LOCATION_HAND: u32 = 0x02;
+pub(super) const LOCATION_HAND: u32 = 0x02;
 const LOCATION_MZONE: u32 = 0x04;
 const LOCATION_SZONE: u32 = 0x08;
 const LOCATION_GRAVE: u32 = 0x10;

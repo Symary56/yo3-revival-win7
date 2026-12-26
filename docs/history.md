@@ -191,6 +191,20 @@ sides" is a deal one player won from both seats: play decided it, not the cards.
   (`Board::value`) stays as it is. The opponent there was a crude one: it activated its first card at the bot's first attack,
   Summon or effect. Bots also punish a careless attack less than people do, which these matches cannot show.
 
+## 2026-12-26 — Real duels lost by NPCs, read move by move
+
+Eight recorded duels between one player and NPCs (v0.1.42 to v0.1.63), seven lost by the NPC. Today's bot was asked at each of the
+NPC's decisions in those seven.
+
+- **One bug, in tag duels**: a line is judged after the partner's hand has replaced the bot's, so every card it spent was free
+  (Polymerization and Premature Burial Set for nothing). Both hands count now ([how](development.md#the-duel-bot)).
+- **Two plays that looked wrong were right**: Bandit Keith Summoned Man-Eater Bug face up, but the player's True Light kept
+  Blue-Eyes from being targeted, so its Flip effect could only have destroyed his own monsters; and Yugi Set Polymerization just
+  before Card of Sanctity drew him back up to six cards.
+- **Still so**: in that tag duel the bot revives Kuriboh (300 ATK) in Attack Position against a 4000 ATK monster, counting on its
+  Set Mirror Force.
+- Mostly the player's decks were far stronger than the NPCs'.
+
 ## 2026-12-25 — Four small security fixes
 
 From the open findings of #112, each with its test ([security](security.md#fixed)): the website
