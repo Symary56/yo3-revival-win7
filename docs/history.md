@@ -80,6 +80,27 @@ M6. The ✅ and ▶ in a heading meant done and in progress when it was written;
 - [✅ M5: Duels](#-m5-duels)
 - [▶ M6: Play with friends](#-m6-play-with-friends)
 
+## 2026-12-26 — Watching, replays and characters' lines in tag duels among people
+
+The three things a tag duel among people lacked. With every duel on one table each was a matter of who is there, not of a
+second way to do it: one description of the two sides (`Table::sides`, `TagSides`) now opens the players' views, the
+spectators' and the replay; the voices (`table/voices.rs`) have a speaker per computer seat and any number of hearers; and
+both kinds of result keep their log with the same code (`Hub::keep_log`). The 80 duel transcripts from before the
+change came out identical, so a character's duel, a duel between two players and a tag duel's own players get what they got.
+
+Live on three headless clients and a scratch server: two people against Kaiba and Joey, watched by a third from turn 1 to the
+end; the greeting, comments and last words in both players' Opponents tab; the log in Latest Duel Logs, played to its end.
+Then one person against another with Joey (8000 LP against 4000), watched; TestPlayer2 quit, their team had nobody left and
+lost, and the watcher went back to the map. Found and fixed there:
+
+- The watcher had the duel's Opponents and Partner tabs, which lead nowhere for them: the DLL opened them for any duel
+  scene. It now leaves them closed while watching (MainGamen `+0x8B8` is 5), in a watched duel between two players too.
+- "Seto Kaiba & Joey Wheeler" ran under the list's "V.S.": both names are listed only up to 17 letters.
+- The server's log called the watcher's request unhandled, though it was answered.
+
+Left as it is: a partner who is a person is a silhouette to a watcher and in a replay, as only the lobby tells a game what
+people look like.
+
 ## 2026-12-26 — Network review after the shared duel table
 
 Every way a message reaches a game was read again, looking for faults like #65's (a reply that arrived in pieces).
