@@ -99,7 +99,8 @@ Found and fixed:
 
 Live (two headless clients on a scratch server): Auto Duel confirmed on both, their `0x1798` 64 ms apart; both got `0x1978`
 2.1 s later and both took it. Janken, a turn each, a summon seen from both sides; one game stopped and the other player got
-the win screen.
+the win screen. An NPC duel (summon, attack, damage) and a tag duel with computers in three seats (a drawn janken picked again, a
+Ritual Summon, an attack) on the shared table too. The duel check found no difference.
 
 Checked and fine: whole frames to the game (#65); frames past the client's 1 MiB buffer; keepalive at both ends; the check
 for a server that is gone; a connection cut inside TLS; two messages for one game in the duel's order (one table, one
