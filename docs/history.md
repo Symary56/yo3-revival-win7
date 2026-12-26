@@ -125,6 +125,22 @@ sides" is a deal one player won from both seats: play decided it, not the cards.
 - **Still there**: the bot may use a Trap Monster such as Metal Reflect Slime earlier than it needs to. A rule for that one
   case only moved the early play from the Draw Phase to the Main Phase, so it was dropped too.
 
+## 2026-12-26 — A game plan written for one deck, and not kept
+
+- **Why Crow's Blackwings** (level 3, the client's deck): sixteen traced duels showed mistakes a player would name. It
+  summoned and only then drew with Allure of Darkness or activated Black Whirlwind, summoned D.D. Crow and Kalut the Moon
+  Shadow as weak attackers, and spent Kalut on direct damage.
+- **The plan**: `first` (Allure of Darkness, Black Whirlwind: +600 LP to activating them), `keep` (Kalut, D.D. Crow: -1000 to
+  summoning or Setting them, -1200 to using them, so that a battle won is worth it and damage is not) and `boosts` (Kalut
+  adds 1400 when the bot picks its attacks). In the same sixteen deals Allure came first in 9 of 10 turns (6 of 11 before),
+  D.D. Crow was summoned 1 times (7 before) and Kalut went to battles in 7 of 8 uses; it was summoned as often as
+  before, in half the cases as the only monster in hand.
+- **It does not win enough to show**: 519–496 (9 undecided) with the plan against without it, 1,024 duels at 0.7 s; deals won
+  from both sides 46, lost 34 (p = 0.22). The same seat won both duels of 423 of the 512 deals: this deck's mirror is decided by the
+  draw far more than by these plays. The code is not in the repository.
+- **The benchmark dealt some hands twice**: `npc_minds_bench` shuffles by `seed | 1`, so deals 2k and 2k+1 were the same for one
+  deck. It uses even seeds now. The matches above changed decks from deal to deal, so none of theirs repeated.
+
 ## 2026-12-26 — The duel bot's score learned from its own duels, and not kept
 
 - **How**: 2,400 mirrored bot duels at 0.1 s a decision on 51 decks (17 of the game's characters, three levels; the eight decks
