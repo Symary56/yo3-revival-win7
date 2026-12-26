@@ -496,24 +496,28 @@ impl Explained {
 }
 
 impl Thinker<'_> {
-    /// The duel as it is now: one of the pool's copies brought up to date, else one built from the start.
+    /// The duel as it is now: one of the pool's copies brought up to date, else one built from the start, saved here.
     fn copy(&self) -> Option<Duel> {
         if let Some((Copy(mut duel), at)) = self.pool.take().filter(|(_, at)| *at <= self.history.len()) {
-            duel.rewind();
+            let saved = duel.rewind();
             for answer in &self.history[at..] {
                 duel.respond(answer);
                 settle(&mut duel, false);
             }
+            if !saved || at < self.history.len() {
+                duel.save();
+            }
             return Some(duel);
         }
-        build(self.library, self.setup, self.history).map(|Copy(d)| d)
+        let Copy(mut duel) = build(self.library, self.setup, self.history)?;
+        duel.save();
+        Some(duel)
     }
 
     /// The duel as it is now in this thread's `copy`: rewound when it tried a line already, else made and saved.
     fn at_decision<'c>(&self, copy: &'c mut Option<Duel>) -> Option<&'c mut Duel> {
         if !copy.as_mut().is_some_and(Duel::rewind) {
             *copy = self.copy();
-            copy.as_mut()?.save();
         }
         copy.as_mut()
     }
