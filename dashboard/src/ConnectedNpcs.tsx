@@ -1,419 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  Check,
-  CircleAlert,
-  Info,
-  LoaderCircle,
-  X,
-  BrainCircuit,
-  SlidersHorizontal,
-  Trash2,
-} from 'lucide-react'
-import { Badge, Button, Field, Modal, Panel, ReadOnlyNote, Refresh, Switch } from './components/ui'
+import { BrainCircuit, Info, LoaderCircle, Plus, SlidersHorizontal } from 'lucide-react'
+import { Button, Field, Modal, Panel, ReadOnlyNote, Refresh, Switch } from './components/ui'
 import { Input, SelectControl, SelectOption } from './components/form-controls'
 import {
   getGetProviderQueryKey,
   getListSettingsQueryKey,
-  useChangeProvider,
   useChangeSettings,
   useGetProvider,
   useListNpcs,
-  useListProviderModels,
   useListSettings,
-  useTestProvider,
 } from './api/generated/http/client'
-import type {
-  ProviderRequest,
-  ProviderView,
-  SettingRow,
-  StaffSession,
-  TestResult,
-} from './api/generated/http/models'
+import type { ProviderEntry, SettingRow, StaffSession } from './api/generated/http/models'
 import { ApiHttpError } from './api/transport'
-import { LIST_AFTER, PLAY, SENT, addressOk, chosenLine, failedStep } from './npc-minds'
+import { ProviderDialog } from './ProviderDialog'
+import { ProviderList } from './ProviderList'
+import { PLAY, SENT, chosenLine } from './npc-minds'
 
 const errorText = (error: unknown) =>
   error instanceof ApiHttpError
     ? error.message
     : 'Could not reach the server. Check the connection and retry.'
-
-type Tested =
-  | { kind: 'idle' }
-  | { kind: 'running' }
-  | { kind: 'done'; result: TestResult }
-  | { kind: 'failed'; why: string }
-
-type Listing =
-  | { state: 'nothing' }
-  | { state: 'looking' }
-  | { state: 'listed'; models: string[] }
-  | { state: 'unlisted'; why: string }
-
-function ProviderDialog({
-  provider,
-  onClose,
-  onSaved,
-}: {
-  provider: ProviderView
-  onClose: () => void
-  onSaved: (message: string) => void
-}) {
-  const [url, setUrl] = useState(provider.configured ? provider.url : '')
-  const [key, setKey] = useState('')
-  const [replacing, setReplacing] = useState(false)
-  const [removingKey, setRemovingKey] = useState(false)
-  const [model, setModel] = useState(provider.configured ? provider.model : '')
-  const [listing, setListing] = useState<Listing>({ state: 'nothing' })
-  const [tested, setTested] = useState<Tested>({ kind: 'idle' })
-  const [confirmRemove, setConfirmRemove] = useState(false)
-  const check = useRef(0)
-  const attempt = useRef<{ signature: string; id: string } | null>(null)
-  const listModels = useListProviderModels()
-  const test = useTestProvider()
-  const change = useChangeProvider()
-  const savedKey = provider.token_saved || provider.token_unreadable
-  const typedKey = removingKey ? '' : key.trim()
-  const modelName = model.trim() || provider.default_model
-  const typed = url.trim() !== ''
-  const ready = addressOk(url) && modelName !== ''
-  const busy = change.isPending
-
-  // The address is asked for its models once typing pauses; only the latest answer counts. A saved address with no new
-  // key lists with its saved key, on the server.
-  const { mutate: ask } = listModels
-  useEffect(() => {
-    const mine = ++check.current
-    if (!addressOk(url)) return
-    const timer = setTimeout(() => {
-      setListing({ state: 'looking' })
-      ask(
-        {
-          data: { url: url.trim(), token: typedKey || null },
-          headers: { 'Idempotency-Key': crypto.randomUUID() },
-        },
-        {
-          onSuccess: (list) => {
-            if (mine !== check.current) return
-            if (list.listed && list.models.length > 0) {
-              setListing({ state: 'listed', models: list.models })
-              setModel((m) => (m.trim() ? m : list.models[0]))
-            } else
-              setListing({
-                state: 'unlisted',
-                why: 'It lists no models: type the model’s name.',
-              })
-          },
-          onError: (error) => {
-            if (mine !== check.current) return
-            // The server explains a provider's refusal in its first line (the provider's own words follow it).
-            const said =
-              error instanceof ApiHttpError && error.status === 400
-                ? error.message.split('\n')[0].trim()
-                : ''
-            setListing({
-              state: 'unlisted',
-              why: said || 'No answer from there yet: check the address.',
-            })
-          },
-        },
-      )
-    }, LIST_AFTER)
-    return () => clearTimeout(timer)
-  }, [url, typedKey, ask])
-
-  function edited() {
-    setTested({ kind: 'idle' })
-  }
-  function runTest() {
-    setTested({ kind: 'running' })
-    test.mutate(
-      {
-        data: { url: url.trim(), model: modelName, token: typedKey || null },
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
-      },
-      {
-        onSuccess: (result) => setTested({ kind: 'done', result }),
-        onError: () =>
-          setTested({ kind: 'failed', why: 'That address can’t be tested: check it.' }),
-      },
-    )
-  }
-  function save(event: FormEvent) {
-    event.preventDefault()
-    if (!ready || busy) return
-    // An unconfirmed save retried with the same input keeps its ID; changed input gets a new one.
-    const data: ProviderRequest = {
-      kind: 'set',
-      url: url.trim(),
-      model: modelName,
-      ...(removingKey ? { token: '' } : typedKey ? { token: typedKey } : {}),
-    }
-    const signature = JSON.stringify(data)
-    if (attempt.current?.signature !== signature)
-      attempt.current = { signature, id: crypto.randomUUID() }
-    change.mutate(
-      { data, headers: { 'Idempotency-Key': attempt.current.id } },
-      { onSuccess: (result) => onSaved(result.message) },
-    )
-  }
-  function remove() {
-    change.mutate(
-      { data: { kind: 'clear' }, headers: { 'Idempotency-Key': crypto.randomUUID() } },
-      { onSuccess: (result) => onSaved(result.message) },
-    )
-  }
-
-  const step = (ok: boolean, failed: boolean, text: string) => (
-    <li className={ok ? 'step-met' : failed ? 'step-broken' : 'step-pending'}>
-      {ok ? <Check size={15} /> : failed ? <X size={15} /> : <CircleAlert size={15} />}
-      {text}
-    </li>
-  )
-  const report = tested.kind === 'done' ? tested.result : null
-
-  let addressLine: string | null = null
-  if (typed && !addressOk(url)) addressLine = 'It starts with http:// or https://.'
-  else if (listing.state === 'looking') addressLine = 'Asking for its models…'
-  else if (listing.state === 'listed')
-    addressLine = listing.models.length === 1 ? '1 model' : `${listing.models.length} models`
-  else if (listing.state === 'unlisted') addressLine = listing.why
-
-  const options =
-    listing.state === 'listed'
-      ? model.trim() && !listing.models.includes(model)
-        ? [model, ...listing.models]
-        : listing.models
-      : []
-
-  return (
-    <Modal
-      open
-      onOpenChange={(value) => {
-        if (!value && !busy) onClose()
-      }}
-      title="Language model"
-      description={SENT}
-    >
-      <form id="provider-form" onSubmit={save} className="modal-body">
-        <Field
-          id="provider-url"
-          label="Address"
-          hint="An OpenAI-compatible base URL, for example http://localhost:11434/v1 for Ollama."
-        >
-          <Input
-            id="provider-url"
-            value={url}
-            placeholder="http://localhost:11434/v1"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={busy}
-            onChange={(e) => {
-              setUrl(e.target.value)
-              setListing({ state: 'nothing' })
-              edited()
-            }}
-          />
-        </Field>
-        {addressLine && (
-          <p
-            role="status"
-            className={`provider-line${typed && !addressOk(url) ? ' provider-line-broken' : ''}`}
-            data-testid="address-line"
-          >
-            {addressLine}
-          </p>
-        )}
-        {savedKey && !replacing && !removingKey ? (
-          <div className="provider-key" data-testid="saved-key">
-            <span className="field-label-text">API key</span>
-            <strong>
-              {provider.token_unreadable ? 'Saved, but it can’t be read: replace it.' : 'Saved'}
-            </strong>
-            <div className="action-group">
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setReplacing(true)
-                  edited()
-                }}
-              >
-                Replace
-              </Button>
-              <Button
-                variant="danger"
-                disabled={busy}
-                onClick={() => {
-                  setRemovingKey(true)
-                  edited()
-                }}
-              >
-                Remove key
-              </Button>
-            </div>
-          </div>
-        ) : removingKey ? (
-          <div className="provider-key" data-testid="removing-key">
-            <span className="field-label-text">API key</span>
-            <strong>Removed at Save</strong>
-            <Button
-              onClick={() => {
-                setRemovingKey(false)
-                edited()
-              }}
-            >
-              Keep it
-            </Button>
-          </div>
-        ) : (
-          <Field
-            id="provider-key"
-            label="API key"
-            hint="Only if the service needs one. It is kept on the server and never shown again."
-          >
-            <Input
-              id="provider-key"
-              type="password"
-              value={key}
-              autoComplete="new-password"
-              disabled={busy}
-              onChange={(e) => {
-                setKey(e.target.value)
-                edited()
-              }}
-            />
-            {replacing && (
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setReplacing(false)
-                  setKey('')
-                  edited()
-                }}
-              >
-                Keep the saved one
-              </Button>
-            )}
-          </Field>
-        )}
-        <Field id="provider-model" label="Model">
-          {listing.state === 'listed' ? (
-            <SelectControl
-              id="provider-model"
-              value={model}
-              disabled={busy}
-              onValueChange={(value) => {
-                setModel(value)
-                edited()
-              }}
-            >
-              {options.map((name) => (
-                <SelectOption key={name} value={name}>
-                  {name}
-                </SelectOption>
-              ))}
-            </SelectControl>
-          ) : (
-            <Input
-              id="provider-model"
-              value={model}
-              placeholder={provider.default_model}
-              autoComplete="off"
-              spellCheck={false}
-              disabled={busy}
-              onChange={(e) => {
-                setModel(e.target.value)
-                edited()
-              }}
-            />
-          )}
-        </Field>
-        <div className="provider-test">
-          <Button disabled={!ready || busy || tested.kind === 'running'} onClick={runTest}>
-            {tested.kind === 'running' && <LoaderCircle size={16} className="animate-spin" />}
-            Test
-          </Button>
-          <div aria-live="polite" data-testid="test-result">
-            {tested.kind === 'idle' && <p className="muted">Checks it answers before you save.</p>}
-            {tested.kind === 'running' && (
-              <p className="muted">Testing… a model on this PC may take a while to load.</p>
-            )}
-            {tested.kind === 'failed' && (
-              <p className="provider-line provider-line-broken">{tested.why}</p>
-            )}
-            {report && (
-              <>
-                <ul className="provider-steps" aria-label="Test result">
-                  {step(report.reachable, report.failed === 'unreachable', 'It’s reachable')}
-                  {step(report.token_accepted, report.failed === 'token', 'It takes the key')}
-                  {step(
-                    report.model_answered,
-                    report.failed === 'model',
-                    report.model_answered && report.ms != null
-                      ? `The model answers (${(Math.max(report.ms, 100) / 1000).toFixed(1)} s)`
-                      : 'The model answers',
-                  )}
-                </ul>
-                {report.failed && <p className="muted">{failedStep(report.failed)}</p>}
-              </>
-            )}
-          </div>
-        </div>
-        {change.error && (
-          <div role="alert" className="connected-error">
-            <p>{errorText(change.error)}</p>
-          </div>
-        )}
-      </form>
-      <div className="modal-actions">
-        {confirmRemove ? (
-          <>
-            <span>
-              <strong>Remove it and its key?</strong>
-            </span>
-            <div className="action-group">
-              <Button disabled={busy} onClick={() => setConfirmRemove(false)}>
-                Cancel
-              </Button>
-              <Button variant="danger" disabled={busy} onClick={remove}>
-                {busy && <LoaderCircle size={16} className="animate-spin" />}
-                Remove
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            {provider.configured && (
-              <Button
-                variant="ghost"
-                className="danger-text"
-                disabled={busy}
-                onClick={() => setConfirmRemove(true)}
-              >
-                <Trash2 size={15} /> Remove…
-              </Button>
-            )}
-            <div className="action-group">
-              <Button disabled={busy} onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                type="submit"
-                form="provider-form"
-                disabled={!ready || busy}
-              >
-                {busy && <LoaderCircle size={16} className="animate-spin" />}
-                Save
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
-    </Modal>
-  )
-}
 
 const find = (rows: SettingRow[] | undefined, name: string) => rows?.find((r) => r.name === name)
 const numberRange = (row: SettingRow | undefined) =>
@@ -645,6 +253,7 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
   })
   const npcs = useListNpcs({ query: { enabled: admin } })
   const [dialog, setDialog] = useState<'model' | 'npcs' | 'limits' | null>(null)
+  const [editing, setEditing] = useState<ProviderEntry | null>(null)
   const [notice, setNotice] = useState('')
   const [failure, setFailure] = useState<unknown>(null)
   const change = useChangeSettings()
@@ -652,6 +261,16 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
   const configured = provider.data?.configured === true
   const busy = change.isPending
 
+  /** The dialog of a provider in the list, or of a new one. */
+  function open(entry: ProviderEntry | null) {
+    setNotice('')
+    setEditing(entry)
+    setDialog('model')
+  }
+  function providersChanged() {
+    void client.invalidateQueries({ queryKey: getGetProviderQueryKey() })
+    void client.invalidateQueries({ queryKey: getListSettingsQueryKey() })
+  }
   const save: Saver = async (changes) => {
     setFailure(null)
     setNotice('')
@@ -695,18 +314,11 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
       <Panel
         icon={BrainCircuit}
         title="Language model"
-        description="An AI model NPCs can play and talk with: one running on the server’s machine (Ollama, LM Studio) or an online service that works like OpenAI’s. The duel bot and the NPCs’ usual lines take over whenever it is slow or fails."
+        description="An AI model NPCs can play and talk with, online or on the server’s machine. The duel bot and the NPCs’ usual lines take over whenever it is slow or fails."
         action={
           <div className="action-group">
-            <Button
-              variant="primary"
-              disabled={!p}
-              onClick={() => {
-                setNotice('')
-                setDialog('model')
-              }}
-            >
-              {configured ? 'Change…' : 'Set up…'}
+            <Button variant="primary" disabled={!p} onClick={() => open(null)}>
+              <Plus size={16} /> Add…
             </Button>
             <Refresh
               label="Refresh language model"
@@ -716,10 +328,6 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
           </div>
         }
       >
-        <div className="inline-notice">
-          <Info size={17} />
-          <span>{SENT}</span>
-        </div>
         {provider.isPending && (
           <p role="status" className="connected-state">
             <LoaderCircle size={17} className="animate-spin" />
@@ -732,49 +340,18 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
           </p>
         )}
         {p && (
-          <dl className="profile-facts mfa-facts" aria-label="Language model status">
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <Badge tone={configured ? 'green' : 'neutral'}>
-                  {configured ? 'Set up' : 'None: NPCs play and speak as before'}
-                </Badge>
-              </dd>
-            </div>
-            {configured && (
-              <>
-                <div>
-                  <dt>Address</dt>
-                  <dd>
-                    <code>{p.url}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Model</dt>
-                  <dd>
-                    <code>{p.model}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>API key</dt>
-                  <dd>
-                    {p.token_unreadable ? (
-                      <Badge tone="amber">Needs to be entered again</Badge>
-                    ) : p.token_saved ? (
-                      <Badge tone="green">Saved</Badge>
-                    ) : (
-                      <Badge>None</Badge>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt>JSON</dt>
-                  <dd>{p.json_mode ? p.json_mode.replace('_', ' ') : 'Not tested yet'}</dd>
-                </div>
-              </>
-            )}
-          </dl>
+          <ProviderList
+            view={p}
+            onEdit={open}
+            onSaved={(message) => {
+              setNotice(message)
+              providersChanged()
+            }}
+          />
         )}
+        <p className="provider-privacy">
+          <Info size={15} aria-hidden="true" /> {SENT}
+        </p>
       </Panel>
 
       {configured && (
@@ -897,13 +474,14 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
 
       {dialog === 'model' && p && (
         <ProviderDialog
-          provider={p}
+          key={editing?.id ?? 'new'}
+          view={p}
+          entry={editing}
           onClose={() => setDialog(null)}
           onSaved={(message) => {
             setNotice(message)
             setDialog(null)
-            void client.invalidateQueries({ queryKey: getGetProviderQueryKey() })
-            void client.invalidateQueries({ queryKey: getListSettingsQueryKey() })
+            providersChanged()
           }}
         />
       )}

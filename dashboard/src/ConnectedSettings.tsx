@@ -42,6 +42,7 @@ import { AnnouncementsEditor, SettingEditor } from './SettingEditors'
 import type { SaveSetting } from './SettingEditors'
 import { elsewhere, sections, wordsFor } from './setting-names'
 import { shortTime } from './time'
+import { UnlockCards } from './UnlockCards'
 
 const pendingSchema = z.object({ data: RequestSchema, headers: ChangeSettingsHeader })
 const errorText = (error: unknown) =>
@@ -162,9 +163,12 @@ export function ConnectedSettings({
 
   const news = current?.settings.find((s) => s.input.kind === 'news')
   const filtering = Boolean(query.trim() || changedOnly)
+  // Not a setting, but it belongs with the cards: found by its name, never "changed".
+  const unlocking = admin && !changedOnly && 'unlock all cards'.includes(query.trim().toLowerCase())
   const groups = sections
     .map((section, index) => ({
       ...section,
+      unlocking: unlocking && section.name === 'Cards',
       rows:
         current?.settings.filter((s) => {
           const found = sections.findIndex((item) => s.name in item.settings)
@@ -178,7 +182,7 @@ export function ConnectedSettings({
           )
         }) ?? [],
     }))
-    .filter((section) => section.rows.length > 0)
+    .filter((section) => section.rows.length > 0 || section.unlocking)
 
   const refresh = (
     <Refresh
@@ -397,6 +401,7 @@ export function ConnectedSettings({
                           onSave={saver(s.name)}
                         />
                       ))}
+                      {section.unlocking && <UnlockCards />}
                     </AccordionContent>
                   </AccordionItem>
                 ))}

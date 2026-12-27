@@ -58,16 +58,29 @@ test.describe.serial('The NPC language model', () => {
     })
     await signIn(page)
     await expect(page.getByRole('heading', { name: 'NPC language model', level: 1 })).toBeVisible()
-    await expect(page.getByText('None: NPCs play and speak as before')).toBeVisible()
+    const list = page.getByRole('list', { name: 'Language models', exact: true })
+    await expect(list.getByRole('radio', { name: /^None/ })).toBeChecked()
     await expect(page.getByRole('heading', { name: 'How NPCs use it' })).toHaveCount(0)
     await expect(
       page.getByText(/send each duel’s state and the player’s chat/).first(),
     ).toBeVisible()
     expect(await axe(page)).toEqual([])
 
-    await page.getByRole('button', { name: 'Set up…', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Language model', exact: true })
-    await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await page.getByRole('button', { name: 'Add…', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add a language model', exact: true })
+    const save = dialog.getByRole('button', { name: 'Save and use', exact: true })
+    await expect(save).toBeDisabled()
+    // A service with an address of its own asks for its key only.
+    await expect(dialog.getByLabel('Address', { exact: true })).toHaveCount(0)
+    await expect(dialog.getByTestId('address-line')).toHaveText(
+      'Paste the API key to see its models.',
+    )
+    await expect(dialog.getByRole('link', { name: /Get a key/ })).toBeVisible()
+    expect(await axe(page)).toEqual([])
+    await dialog.getByLabel('Service', { exact: true }).click()
+    await page.getByRole('option', { name: 'OpenAI-compatible', exact: true }).click()
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('OpenAI-compatible')
+    await dialog.getByLabel('Name', { exact: true }).fill('Home model')
     await dialog.getByLabel('Address', { exact: true }).fill('ftp://nowhere')
     await expect(dialog.getByTestId('address-line')).toHaveText(
       'It starts with http:// or https://.',
@@ -87,20 +100,21 @@ test.describe.serial('The NPC language model', () => {
     const refused = page.waitForResponse((r) => r.url().endsWith('/panel/api/v1/provider/test'))
     await dialog.getByRole('button', { name: 'Test', exact: true }).click()
     expect(TestResult.parse(await (await refused).json()).failed).toBe('token')
-    await expect(dialog.getByTestId('test-result')).toContainText(
-      'It refused the key: check the API key.',
-    )
+    await expect(dialog.getByTestId('test-result')).toContainText('The service refused the API key')
 
-    // The right key: the models are listed in a dropdown and the test passes with its time.
+    // The right key: the models are offered under the field and the test passes with its time.
     const relisted = page.waitForResponse(
       (r) => r.url().endsWith('/panel/api/v1/provider/models') && r.status() === 200,
     )
     await dialog.getByLabel('API key', { exact: true }).fill(TOKEN)
     expect(ModelList.parse(await (await relisted).json()).models).toEqual(['llama3.2', 'qwen3:8b'])
     await expect(dialog.getByTestId('address-line')).toHaveText('2 models')
-    await expect(dialog.getByLabel('Model', { exact: true })).toHaveText('llama3.2')
-    await dialog.getByLabel('Model', { exact: true }).click()
-    await page.getByRole('option', { name: 'qwen3:8b', exact: true }).click()
+    await expect(dialog.getByLabel('Model', { exact: true })).toHaveValue('llama3.2')
+    const models = dialog.getByRole('group', { name: 'Its models', exact: true })
+    await dialog.getByLabel('Model', { exact: true }).fill('qwen')
+    await expect(models.getByRole('button')).toHaveCount(1)
+    await models.getByRole('button', { name: 'qwen3:8b', exact: true }).click()
+    await expect(dialog.getByLabel('Model', { exact: true })).toHaveValue('qwen3:8b')
     const passed = page.waitForResponse((r) => r.url().endsWith('/panel/api/v1/provider/test'))
     await dialog.getByRole('button', { name: 'Test', exact: true }).click()
     const report = TestResult.parse(await (await passed).json())
@@ -112,10 +126,12 @@ test.describe.serial('The NPC language model', () => {
     await expect(dialog.getByTestId('test-result')).toContainText(/The model answers \(\d+\.\d s\)/)
     expect(await axe(page)).toEqual([])
 
-    const saved = page.waitForResponse(
-      (r) => r.url().endsWith('/panel/api/v1/provider') && r.request().method() === 'POST',
-    )
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    const changed = () =>
+      page.waitForResponse(
+        (r) => r.url().endsWith('/panel/api/v1/provider') && r.request().method() === 'POST',
+      )
+    const saved = changed()
+    await save.click()
     const result = ProviderResult.parse(await (await saved).json())
     expect(result.provider).toMatchObject({
       configured: true,
@@ -123,14 +139,14 @@ test.describe.serial('The NPC language model', () => {
       token_saved: true,
     })
     await expect(dialog).not.toBeVisible()
-    await expect(page.getByRole('status').filter({ hasText: 'Provider saved' })).toBeVisible()
-    await expect(page.getByLabel('Language model status')).toContainText('qwen3:8b')
-    await expect(page.getByLabel('Language model status')).toContainText('Saved')
+    await expect(page.getByRole('status').filter({ hasText: 'NPCs use it' })).toBeVisible()
+    await expect(list.getByRole('radio', { name: /^Home model/ })).toBeChecked()
+    await expect(list).toContainText('OpenAI-compatible · qwen3:8b')
     await expect(page.getByRole('heading', { name: 'How NPCs use it' })).toBeVisible()
 
     // The saved key shows only as Saved, and the saved provider tests itself with it.
-    await page.getByRole('button', { name: 'Change…', exact: true }).first().click()
-    const again = page.getByRole('dialog', { name: 'Language model', exact: true })
+    await page.getByRole('button', { name: 'Edit Home model', exact: true }).click()
+    const again = page.getByRole('dialog', { name: 'Edit Home model', exact: true })
     await expect(again.getByTestId('saved-key')).toContainText('Saved')
     await expect(again.locator('input[type="password"]')).toHaveCount(0)
     const self = page.waitForResponse((r) => r.url().endsWith('/panel/api/v1/provider/test'))
@@ -139,6 +155,22 @@ test.describe.serial('The NPC language model', () => {
     await again.getByRole('button', { name: 'Cancel', exact: true }).click()
     const view = await page.request.get('/panel/api/v1/provider')
     expect(ProviderView.parse(await view.json()).json_mode).toBeTruthy()
+
+    // A copy takes the key with it; the list picks which one NPCs use, or none.
+    let answer = changed()
+    await page.getByRole('button', { name: 'Duplicate Home model', exact: true }).click()
+    expect((await answer).status()).toBe(200)
+    const copy = page.getByRole('dialog', { name: 'Edit Home model 2', exact: true })
+    await expect(copy.getByTestId('saved-key')).toContainText('Saved')
+    await copy.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(
+      list.getByRole('radio', { name: /^Home model qwen|^Home model OpenAI/ }),
+    ).toBeChecked()
+    answer = changed()
+    await list.getByRole('radio', { name: /^Home model 2/ }).click()
+    expect(ProviderResult.parse(await (await answer).json()).provider.active).toBe('compatible-2')
+    await expect(list.getByRole('radio', { name: /^Home model 2/ })).toBeChecked()
+    expect(await axe(page)).toEqual([])
     expect(bodies.length).toBeGreaterThan(5)
     expect(bodies.some((b) => b.includes(TOKEN) || b.includes('wrong-key'))).toBe(false)
   })
@@ -201,29 +233,29 @@ test.describe.serial('The NPC language model', () => {
     // The calls and changes are in the audit log, the token is not.
     const audit = await (await page.request.get('/panel/api/v1/audit?limit=100')).text()
     expect(audit).toContain('provider-test')
-    expect(audit).toContain('set-provider')
+    expect(audit).toContain('save-provider')
     expect(audit).not.toContain(TOKEN)
   })
 
   test('a moderator is told it is for administrators', async ({ page }) => {
     await signIn(page, 'TestModerator')
     await expect(page.getByText('Only administrators set up the language model.')).toBeVisible()
-    await expect(page.getByRole('button', { name: /Set up|Change/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /Add|Edit/ })).toHaveCount(0)
     expect((await page.request.get('/panel/api/v1/provider')).status()).toBe(403)
   })
 
-  test('removing the provider asks first and hides the settings', async ({ page }) => {
+  test('removing the one NPCs use asks first and hides the settings', async ({ page }) => {
     await signIn(page)
-    await page.getByRole('button', { name: 'Change…', exact: true }).first().click()
-    const dialog = page.getByRole('dialog', { name: 'Language model', exact: true })
-    await dialog.getByRole('button', { name: 'Remove…', exact: true }).click()
-    await expect(dialog.getByText('Remove it and its key?')).toBeVisible()
+    await page.getByRole('button', { name: 'Remove Home model 2', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Remove Home model 2?', exact: true })
+    await expect(dialog).toContainText('NPCs then play and speak as before.')
     const removed = page.waitForResponse(
       (r) => r.url().endsWith('/panel/api/v1/provider') && r.request().method() === 'POST',
     )
     await dialog.getByRole('button', { name: 'Remove', exact: true }).click()
     expect(ProviderResult.parse(await (await removed).json()).provider.configured).toBe(false)
-    await expect(page.getByText('None: NPCs play and speak as before')).toBeVisible()
+    await expect(page.getByRole('radio', { name: /^None/ })).toBeChecked()
+    await expect(page.getByRole('radio', { name: /^Home model/ })).toHaveCount(1)
     await expect(page.getByRole('heading', { name: 'How NPCs use it' })).toHaveCount(0)
   })
 })

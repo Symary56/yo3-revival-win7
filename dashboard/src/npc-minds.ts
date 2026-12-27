@@ -17,14 +17,6 @@ export const PLAY: Record<string, string> = {
 /** The address is one the server takes: http or https, something after it. */
 export const addressOk = (url: string) => /^https?:\/\/\S+$/i.test(url.trim())
 
-/** What a failed test step means, in one plain sentence. */
-export function failedStep(step: string) {
-  if (step === 'unreachable')
-    return 'Nothing answers at that address: is the model’s program running?'
-  if (step === 'token') return 'It refused the key: check the API key.'
-  return 'The model didn’t answer: check its name, or pick another.'
-}
-
 /** Which NPCs, in a line: every NPC, or the first names and how many more. */
 export function chosenLine(npcs: string) {
   const names = npcs
@@ -36,4 +28,25 @@ export function chosenLine(npcs: string) {
   if (names.length === 1) return `${names[0]} only.`
   if (names.length === 2) return `${names[0]} and ${names[1]}.`
   return `${names[0]}, ${names[1]} and ${names.length - 2} more.`
+}
+
+/** `base`, or with the first free number, so no provider in the list but `except` has the name. */
+export function uniqueName(
+  providers: { id: string; name: string }[],
+  base: string,
+  except?: string,
+) {
+  const taken = (name: string) =>
+    providers.some((p) => p.id !== except && p.name.toLowerCase() === name.toLowerCase())
+  if (!taken(base)) return base
+  let n = 2
+  while (taken(`${base} ${n}`)) n++
+  return `${base} ${n}`
+}
+
+/** The models the list shows for what is typed: a whole model's name (one just picked) doesn't narrow it. */
+export function matching(models: string[], typed: string) {
+  const query = typed.trim().toLowerCase()
+  if (!query || models.some((m) => m.toLowerCase() === query)) return models
+  return models.filter((m) => m.toLowerCase().includes(query))
 }

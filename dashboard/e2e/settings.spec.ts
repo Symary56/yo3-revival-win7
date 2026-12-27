@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
+  CardUnlock,
   SettingsList,
   SettingsResult,
   SignInOutcome,
@@ -41,6 +42,28 @@ test.describe.serial('Connected server settings', () => {
     await value.fill('Not this')
     await row.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(value).toHaveValue('')
+  })
+
+  test('Unlock all cards sits with the card settings and asks before giving anything', async ({
+    page,
+  }) => {
+    const read = page.waitForResponse((r) => r.url().endsWith('/panel/api/v1/gifts/unlock'))
+    await signIn(page)
+    const now = CardUnlock.parse(await (await read).json())
+    expect(now).toMatchObject({ new: now.cards, unlocked: false })
+    await page.getByLabel('Find a setting').fill('unlock')
+    const row = page.getByTestId('unlock-cards')
+    await expect(row).toContainText(`${now.cards} cards to unlock.`)
+    // Not confirmed here: other tests count the cards this shared server gives.
+    await row.getByRole('button', { name: 'Unlock…', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Unlock all cards?', exact: true })
+    await expect(dialog).toContainText('will own at least three of each')
+    await expect(dialog.getByRole('button', { name: 'Unlock', exact: true })).toBeEnabled()
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(dialog).not.toBeVisible()
+    await page.getByLabel('Find a setting').fill('')
+    await page.getByLabel('Changed only').check()
+    await expect(row).toHaveCount(0)
   })
 
   test('lost maintenance response retains one request through reload without moving the countdown', async ({

@@ -943,3 +943,130 @@ button.news-row:hover {
     margin-left: 0;
   }
 }
+
+/* The language models NPCs can use (#141): one row each, the used one picked. */
+.provider-list {
+  display: grid;
+  margin: 0;
+  padding: 0 20px;
+  list-style: none;
+}
+.provider-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-line);
+}
+.provider-list li:first-child {
+  border-top: 0;
+}
+.provider-list label {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 40px;
+  cursor: pointer;
+}
+.provider-list label span {
+  display: grid;
+  min-width: 0;
+}
+.provider-list small,
+.provider-said {
+  display: block;
+  color: var(--color-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.provider-actions {
+  display: flex;
+  margin-left: auto;
+  gap: 2px;
+}
+.provider-problem {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 8px;
+  margin: 0 0 4px 28px;
+  font-size: 13px;
+}
+.provider-problem svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-danger);
+}
+.provider-privacy {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 20px 16px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.provider-privacy svg {
+  flex: none;
+  margin-top: 2px;
+}
+.provider-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.provider-key-links,
+.provider-models-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.provider-models-line .provider-line {
+  margin: 0;
+}
+.provider-models-line label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.provider-models {
+  display: grid;
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+.provider-models button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.provider-models button:hover,
+.provider-models button[aria-pressed='true'] {
+  background: var(--color-hover);
+}
+.provider-models button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 520px) {
+  .provider-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.settings-group form.setting-row + div.setting-row {
+  border-top: 1px solid var(--color-line);
+}

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi, expect, test, afterEach } from 'vitest'
 import { ConnectedNpcs } from './ConnectedNpcs'
-import { addressOk, chosenLine, failedStep } from './npc-minds'
+import { addressOk, chosenLine, matching, uniqueName } from './npc-minds'
 import type { StaffSession } from './api/generated/http/models'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -11,6 +11,23 @@ afterEach(() => vi.unstubAllGlobals())
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
+const services = [
+  {
+    service: 'openai',
+    label: 'OpenAI',
+    address: 'https://api.openai.com/v1',
+    keys_page: 'https://platform.openai.com/api-keys',
+    needs_key: true,
+  },
+  {
+    service: 'openrouter',
+    label: 'OpenRouter',
+    address: 'https://openrouter.ai/api/v1',
+    keys_page: 'https://openrouter.ai/settings/keys',
+    needs_key: true,
+  },
+  { service: 'compatible', label: 'OpenAI-compatible', needs_key: false },
+]
 const view = (over: object = {}) => ({
   configured: false,
   url: '',
@@ -20,14 +37,28 @@ const view = (over: object = {}) => ({
   json_mode: null,
   default_model: 'qwen3',
   message: '',
+  active: null,
+  providers: [],
+  services,
   ...over,
 })
-const saved = view({
-  configured: true,
+const entry = (over: object = {}) => ({
+  id: 'compatible',
+  name: 'Ollama',
+  service: 'compatible',
   url: 'http://localhost:11434/v1',
   model: 'qwen3:8b',
   token_saved: true,
+  token_unreadable: false,
+  json_mode: null,
+  missing: null,
+  failing: 0,
+  problem: null,
+  ...over,
 })
+const listOf = (providers: object[], active: string | null = 'compatible') =>
+  view({ configured: active !== null, active, providers })
+const saved = listOf([entry()])
 const setting = (name: string, value: string, input: object) => ({
   name,
   value,
@@ -100,7 +131,14 @@ test('the helpers read addresses, which NPCs and failed steps the way Desktop do
   expect(chosenLine('Dartz, Seto Kaiba, Yami Yugi, Mai Valentine')).toBe(
     'Dartz, Seto Kaiba and 2 more.',
   )
-  for (const step of ['unreachable', 'token', 'model']) expect(failedStep(step)).toMatch(/[a-z]/)
+  const named = [
+    { id: 'a', name: 'OpenAI' },
+    { id: 'b', name: 'OpenAI 2' },
+  ]
+  expect(uniqueName(named, 'openai')).toBe('openai 3')
+  expect(uniqueName(named, 'OpenAI', 'a')).toBe('OpenAI')
+  expect(matching(['gpt-5', 'gpt-5-mini'], 'MINI')).toEqual(['gpt-5-mini'])
+  expect(matching(['gpt-5', 'gpt-5-mini'], 'gpt-5')).toHaveLength(2)
 })
 
 test('a moderator is told it is admins only and nothing is asked of the server', () => {
@@ -110,112 +148,135 @@ test('a moderator is told it is admins only and nothing is asked of the server',
   expect(calls).toHaveLength(0)
 })
 
-test('without a provider only the form is offered: it lists models once typing stops and sends no token it was not given', async () => {
-  const calls = server(view())
+const posts = (calls: Call[]) =>
+  calls.filter((c) => c.url.endsWith('/provider') && c.method === 'POST')
+const accepts = (provider: object = saved, changed: string | null = null) => ({
+  'POST /panel/api/v1/provider': () =>
+    json({ request_id: 'r', message: 'Provider saved', provider, changed }),
+})
+const line = (dialog: HTMLElement) => within(dialog).getByTestId('address-line')
+
+test('a service of its own needs only its key: no address to type, its models once the key is there, the free ones first', async () => {
+  const calls = server(view(), {
+    ...accepts(),
+    'POST /panel/api/v1/provider/models': () =>
+      json({
+        models: ['paid/one', 'free/one', 'free/two'],
+        free: ['free/one', 'free/two'],
+        listed: true,
+        default_model: 'qwen3',
+        message: '',
+      }),
+  })
   mount()
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Set up…' }))
+  expect(await screen.findByRole('radio', { name: /None/ })).toBeChecked()
   expect(screen.queryByText('How NPCs use it')).toBeNull()
-  const dialog = await screen.findByRole('dialog', { name: 'Language model' })
+  await user.click(screen.getByRole('button', { name: 'Add…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add a language model' })
   expect(dialog).toHaveTextContent('NPCs send each duel’s state and the player’s chat')
-  const save = within(dialog).getByRole('button', { name: 'Save' })
+  expect(within(dialog).getByLabelText('Name')).toHaveValue('OpenAI')
+  expect(within(dialog).queryByLabelText('Address')).toBeNull()
+  expect(line(dialog)).toHaveTextContent('Paste the API key to see its models.')
+  const save = within(dialog).getByRole('button', { name: 'Save and use' })
   expect(save).toBeDisabled()
-  await user.type(within(dialog).getByLabelText('Address'), 'ftp://x')
-  expect(within(dialog).getByTestId('address-line')).toHaveTextContent('It starts with http://')
-  await user.clear(within(dialog).getByLabelText('Address'))
-  await user.type(within(dialog).getByLabelText('Address'), 'http://localhost:11434/v1')
-  expect(calls.some((c) => c.url.endsWith('/provider/models'))).toBe(false)
-  await waitFor(
-    () => expect(within(dialog).getByTestId('address-line')).toHaveTextContent('2 models'),
-    {
-      timeout: 3000,
-    },
+  expect(within(dialog).getByRole('link', { name: /Get a key/ })).toHaveAttribute(
+    'href',
+    'https://platform.openai.com/api-keys',
   )
-  expect(calls.filter((c) => c.url.endsWith('/provider/models'))).toHaveLength(1)
-  expect(within(dialog).getByLabelText('Model')).toHaveAttribute('data-value', 'qwen3:8b')
   await user.type(within(dialog).getByLabelText('API key'), 'sk-new')
   expect(within(dialog).getByLabelText('API key')).toHaveAttribute('type', 'password')
+  await waitFor(() => expect(line(dialog)).toHaveTextContent('3 models, 2 free'), { timeout: 3000 })
+  const asked = calls.filter((c) => c.url.endsWith('/provider/models'))
+  expect(asked).toHaveLength(1)
+  expect(asked[0].body).toEqual({ service: 'openai', token: 'sk-new' })
+  expect(within(dialog).getByLabelText('Model')).toHaveValue('free/one')
+  await user.click(within(dialog).getByLabelText('Free ones only'))
+  const models = within(dialog).getByRole('group', { name: 'Its models' })
+  expect(within(models).queryByText('paid/one')).toBeNull()
+  await user.click(within(models).getByRole('button', { name: 'free/two' }))
   await user.click(save)
-  await waitFor(() =>
-    expect(calls.some((c) => c.url.endsWith('/provider') && c.method === 'POST')).toBe(true),
-  )
-  const post = calls.find((c) => c.url.endsWith('/provider') && c.method === 'POST')!
-  expect(post.body).toEqual({
-    kind: 'set',
-    url: 'http://localhost:11434/v1',
-    model: 'qwen3:8b',
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toEqual({
+    kind: 'save',
+    name: 'OpenAI',
+    service: 'openai',
+    model: 'free/two',
     token: 'sk-new',
   })
-  expect(post.key).toMatch(/^[A-Za-z0-9_-]{16,128}$/)
+  expect(posts(calls)[0].key).toMatch(/^[A-Za-z0-9_-]{16,128}$/)
 })
 
-test('a model that lists nothing is typed in a field showing the default; a saved key shows only as Saved and is kept, replaced or removed on purpose', async () => {
+test('a saved key is kept, replaced or removed on purpose, and never goes to another address', async () => {
   const calls = server(saved, {
+    ...accepts(),
     'POST /panel/api/v1/provider/models': () =>
       json({ models: [], listed: false, default_model: 'qwen3', message: '' }),
-    'POST /panel/api/v1/provider': () =>
-      json({ request_id: 'r', message: 'Provider saved', provider: saved }),
   })
   mount()
   const user = userEvent.setup()
-  expect(await screen.findByText('Saved')).toBeVisible()
-  await user.click(screen.getByRole('button', { name: 'Change…' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Language model' })
+  const edit = async () => {
+    await user.click(await screen.findByRole('button', { name: 'Edit Ollama' }))
+    return screen.findByRole('dialog', { name: 'Edit Ollama' })
+  }
+  let dialog = await edit()
   expect(within(dialog).getByTestId('saved-key')).toHaveTextContent('Saved')
   expect(dialog.querySelector('input[type="password"]')).toBeNull()
-  await waitFor(
-    () => expect(within(dialog).getByTestId('address-line')).toHaveTextContent('lists no models'),
-    {
-      timeout: 3000,
-    },
-  )
+  await waitFor(() => expect(line(dialog)).toHaveTextContent('lists no models'), { timeout: 3000 })
   const model = within(dialog).getByLabelText('Model')
   expect(model).toHaveValue('qwen3:8b')
   await user.clear(model)
   expect(model).toHaveAttribute('placeholder', 'qwen3')
   // Keeping the key: the request leaves the token out, so the server keeps it.
-  await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-  await waitFor(() =>
-    expect(calls.filter((c) => c.url.endsWith('/provider') && c.method === 'POST')).toHaveLength(1),
-  )
-  expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/provider'))!.body).toEqual({
-    kind: 'set',
+  await user.click(within(dialog).getByRole('button', { name: 'Save and use' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toEqual({
+    kind: 'save',
+    id: 'compatible',
+    name: 'Ollama',
+    service: 'compatible',
     url: 'http://localhost:11434/v1',
     model: 'qwen3',
   })
   // Removing the key sends an empty token.
-  await user.click((await screen.findAllByRole('button', { name: 'Change…' }))[0])
-  const again = await screen.findByRole('dialog', { name: 'Language model' })
-  await user.click(within(again).getByRole('button', { name: 'Remove key' }))
-  expect(within(again).getByTestId('removing-key')).toHaveTextContent('Removed at Save')
-  await user.click(within(again).getByRole('button', { name: 'Save' }))
-  await waitFor(() =>
-    expect(calls.filter((c) => c.url.endsWith('/provider') && c.method === 'POST')).toHaveLength(2),
-  )
-  expect(
-    calls.filter((c) => c.method === 'POST' && c.url.endsWith('/provider'))[1].body,
-  ).toMatchObject({ token: '' })
+  dialog = await edit()
+  await user.click(within(dialog).getByRole('button', { name: 'Remove key' }))
+  expect(within(dialog).getByTestId('removing-key')).toHaveTextContent('Removed at Save')
+  await user.click(within(dialog).getByRole('button', { name: 'Save and use' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(2))
+  expect(posts(calls)[1].body).toMatchObject({ token: '' })
+  // Another address: the saved key isn't offered for it, and a wrong one is said at once.
+  dialog = await edit()
+  const address = within(dialog).getByLabelText('Address')
+  await user.clear(address)
+  await user.type(address, 'ftp://x')
+  expect(line(dialog)).toHaveTextContent('It starts with http://')
+  expect(within(dialog).queryByTestId('saved-key')).toBeNull()
+  expect(within(dialog).getByLabelText('API key')).toHaveValue('')
 })
 
-test('Test names the failing step in a plain sentence and shows the time of the one that answered', async () => {
-  const report = {
+test('Test names the failing step with what to do, and shows the time of the one that answered', async () => {
+  let answer: object = {
     reachable: true,
     token_accepted: false,
     model_answered: false,
     failed: 'token',
-    message: 'x',
+    message: 'The service refused the API key.',
+    detail: 'Incorrect API key provided',
     recorded: false,
   }
-  let answer: object = report
   const calls = server(saved, { 'POST /panel/api/v1/provider/test': () => json(answer) })
   mount()
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Change…' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Language model' })
+  await user.click(await screen.findByRole('button', { name: 'Edit Ollama' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit Ollama' })
   await user.click(within(dialog).getByRole('button', { name: 'Test' }))
   const result = within(dialog).getByTestId('test-result')
-  await waitFor(() => expect(result).toHaveTextContent('It refused the key: check the API key.'))
+  await waitFor(() => expect(result).toHaveTextContent('The service refused the API key.'))
+  expect(result).toHaveTextContent('Incorrect API key provided')
   expect(calls.find((c) => c.url.endsWith('/provider/test'))!.body).toEqual({
+    id: 'compatible',
+    service: 'compatible',
     url: 'http://localhost:11434/v1',
     model: 'qwen3:8b',
     token: null,
@@ -235,24 +296,56 @@ test('Test names the failing step in a plain sentence and shows the time of the 
   expect(result).not.toHaveTextContent('refused')
 })
 
-test('removing the provider asks first', async () => {
-  const calls = server(saved, {
-    'POST /panel/api/v1/provider': () =>
-      json({ request_id: 'r', message: 'Removed', provider: view() }),
-  })
+test('the list says which one NPCs use and what is wrong; picking, copying and removing happen in it', async () => {
+  const two = [
+    entry({
+      failing: 3,
+      problem: { sentence: 'The account has no credit left.', detail: 'Insufficient balance' },
+    }),
+    entry({
+      id: 'openai',
+      name: 'OpenAI',
+      service: 'openai',
+      url: 'https://api.openai.com/v1',
+      model: 'gpt-5',
+      token_saved: false,
+      token_unreadable: true,
+      missing: 'its API key again',
+    }),
+  ]
+  const copy = entry({ id: 'compatible-2', name: 'Ollama 2' })
+  const calls = server(listOf(two), accepts(listOf([...two, copy]), 'compatible-2'))
   mount()
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Change…' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Language model' })
-  await user.click(within(dialog).getByRole('button', { name: 'Remove…' }))
-  expect(within(dialog).getByText('Remove it and its key?')).toBeVisible()
-  expect(calls.some((c) => c.method === 'POST')).toBe(false)
-  await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
-  await waitFor(() =>
-    expect(calls.find((c) => c.method === 'POST' && c.url.endsWith('/provider'))!.body).toEqual({
-      kind: 'clear',
-    }),
-  )
+  const list = await screen.findByRole('list', { name: 'Language models' })
+  expect(within(list).getByRole('radio', { name: /Ollama/ })).toBeChecked()
+  expect(list).toHaveTextContent('Its last 3 answers failed. The account has no credit left.')
+  expect(list).toHaveTextContent('Insufficient balance')
+  // One that isn't ready opens instead of being used.
+  await user.click(within(list).getByRole('radio', { name: /^OpenAI/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit OpenAI' })
+  expect(within(dialog).getByTestId('saved-key')).toHaveTextContent('it can’t be read: replace it')
+  expect(within(dialog).queryByRole('button', { name: 'Remove key' })).toBeNull()
+  expect(within(dialog).getByRole('button', { name: 'Save and use' })).toBeDisabled()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(posts(calls)).toHaveLength(0)
+
+  await user.click(within(list).getByRole('radio', { name: /None/ }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0].body).toEqual({ kind: 'use', id: null })
+
+  await user.click(await screen.findByRole('button', { name: 'Duplicate Ollama' }))
+  const copied = await screen.findByRole('dialog', { name: 'Edit Ollama 2' })
+  expect(posts(calls)[1].body).toEqual({ kind: 'duplicate', id: 'compatible' })
+  await user.click(within(copied).getByRole('button', { name: 'Cancel' }))
+
+  await user.click(screen.getByRole('button', { name: 'Remove Ollama' }))
+  const asking = await screen.findByRole('dialog', { name: 'Remove Ollama?' })
+  expect(asking).toHaveTextContent('Its key is deleted too. NPCs then play and speak as before.')
+  expect(posts(calls)).toHaveLength(2)
+  await user.click(within(asking).getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(posts(calls)).toHaveLength(3))
+  expect(posts(calls)[2].body).toEqual({ kind: 'remove', id: 'compatible' })
 })
 
 test('the settings show once a provider is set up; NPCs are picked by name and only changed limits are saved', async () => {
