@@ -510,6 +510,44 @@ export const CardPng = zod.instanceof(Blob);
 export type CardPng = zod.input<typeof CardPng>;
 export type CardPngOutput = zod.output<typeof CardPng>;
 
+export const cardUnlockCardsMin = 0;
+export const cardUnlockCardsMax = 4294967295;
+
+export const cardUnlockNewMin = 0;
+export const cardUnlockNewMax = 4294967295;
+
+export const cardUnlockPlayersMin = 0;
+export const cardUnlockPlayersMax = 4294967295;
+
+
+
+export const CardUnlock = zod.object({
+  "cards": zod.int().min(cardUnlockCardsMin).max(cardUnlockCardsMax).describe('Every card artwork a player can own.'),
+  "new": zod.int().min(cardUnlockNewMin).max(cardUnlockNewMax).describe('Those an unlock would give: all of them the first time, then only the ones an update added since.'),
+  "players": zod.int().min(cardUnlockPlayersMin).max(cardUnlockPlayersMax),
+  "unlocked": zod.boolean().describe('The cards were unlocked before: new players start with them.')
+}).describe('Unlock all cards as the dashboard shows it before asking (#141).');
+
+export type CardUnlock = zod.input<typeof CardUnlock>;
+export type CardUnlockOutput = zod.output<typeof CardUnlock>;
+
+export const cardUnlockResultAddedMin = 0;
+
+export const cardUnlockResultPlayersMin = 0;
+export const cardUnlockResultPlayersMax = 4294967295;
+
+
+
+export const CardUnlockResult = zod.object({
+  "added": zod.int().min(cardUnlockResultAddedMin).describe('The copies given to all of them together.'),
+  "message": zod.string(),
+  "players": zod.int().min(cardUnlockResultPlayersMin).max(cardUnlockResultPlayersMax).describe('The players who got cards.'),
+  "request_id": zod.string()
+});
+
+export type CardUnlockResult = zod.input<typeof CardUnlockResult>;
+export type CardUnlockResultOutput = zod.output<typeof CardUnlockResult>;
+
 export const entrantViewPlayerIdMin = 0;
 export const entrantViewPlayerIdMax = 4294967295;
 
@@ -2111,6 +2149,13 @@ export const TestResult = TestReport.and(zod.object({
 
 export type TestResult = zod.input<typeof TestResult>;
 export type TestResultOutput = zod.output<typeof TestResult>;
+
+export const UnlockCardsRequest = zod.object({
+
+}).describe('Nothing to say but the request ID: an empty JSON object.');
+
+export type UnlockCardsRequest = zod.input<typeof UnlockCardsRequest>;
+export type UnlockCardsRequestOutput = zod.output<typeof UnlockCardsRequest>;
 export const ListAccounts200Response = AccountList
 
 export const ListAccounts400Response = ApiError
@@ -2960,6 +3005,59 @@ export const ListGiftChoices415Response = ApiError
 export const ListGiftChoices500Response = ApiError
 
 export const ListGiftChoices503Response = ApiError
+
+
+export const GetCardUnlock200Response = CardUnlock
+
+export const GetCardUnlock400Response = ApiError
+
+export const GetCardUnlock401Response = ApiError
+
+export const GetCardUnlock403Response = ApiError
+
+export const GetCardUnlock405Response = ApiError
+
+export const GetCardUnlock413Response = ApiError
+
+export const GetCardUnlock415Response = ApiError
+
+export const GetCardUnlock500Response = ApiError
+
+export const GetCardUnlock503Response = ApiError
+
+
+export const unlockAllCardsHeaderIdempotencyKeyMin = 16;
+export const unlockAllCardsHeaderIdempotencyKeyMax = 128;
+
+
+export const unlockAllCardsHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const UnlockAllCardsHeader = zod.object({
+  "Idempotency-Key": zod.string().min(unlockAllCardsHeaderIdempotencyKeyMin).max(unlockAllCardsHeaderIdempotencyKeyMax).regex(unlockAllCardsHeaderIdempotencyKeyRegExp).describe('Retain this ID on retry. Retries never give cards or letters twice.')
+})
+
+export const UnlockAllCardsBody = UnlockCardsRequest
+
+export const UnlockAllCards200Response = CardUnlockResult
+
+export const UnlockAllCards400Response = ApiError
+
+export const UnlockAllCards401Response = ApiError
+
+export const UnlockAllCards403Response = ApiError
+
+export const UnlockAllCards405Response = ApiError
+
+export const UnlockAllCards409Response = ApiError
+
+export const UnlockAllCards413Response = ApiError
+
+export const UnlockAllCards415Response = ApiError
+
+export const UnlockAllCards500Response = ApiError
+
+export const UnlockAllCards503Response = ApiError
 
 
 export const giveBpHeaderIdempotencyKeyMin = 16;

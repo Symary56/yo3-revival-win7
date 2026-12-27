@@ -48,6 +48,8 @@ fn committed_openapi_matches_the_router_without_starting_a_server() {
         ("/panel/api/v1/backups/download", "post", "downloadBackup"),
         ("/panel/api/v1/server/stop", "post", "stopServer"),
         ("/panel/api/v1/gifts/choices", "get", "listGiftChoices"),
+        ("/panel/api/v1/gifts/unlock", "get", "getCardUnlock"),
+        ("/panel/api/v1/gifts/unlock", "post", "unlockAllCards"),
         ("/panel/api/v1/cards/{row}/{size}", "get", "getCardImage"),
         ("/panel/api/v1/reports", "get", "listReports"),
         ("/panel/api/v1/reports/handle", "post", "handleReport"),
@@ -71,7 +73,7 @@ fn committed_openapi_matches_the_router_without_starting_a_server() {
         ("/panel/api/v1/news/history", "get", "getNewsHistory"),
         ("/panel/api/v1/news/preview", "post", "previewNews"),
     ];
-    assert_eq!(paths.len(), 52);
+    assert_eq!(paths.len(), 53);
     for (path, method, id) in expected {
         let op = &generated["paths"][path][method];
         assert_eq!(op["operationId"], id);
@@ -580,6 +582,26 @@ async fn gifts_fail_with_typed_errors_without_metadata_and_never_accept_host_or_
     b.sign_in("Croquet").await;
     assert_eq!(b.call("GET", "/panel/api/v1/gifts/choices", json!(null)).await.status,403);
     assert_eq!(b.call("POST", "/panel/api/v1/gifts", request).await.status,403);
+}
+
+#[tokio::test]
+async fn unlocking_every_card_is_an_admins_and_says_so_without_game_files() {
+    // The counts, retries and letters are api_contract.rs's; this protects who may ask and the typed errors.
+    let mut b = Browser::new("unlock").await;
+    let path = "/panel/api/v1/gifts/unlock";
+    let token = format!("Authorization: Bearer {}\r\n", b.admin.token);
+    assert_eq!(b.raw("GET", path, "", &token).await.status, 401);
+    b.sign_in("Croquet").await;
+    assert_eq!(b.call("GET", path, json!(null)).await.status, 403);
+    assert_eq!(b.call("POST", path, json!({})).await.status, 403);
+    b.sign_in("Pegasus").await;
+    assert_eq!(b.raw("POST", path, "{}", "").await.status, 400, "a stable request ID is required");
+    // No game files here: a sentence for the host, never a success.
+    let refused = b.call("POST", path, json!({})).await;
+    assert_eq!((refused.status, refused.body["code"].as_str()), (503, Some("persistence_failed")));
+    assert_eq!(b.call("POST", path, json!({ "player": "Yugi" })).await.status, 400, "only every player, never one by a stray field");
+    let unread = b.call("GET", path, json!(null)).await;
+    assert_eq!((unread.status, unread.body["code"].as_str()), (503, Some("persistence_failed")));
 }
 
 #[tokio::test]

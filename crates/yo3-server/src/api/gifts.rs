@@ -40,6 +40,26 @@ pub struct GiftChoices {
     pub cards: Vec<CardChoice>, pub recipes: Vec<RecipeChoice>, pub titles: Vec<TitleChoice>,
     pub more_cards: bool, pub more_recipes: bool, pub more_titles: bool,
 }
+/// Unlock all cards as the dashboard shows it before asking (#141).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CardUnlock {
+    /// Every card artwork a player can own.
+    #[schema(maximum = 4294967295_u32)] pub cards: u32,
+    /// Those an unlock would give: all of them the first time, then only the ones an update added since.
+    #[schema(maximum = 4294967295_u32)] pub new: u32,
+    /// The cards were unlocked before: new players start with them.
+    pub unlocked: bool,
+    #[schema(maximum = 4294967295_u32)] pub players: u32,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct CardUnlockResult {
+    pub request_id: String,
+    /// The players who got cards.
+    #[schema(maximum = 4294967295_u32)] pub players: u32,
+    /// The copies given to all of them together.
+    pub added: u64,
+    pub message: String,
+}
 #[derive(Serialize)]
 enum Input { Numeric(GiftRequest), Named(Op) }
 impl Input { fn operation(&self) -> String { match self { Self::Numeric(r) => r.operation().into(), Self::Named(op) => op.name() } } }
@@ -187,7 +207,23 @@ impl Api {
         Ok(result)
     }
 
-    /// Unlock all cards (Desktop's button for your own server): each artwork of every card in the catalogue topped up
+    /// What Unlock all cards would give every player.
+    pub fn card_unlock(&self, actor: Actor<'_>) -> Result<CardUnlock, MutationError> {
+        actor.resolve(&self.accounts.locked(), Role::Admin)?;
+        let gifts = self.gifts().map_err(unavailable)?;
+        let d = self.accounts.locked();
+        let unlocked = d.unlocked_cards();
+        Ok(CardUnlock { cards: gifts.cards.len() as u32, new: gifts.cards.iter().filter(|c| unlocked.binary_search(&c.row).is_err()).count() as u32,
+            unlocked: !unlocked.is_empty(), players: d.entries().map(|(_, _, a)| a.players.len() as u32).sum() })
+    }
+    /// Unlock all cards for every player, from the dashboard.
+    pub fn unlock_all_cards(&self, id: &str, actor: Actor<'_>, origin: &str) -> Result<CardUnlockResult, MutationError> {
+        let mut done = self.unlock_cards(None, id, actor, origin)?;
+        done["request_id"] = json!(id);
+        serde_json::from_value(done).map_err(MutationError::persistence)
+    }
+
+    /// Unlock all cards (the dashboard's button and the command line): each artwork of every card in the catalogue topped up
     /// to `UNLOCK_COPIES` copies beyond the starting cards, for one player or every player, in one commit with a letter
     /// to each player who got cards, the audit row and the receipt; online players get their trunk at once.
     pub(super) fn unlock_cards(&self, player: Option<&str>, id: &str, actor: Actor<'_>, origin: &str) -> Result<Value, MutationError> {

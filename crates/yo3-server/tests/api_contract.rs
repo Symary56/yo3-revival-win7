@@ -156,6 +156,30 @@ fn unlock_cards_for_every_player_happens_once_and_then_only_for_new_cards() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The dashboard's Unlock all cards (#141): the counts it shows, and a retry of the same request gives nothing twice.
+#[test]
+fn the_dashboard_unlock_counts_players_and_a_retry_repeats_its_answer() {
+    use yo3_server::gifts::{Card, Gifts};
+    let settings = std::sync::Arc::new(yo3_server::settings::Live::open(None, vec![]).unwrap());
+    let mut d = yo3_server::accounts::Directory::new(vec![]);
+    d.add_account(&["Yugi".into(), "Joey".into()]).unwrap();
+    let card = |row, cid, name: &str| Card { row, cid, art: 1, name: name.into(), description: String::new() };
+    let a = api::Api::new(std::sync::Arc::new(std::sync::Mutex::new(d)), settings, None, std::path::PathBuf::new(), "server")
+        .with_gifts(Gifts { cards: vec![card(816, 4007, "Blue-Eyes White Dragon"), card(1199, 5017, "Command Knight")], recipes: vec![] });
+    let owner = api::Actor::Owner { user_id: 0 };
+    let before = a.card_unlock(owner).unwrap();
+    assert_eq!((before.cards, before.new, before.unlocked, before.players), (2, 2, false, 2));
+    let id = "dashboard-unlock-0001";
+    let done = a.unlock_all_cards(id, owner, "dashboard").unwrap();
+    assert_eq!((done.request_id.as_str(), done.players, done.added), (id, 2, 12));
+    let again = a.unlock_all_cards(id, owner, "dashboard").unwrap();
+    assert_eq!((again.players, again.added), (2, 12), "the retry repeats the answer");
+    assert_eq!(a.unlock_all_cards("dashboard-unlock-0002", owner, "dashboard").unwrap().added, 0);
+    let after = a.card_unlock(owner).unwrap();
+    assert_eq!((after.cards, after.new, after.unlocked), (2, 0, true));
+    assert_eq!(a.audit(10).unwrap().iter().filter(|r| r.op == "unlock-cards" && r.actor == "Owner").count(), 2);
+}
+
 #[test]
 fn card_tags_lists_a_players_tagged_cards_they_still_own() {
     // The tags a player set in the chat (`card_tags.rs`), read by the host: only cards the player owns, by name.

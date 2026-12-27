@@ -38,6 +38,8 @@ import type {
   CancelEventHeaders,
   CancelEventRequest,
   CardImageSize,
+  CardUnlock,
+  CardUnlockResult,
   ChampionshipList,
   ChampionshipResult,
   ChangeProviderHeaders,
@@ -144,6 +146,8 @@ import type {
   TestProviderHeaders,
   TestRequest,
   TestResult,
+  UnlockAllCardsHeaders,
+  UnlockCardsRequest,
   VerifyStaffCodeHeaders
 } from './models';
 
@@ -2368,6 +2372,169 @@ export function useListGiftChoices<TData = Awaited<ReturnType<typeof listGiftCho
 
 
 
+
+export const getGetCardUnlockUrl = () => {
+
+
+
+
+  return `/panel/api/v1/gifts/unlock`
+}
+
+export const getCardUnlock = async ( options?: Parameters<typeof apiFetch>[1]): Promise<CardUnlock> => {
+
+  return apiFetch<CardUnlock>(getGetCardUnlockUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCardUnlockQueryKey = () => {
+    return [
+    `/panel/api/v1/gifts/unlock`
+    ] as const;
+    }
+
+
+export const getGetCardUnlockQueryOptions = <TData = Awaited<ReturnType<typeof getCardUnlock>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCardUnlock>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCardUnlockQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCardUnlock>>> = ({ signal }) => getCardUnlock({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCardUnlock>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCardUnlockQueryResult = NonNullable<Awaited<ReturnType<typeof getCardUnlock>>>
+export type GetCardUnlockQueryError = ErrorType<ApiError>
+
+
+export function useGetCardUnlock<TData = Awaited<ReturnType<typeof getCardUnlock>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCardUnlock>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCardUnlock>>,
+          TError,
+          Awaited<ReturnType<typeof getCardUnlock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCardUnlock<TData = Awaited<ReturnType<typeof getCardUnlock>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCardUnlock>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCardUnlock>>,
+          TError,
+          Awaited<ReturnType<typeof getCardUnlock>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCardUnlock<TData = Awaited<ReturnType<typeof getCardUnlock>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCardUnlock>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetCardUnlock<TData = Awaited<ReturnType<typeof getCardUnlock>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCardUnlock>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCardUnlockQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUnlockAllCardsUrl = () => {
+
+
+
+
+  return `/panel/api/v1/gifts/unlock`
+}
+
+export const unlockAllCards = async (unlockCardsRequest: UnlockCardsRequest,
+    headers: UnlockAllCardsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<CardUnlockResult> => {
+
+  return apiFetch<CardUnlockResult>(getUnlockAllCardsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(unlockCardsRequest)
+  }
+);}
+
+
+
+
+
+export const getUnlockAllCardsMutationKey = () => ['unlockAllCards'] as const;
+
+export const getUnlockAllCardsMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlockAllCards>>, TError,UnlockAllCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof unlockAllCards>>, TError,UnlockAllCardsMutationVariables, TContext> => {
+
+const mutationKey = getUnlockAllCardsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unlockAllCards>>, UnlockAllCardsMutationVariables> = (props) => {
+          const {data,headers} = props ?? {};
+
+          return  unlockAllCards(data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnlockAllCardsMutationResult = NonNullable<Awaited<ReturnType<typeof unlockAllCards>>>
+    export type UnlockAllCardsMutationBody = UnlockCardsRequest
+    export type UnlockAllCardsMutationError = ErrorType<ApiError>
+    export type UnlockAllCardsMutationVariables = {data: UnlockCardsRequest;headers: UnlockAllCardsHeaders}
+
+    export const useUnlockAllCards = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlockAllCards>>, TError,UnlockAllCardsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unlockAllCards>>,
+        TError,
+        UnlockAllCardsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnlockAllCardsMutationOptions(options), queryClient);
+    }
 
 export const getGiveBpUrl = () => {
 

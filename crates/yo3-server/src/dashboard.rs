@@ -20,7 +20,7 @@ use crate::api::observability::{AuditQuery,AuditPage,LogsQuery,LogPage};
 use crate::api::backups::{BackupList,CreateBackupRequest,CreateBackupResponse,DownloadBackupRequest};
 use crate::api::settings::{SettingsRequest, SettingsResult, SettingsList};
 use crate::api::card_images::CardImageSize;
-use crate::api::gifts::{GiftRequest, GiftResult, GiftChoices};
+use crate::api::gifts::{GiftRequest, GiftResult, GiftChoices, CardUnlock, CardUnlockResult};
 use crate::api::keys::{KeyAccountRequest, KeyAccountResult};
 use crate::api::credentials::{IssueAccountCodeRequest, AccountCodeResponse};
 use crate::api::profiles::{AccountDetail, AccountEditRequest, AccountEditResult, CountryList};
@@ -178,7 +178,7 @@ fn documented_routes() -> OpenApiRouter<Dashboard> {
         .routes(routes!(start_enrollment)).routes(routes!(confirm_enrollment)).routes(routes!(step_up)).routes(routes!(regenerate_recovery_codes))
         .routes(routes!(accounts)).routes(routes!(give_bp)).routes(routes!(list_bp_codes))
         .routes(routes!(create_bp_code)).routes(routes!(remove_bp_code)).routes(routes!(list_invites)).routes(routes!(create_invite))
-        .routes(routes!(get_account)).routes(routes!(edit_account)).routes(routes!(country_choices)).routes(routes!(issue_account_code)).routes(routes!(key_account)).routes(routes!(give_gift)).routes(routes!(gift_choices)).routes(routes!(card_image)).routes(routes!(moderate)).routes(routes!(delete_account)).routes(routes!(server_status)).routes(routes!(audit_history)).routes(routes!(news_history)).routes(routes!(preview_news).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(server_logs)).routes(routes!(backups)).routes(routes!(create_backup)).routes(routes!(download_backup)).routes(routes!(stop_server)).routes(routes!(live_settings)).routes(routes!(change_settings).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(list_reports)).routes(routes!(handle_report)).routes(routes!(list_problem_reports)).routes(routes!(get_problem_report)).routes(routes!(banlist_choices)).routes(routes!(set_banlist)).routes(routes!(list_events)).routes(routes!(create_event)).routes(routes!(edit_event)).routes(routes!(cancel_event)).routes(routes!(list_championships)).routes(routes!(create_championship)).routes(routes!(edit_championship)).routes(routes!(cancel_championship))
+        .routes(routes!(get_account)).routes(routes!(edit_account)).routes(routes!(country_choices)).routes(routes!(issue_account_code)).routes(routes!(key_account)).routes(routes!(give_gift)).routes(routes!(card_unlock, unlock_all_cards)).routes(routes!(gift_choices)).routes(routes!(card_image)).routes(routes!(moderate)).routes(routes!(delete_account)).routes(routes!(server_status)).routes(routes!(audit_history)).routes(routes!(news_history)).routes(routes!(preview_news).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(server_logs)).routes(routes!(backups)).routes(routes!(create_backup)).routes(routes!(download_backup)).routes(routes!(stop_server)).routes(routes!(live_settings)).routes(routes!(change_settings).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(list_reports)).routes(routes!(handle_report)).routes(routes!(list_problem_reports)).routes(routes!(get_problem_report)).routes(routes!(banlist_choices)).routes(routes!(set_banlist)).routes(routes!(list_events)).routes(routes!(create_event)).routes(routes!(edit_event)).routes(routes!(cancel_event)).routes(routes!(list_championships)).routes(routes!(create_championship)).routes(routes!(edit_championship)).routes(routes!(cancel_championship))
         .routes(routes!(read_provider)).routes(routes!(change_provider)).routes(routes!(provider_models)).routes(routes!(test_provider)).routes(routes!(list_npcs))
 }
 
@@ -828,6 +828,36 @@ async fn card_image(State(state):State<Dashboard>, Extension(viewer):Extension<V
     response.headers_mut().insert(header::ETAG,HeaderValue::from_str(&image.etag).expect("hex ETag"));
     response.extensions_mut().insert(PrivateCardImage);
     Ok(response)
+}
+
+#[utoipa::path(get, path = "/panel/api/v1/gifts/unlock", operation_id = "getCardUnlock", tag = "Accounts",
+    security(("staffSession" = [])), responses((status = 200, description = "What unlocking every card would give", body = CardUnlock),
+        (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
+        (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "The game's cards are unavailable", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
+async fn card_unlock(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<CardUnlock>, ApiError> {
+    tokio::task::spawn_blocking(move || state.api.card_unlock(viewer.actor()))
+        .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The cards could not be read."))?.map(Json).map_err(Into::into)
+}
+
+/// Nothing to say but the request ID: an empty JSON object.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct UnlockCardsRequest {}
+#[utoipa::path(post, path = "/panel/api/v1/gifts/unlock", operation_id = "unlockAllCards", tag = "Accounts",
+    security(("staffSession" = [], "csrfToken" = [])), request_body = UnlockCardsRequest,
+    params(("Idempotency-Key" = String, Header, min_length = 16, max_length = 128, pattern = "^[A-Za-z0-9_-]+$", description = "Retain this ID on retry. Retries never give cards or letters twice.")),
+    responses((status = 200, description = "Every player has every card, or the original retry result", body = CardUnlockResult),
+        (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
+        (status = 409, description = "Retry input conflict", body = ApiError), (status = 405, description = "Method not allowed", body = ApiError),
+        (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError),
+        (status = 503, description = "Commit could not be confirmed; retry the same request", body = ApiError), (status = 500, description = "Internal error; outcome may be unknown", body = ApiError)))]
+async fn unlock_all_cards(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, headers: HeaderMap,
+    body: Result<Json<UnlockCardsRequest>, JsonRejection>) -> Result<Json<CardUnlockResult>, ApiError> {
+    let _ = body?;
+    let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
+    tokio::task::spawn_blocking(move || state.api.unlock_all_cards(&id, viewer.actor(), "dashboard"))
+        .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
+        .map(Json).map_err(Into::into)
 }
 
 #[derive(Default, Deserialize)]
