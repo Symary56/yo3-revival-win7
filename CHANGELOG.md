@@ -13,7 +13,7 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
-## Unreleased
+## v0.1.79 (2026-12-27)
 
 - **Manage your server from your browser.** A new link in Singleplayer opens your own server's page, already signed in: give cards and
   BP, make codes and events, look after backups and change any setting. Only your PC can open it, even while your server is

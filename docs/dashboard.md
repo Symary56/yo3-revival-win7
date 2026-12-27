@@ -497,7 +497,7 @@ host token and a loopback peer. Source address alone never grants local authorit
 
 ## Your own server
 
-Unreleased (#139, #140). **Manage your server** in YO3 Revival (Singleplayer) opens this dashboard in the browser, already
+v0.1.79 (#139, #140). **Manage your server** in YO3 Revival (Singleplayer) opens this dashboard in the browser, already
 signed in. The player has no staff account, password or authenticator on their own server, so the launcher vouches for them:
 
 1. Desktop starts your server with `--owned --dashboard-port 0 --dashboard-files FOLDER`. The dashboard listens on

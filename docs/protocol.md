@@ -3629,7 +3629,7 @@ both kinds interrupted without replay. No game wire fields change. Evidence: `st
 `shutdown_contract.rs`, `dashboard_contract.rs`, `dashboard/e2e/server.spec.ts`.
 
 
-### News preview and history (Unreleased)
+### News preview and history (v0.1.79)
 
 Our own management protocol, not a client wire change: `GET /panel/api/v1/news/history` projects the audit log's news and
 maintenance rows; `POST /panel/api/v1/news/preview` answers a draft as the launcher's Markdown pieces and the words
