@@ -8,7 +8,7 @@ use axum::{body::Bytes, http::{HeaderName, HeaderValue, Method, StatusCode, Uri,
 
 /// The most a folder of pages may hold (the build is about 1.2 MB).
 const MOST: u64 = 32 << 20;
-/// nginx's policy for the same files (`deploy/nginx/yo3-security.conf`; a test compares them).
+/// nginx's policy for the same files (`deploy/nginx/security.conf`; a test compares them).
 pub const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 /// The pages, by their address.
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn the_pages_carry_nginxs_policy() {
-        let nginx = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/nginx/yo3-security.conf")).unwrap();
+        let nginx = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/nginx/security.conf")).unwrap();
         assert!(nginx.contains(&format!("Content-Security-Policy \"{POLICY}\"")), "{nginx}");
     }
 
