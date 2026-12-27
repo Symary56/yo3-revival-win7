@@ -1,5 +1,5 @@
-//! Open to friends (#111): your own Singleplayer server, with your key account, also takes friends' password accounts
-//! made with invite codes, and its owner kicks and bans them from Desktop (`Backend::moderate`).
+//! Open to LAN (#111): your own Singleplayer server, with your key account, also takes friends' password accounts
+//! made with invite codes, and its owner can ban them.
 use yo3_server::{Config, admin, api::{self, Op}};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -24,20 +24,9 @@ async fn your_own_server_takes_friends_accounts_beside_yours_and_bans_them() {
     let kinds: Vec<bool> = accounts.as_array().unwrap().iter().map(|a| a["login"].is_string()).collect();
     assert_eq!(kinds, vec![false, true], "your key account and the friend's password account side by side: {accounts}");
     assert!(yo3_desktop::multiplayer::sign_in(&server, "Joey", "LongPassphrase1", false).await.is_ok());
-    // The owner's Ban (from the Open to friends panel): the friend's account is refused from now on.
-    let b = backend.clone();
-    let s = settings.clone();
-    let said = tokio::task::spawn_blocking(move || b.moderate(&s, "Joey", true)).await.unwrap().unwrap();
-    assert!(said.contains("banned"), "{said}");
+    // The owner bans in the server's page: the friend's account is refused from now on.
+    call(Op::Ban { who: "Joey".into(), reason: "Banned by the host".into(), days: None }).await.unwrap();
     assert!(yo3_desktop::multiplayer::sign_in(&server, "Joey", "LongPassphrase1", false).await.is_err(), "a banned friend can't sign in");
-    let b = backend.clone();
-    let s = settings.clone();
-    assert!(tokio::task::spawn_blocking(move || b.moderate(&s, "Nobody", false)).await.unwrap().is_err(), "an unknown player says so");
-    // A key account (yours, or Play as…) can't be banned: the sentence says so in players' words.
-    let b = backend.clone();
-    let s = settings.clone();
-    let refused = tokio::task::spawn_blocking(move || b.moderate(&s, "Owner", true)).await.unwrap().unwrap_err().to_string();
-    assert!(refused.contains("Kick them instead"), "{refused}");
     call(Op::Lift { who: "Joey".into() }).await.unwrap();
     let live = admin::running(&data).unwrap();
     tokio::task::spawn_blocking(move || api::stop(&live)).await.unwrap().unwrap();

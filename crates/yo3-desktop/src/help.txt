@@ -15,8 +15,8 @@ An archive of the game is listed on a game-preservation site; it isn't ours, and
 # singleplayer | Singleplayer
 PLAY starts your own server, then the game. The line above the button says what is happening.
 Your server stops a short while after the game closes, so a quick relaunch is fast.
-Manage your server opens your server's page in your browser: players, cards and BP to give, events, codes, backups and settings. Only this PC can open it, and your server stays on until you close YO3 Revival.
-Cards you earn in Singleplayer stay on this computer. Settings, Singleplayer has the Card pool (presets such as 2011 game and Game's era, and the switches Legacy Boosters, Future Boosters, Legacy Episodes, Future Episodes, Anime Effects), the House rules (Destiny Draw, the Revival rule, Face-up Defense summons, the banlist), backups and a reset.
+Manage your server opens your server's page in your browser: players, cards and BP to give, events, codes, backups, unlocking every card, the NPCs' language model, and settings such as Destiny Draw and the other house rules. Only this PC can open it, and your server stays on until you close YO3 Revival.
+Cards you earn in Singleplayer stay on this computer. Settings, Singleplayer has the Card pool (presets such as 2011 game and Game's era, and the switches Legacy Boosters, Future Boosters, Legacy Episodes, Future Episodes, Anime Effects), the banlist, restoring a backup and a reset.
 Besides the booster packs, Blister sells Special Packs (Purchase Special Packs) with their odds shown. Two of them come with a booster pack you choose.
 If your data can't be opened, the notice offers a backup from an earlier start.
 
@@ -31,29 +31,29 @@ Tag Duel on the map, or in the Duel menu, opens a lobby for duels of two teams, 
 Settings, Accounts signs you out, signs you out everywhere, or changes your password.
 Signed in, Decks… imports an EDOPro deck (.ydk) into your decks on that server, or exports one of them. Play as another account starts a second game signed in to a different account, for example to duel a friend on the same PC. The list Games running shows each game with a Close. Duels between accounts that play from the same PC or network pay no BP and count no record.
 
-# host | Open to friends
-Open to friends (Singleplayer, under Your own server) opens your own server to your friends, like a game's Open to LAN.
-- You play as yourself: your cards, decks and record. Settings' card options (anime cards, Destiny Draw, the revival rule, face-up Defense Summons) are your server's rules.
+# host | Open to LAN
+Open to LAN (Singleplayer, under Your own server) opens your own server to your friends, on your home network, a VPN or the internet.
+- You play as yourself: your cards, decks and record. The cards and banlist in Settings, and the house rules in your server's page, are your server's rules.
 - Copy an invite link for each friend and send it to them. It works once, for a week, and fills in their sign-up.
 - They paste it under Multiplayer, ⋯, Add a server.
-- Friends online are listed with Kick and Ban.
-- Options sets your server's name, its port, where it listens and the address friends dial.
+- Change picks the network your friends join from, and the port. All networks suits a home network. If your server is open, saving restarts it.
+- Click the friends online to see them in your server's page, where you can kick or ban one. Your server's name is there too.
 Opening or closing restarts your server, so close the game first. It stays open while YO3 Revival is open; closing YO3 Revival closes it.
 Friends outside your home network need your public address and a forwarded port. See: Friends can't reach your server.
 
 # reach | Friends can't reach your server
 Friends on the same network use the address YO3 Revival shows. Friends elsewhere need more:
 - Your router must forward the port (7443 unless you changed it) to this computer. Look for Port forwarding in your router's settings page.
-- Type your public address in Open to friends, Options, Address to share. A search for "what is my IP" shows it.
+- Beside Open to LAN, press Change, pick Internet and type your public address. A search for "what is my IP" shows it.
 - When Windows asks whether YO3 Revival's server may use the network, allow it for private networks.
-- Some internet providers share one public address between many homes (it is called CGNAT). Forwarding can't work then; ask your provider for a public address, or use a virtual network such as a VPN both of you join, and pick its address under Listen on.
-Check reachability tests the port from this computer's side.
+- Some internet providers share one public address between many homes (it is called CGNAT). Forwarding can't work then; ask your provider for a public address, or use a virtual network such as a VPN both of you join, and pick it under Network.
+Check that it answers, in the same place while your server is open, tests the port from this computer's side.
 
 # settings | Settings
 Settings, at the bottom right, opens Settings; press it again or Back to return. Every change applies at the next PLAY, without restarting YO3 Revival.
 - Game: the game folder, Verify and repair, the screen size, opening the game without the launcher (ticking it may ask Windows for permission once), a desktop shortcut, Destiny Draw animation (the card's moment on screen; off, a plain draw), and Card pictures (the anime cards' and the new cards' pictures, downloaded automatically or on a click).
 - Accounts: your sign-ins on each server.
-- Singleplayer: the card switches, Legacy Boosters and Future Boosters (the printed cards the game never had, up to 5D's and from ZEXAL on; off on a new server), Legacy Episodes and Future Episodes (the cards only seen in the anime, up to 5D's with the manga's and Boss Duels', and from ZEXAL on), Anime Effects (the game's own cards play as they did in the anime; type anime in Edit Deck's Search Text to list them); a group off, its cards stay in your trunk but are Forbidden, and NPCs play other cards instead, Destiny Draw (once per duel, when you are in danger at your Draw Phase, you may draw one of the cards you tagged Destiny in Edit Deck), Revival (how far Fusion, Synchro and Ritual monsters never properly summoned can come back from the Graveyard, from the official rules to any revival as in the anime), Face-up Defense summons (a Normal Summon asks whether the monster goes in Attack or face-up Defense Position, as in the anime), the banlist, backups, EDOPro decks (Import… an EDOPro .ydk deck into Load Deck, Export… one of your decks for EDOPro), Unlock all cards (three of every card for every player, once; beside it, how many cards you have out of all), NPCs (the language model your NPCs will play and speak with, how they use it, which NPCs and its limits) and a reset.
+- Singleplayer: the card switches, Legacy Boosters and Future Boosters (the printed cards the game never had, up to 5D's and from ZEXAL on; off on a new server), Legacy Episodes and Future Episodes (the cards only seen in the anime, up to 5D's with the manga's and Boss Duels', and from ZEXAL on), Anime Effects (the game's own cards play as they did in the anime; type anime in Edit Deck's Search Text to list them); a group off, its cards stay in your trunk but are Forbidden, and NPCs play other cards instead, the banlist, restoring a backup, EDOPro decks (Import… an EDOPro .ydk deck into Load Deck, Export… one of your decks for EDOPro) and a reset. The house rules (Destiny Draw, the Revival rule, Face-up Defense summons), debug duels, unlocking every card and the NPCs' language model are in your server's page, which Manage your server opens.
 - Advanced: Wine on Linux, detailed logs, exporting logs, and resetting the game's local data.
 - About: the version, updates, licences and links.
 
@@ -91,7 +91,7 @@ The page below shows each step:
 
 # port | Another program is using the port
 Your server needs a network port, and another program already has it: often another server, or a second YO3 Revival.
-Close the other program and try again. Or pick another port: Open to friends, Options, Port; tell your friends the new invite link.
+Close the other program and try again. Or pick another port beside Open to LAN, under Change; tell your friends the new invite link.
 
 # wine | Wine on Linux
 YO3 Revival runs the game with Wine. Install Wine from your distribution's packages.

@@ -133,21 +133,32 @@ operations; the page itself is checked by typecheck and lint, and `dashboard/e2e
 list it, but its own browser test is not written yet ([guide](guide.md#the-championship-the-maps-tournament-tile)).
 
 **NPC language model** (`/npcs`, v0.1.46 (2026-12-07), #126; admins only, a moderator sees a note) sets up the model NPCs will
-play and speak with (#117; NPCs speak with it in the duel's chat, #123, and play their moves with it, #121). **Set up…** (or **Change…**) opens the form: the
-**Address** of an OpenAI-compatible endpoint (or Claude's, `https://api.anthropic.com/v1`), the **API key** and the **Model**. Once the address is typed and typing
-stops (about 0.7 s), the server asks it for its models and the form offers them in a list; an endpoint with no list
-gets a text field showing the default model. **Test** shows, as plain sentences, that it's reachable, takes the key
-and the model answers (with the time), and names the first step that failed. A saved key shows only as **Saved**, with
-**Replace** and **Remove key**; it is sealed on the server and no response, audit row or log holds it. **Remove…**
-(after a confirmation) forgets the provider. The form says what is sent: each duel's state and the player's chat in
-it. Once a model is set up the page shows **How NPCs play**, **NPCs talk with it**, **Which NPCs** (every NPC, or a
-ticked list of names) and **Limits**, which save the `npc-llm-*` settings one change at a time (limits only when they
-changed). Setting or removing the provider asks for a recent authenticator check like other sensitive changes; the
-models list and the test are audited by the provider's host. `POST /panel/api/v1/provider` (`kind` `set` or
-`clear`), `GET /panel/api/v1/provider`, `/provider/models`, `/provider/test` and `GET /panel/api/v1/npcs`
-(`api/provider.rs`); `dashboard_contract.rs` (`only_an_admin_sets_lists_and_tests_the_language_model_provider_…`),
-`ConnectedNpcs.test.tsx` and `dashboard/e2e/npcs.spec.ts` (against a fake provider) check them. Desktop's form is the
-same for your own server ([guide](launcher.md#npc-minds)).
+play and speak with (#117; NPCs speak with it in the duel's chat, #123, and play their moves with it, #121). **Language
+model** is a list (**Unreleased**; before, only the one in use): **None**, then the providers added, as many as you like
+(#130). Picking one uses it; one that isn't ready opens instead and says what it needs. The icons edit, duplicate (key
+too, to try another model) and remove one (after a confirmation); a line says when the one in use keeps failing, with the
+service's own words. **Add** opens the dialog: the **Service** (OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter or
+OpenAI-compatible), a **Name**, the **Address** (only an OpenAI-compatible one's is typed, such as Ollama's
+`http://localhost:11434/v1`), the **API key** (**Get a key** opens the service's page) and the **Model**, searched in the
+list the service gives, asked for once typing stops (OpenRouter's has **Free ones only**). **Test** shows, as plain
+sentences, that it's reachable, takes the key and the model answers (with the time), and names the first step that
+failed; **Show the request** under it is that request as a `curl` command, with `YOUR_API_KEY` where the key goes.
+**Save and use** keeps it. A saved key shows only as **Saved**, with **Replace** and, where the service needs none,
+**Remove key**; it is sealed on the server and no response, audit row or log holds it. The dialog says what is sent: each
+duel's state and the player's chat in it. Once a model is set up the page shows **How NPCs play**, **NPCs talk with it**,
+**Which NPCs** (every NPC, or a ticked list of names) and **Limits**, which save the `npc-llm-*` settings one change at a
+time (limits only when they changed). Changing the providers asks for a recent authenticator check like other sensitive
+changes; the models list and the test are audited by the provider's host. `POST /panel/api/v1/provider` (`kind` `save`,
+`use`, `duplicate`, `remove`, or the older `set` and `clear`), `GET /panel/api/v1/provider`, `/provider/models`,
+`/provider/test` and `GET /panel/api/v1/npcs` (`api/provider.rs`); `dashboard_contract.rs`
+(`only_an_admin_sets_lists_and_tests_the_language_model_provider_…`), `ConnectedNpcs.test.tsx` and
+`dashboard/e2e/npcs.spec.ts` (against a fake provider) check them. YO3 Revival's launcher has no form of its own: your own
+server's page is this one.
+
+**Settings → Cards → Unlock all cards** (**Unreleased**, #141; admins only) gives every player three of every card, in
+every artwork: once, then only the cards an update adds. It says how many cards and players that is and asks first.
+`GET` and `POST /panel/api/v1/gifts/unlock` (`api/gifts.rs`); a retry of the same request gives nothing twice
+(`api_contract.rs`, `UnlockCards.test.tsx`). An older server without it hides the row.
 
 **Give a gift → Cards** searches the host's catalogue and lists each artwork separately, with keyboard-selectable
 rows and original 50×72 thumbnails. A separate **Preview** button opens the original 200×290 card and readable

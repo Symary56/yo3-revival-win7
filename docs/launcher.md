@@ -17,8 +17,7 @@ terminal. Both editions include the server, rules engine and required connection
     - [Card pictures](#card-pictures)
     - [Screen size](#screen-size)
     - [Card switches](#card-switches)
-    - [Destiny Draw](#destiny-draw)
-    - [Debug duels](#debug-duels)
+    - [What is in your server's page](#what-is-in-your-servers-page)
     - [Banlist](#banlist)
   - [Open the game directly](#open-the-game-directly)
   - [Help and errors](#help-and-errors)
@@ -96,7 +95,8 @@ PC. If its data can't be opened, the notice offers **Restore a backup** (your se
 starts, newest first); Settings → Singleplayer has the backups, a reset and the data folder.
 
 **Manage your server** opens your server's page in the browser, already signed in: your players, cards and BP to give,
-events and codes, backups and every setting. It starts your server if it isn't running, and keeps it on until you close
+events and codes, backups and every setting: the house rules (Destiny Draw, the revival rule, face-up Defense summons),
+debug duels, the [NPCs' language model](#npc-minds) and **Unlock all cards** too. Settings → Singleplayer has the same link. It starts your server if it isn't running, and keeps it on until you close
 YO3 Revival. Only this PC can open the page, also while your server is open to friends. If the page says to open it from
 YO3 Revival, press the button again: each link works once.
 
@@ -203,40 +203,40 @@ rest of the launcher's notices, not lines in the server panel; a long form scrol
 
 ## Host friends
 
-**Open to friends**, under **Your own server** on the Singleplayer tab, opens your own server to
-your friends, like a game's "Open to LAN". You play as yourself, with your own cards, decks and record, and your
-friends join the same server. Settings' card options (the card switches, Destiny Draw, the revival rule, face-up Defense
-Summons) are its rules. It stays open while YO3 Revival is open.
+**Open to LAN**, under **Your own server** on the Singleplayer tab (called Open to friends until v0.1.79), opens your own
+server to your friends. You play as yourself, with your own cards, decks and record, and your friends join the same
+server and play by its rules. It stays open while YO3 Revival is open.
 
-![Your own server open to friends: a friend online with Kick and Ban, an invite link and the address](../screenshots/host-friends.png)
+![Your own server open to LAN: its network, a friend online and the invite link button](../screenshots/host-friends.png)
 
 1. Close the game if it is open: opening restarts your server.
-2. Turn **Open to friends** on. Your server now listens on your network too, and the panel shows its **Address**.
+2. Turn **Open to LAN** on. Friends on your home network can join as it is; for a VPN or the internet, press **Change** first.
 3. For each friend, click **Copy an invite link** and send them what it copied. Each friend gets their own link: it
    carries a single-use invite code that works for a week.
 4. Your friend pastes the link under Multiplayer → **⋯** → **Add a server**: making their account opens with the code
    filled in.
 5. Press **PLAY** as usual and duel your friends.
 
-The panel lists the friends online, each with **Kick** (they can sign in again) and **Ban** (asked first; their account
-is refused from then on). **Check reachability** asks your server at the address you share. From this PC that also needs
-your router to loop the connection back, so a failure there means "maybe", not "no". The footer says **Open to friends**
-with how many players are online; click it to come back to this panel. Turning the switch off closes your server to
-friends: it stops (friends' duels end as draws) and starts again on this PC only at the next PLAY. Closing YO3 Revival
-closes it too, and asks first while friends are online. You are your server's admin in duels (a player on this PC is
-one), so **Debug duels** in Settings → Singleplayer lets you use `!dev` there.
-
-**Options** (beside the switch, while closed) holds how friends reach your server; changes apply the next time you open
-it:
-- **Server name**: the name in friends' lists. It is your server's own setting, the same one as in its dashboard.
+**Change** (beside the switch) says how friends reach your server. While it is open, **Save and restart** applies the
+change at once: the game must be closed, and friends online are disconnected (it warns you first).
+- **Network**: where your friends join from. The list leaves out loopback and the bridges of containers and virtual
+  machines, which friends can't reach.
+  - **All networks**, the default: your server listens on every connection of this PC, and invite links carry its address on
+    your home network.
+  - One connection, such as **Home network** or your VPN's (Tailscale, NetBird and others are named): your server takes
+    friends only there, and your own game dials that address too.
+  - **Internet**: type the **Address** friends dial, your public one or a name such as `play.example.com`, and forward the
+    port on your router (see [Friends can't connect](#troubleshooting)).
 - **Port**: your server's port (**7443** unless something else uses it), for you and your friends.
-- **Listen on** (**Since v0.1.28 (2026-11-29)**): where your server takes friends: every interface (`0.0.0.0`) by default,
-  or one of this PC's addresses, as your home network's or a VPN's (NetBird, Tailscale), to take friends only there. The
-  list leaves out loopback and the bridges of containers and virtual machines, which friends can't reach. Your own game
-  then dials that address too.
-- **Address to share**: the address friends dial, carried in their invite links. Left empty, it is the address you listen
-  on, or this PC's network address (friends on your home network reach it). For friends elsewhere, type your public
-  address or a name such as `play.example.com` (see [Friends can't connect](#troubleshooting)).
+- **Check that it answers**, while your server is open: asks it at the address you share. From this PC that also needs your
+  router to loop the connection back, so a failure there means "maybe", not "no".
+
+While friends are online, the panel says how many: click it for your server's page, which lists them. **Moderate** there
+kicks, mutes or bans one, and its settings hold your server's name. The footer says **Open to LAN** with how many are
+online; click it to come back to this panel. Turning the switch off closes your server to friends: it stops (friends'
+duels end as draws) and starts again on this PC only at the next PLAY. Closing YO3 Revival closes it too, and asks first
+while friends are online. You are your server's admin in duels (a player on this PC is one), so **Debug duels**, turned on
+in your server's page, lets you use `!dev` there.
 
 Only the TLS port needs to be reachable. If another program has it, the panel says so in one line with **Change port**.
 **Reset** and **Restore a backup** in Settings → Singleplayer act on the accounts friends made on your server too, and on
@@ -261,7 +261,7 @@ press **I saved it**), then Settings. In a text box the first Escape only leaves
 | --- | --- |
 | Game | The game folder (**Change…** opens Setup), **Verify** (checks the game and YO3 Revival's own files in full, and says how to fix what isn't right), the [screen size](#screen-size), [opening the game without the launcher](#open-the-game-directly) (a tick: pressing it sets it up at once, asking Windows for permission when the game folder needs it), **Add** for a desktop shortcut, and [**Card pictures**](#card-pictures) |
 | Accounts | Each server you're signed in to on this PC: **Sign out**, **Sign out everywhere** (every PC signed in to the account must sign in again; asks for the password when this PC didn't stay signed in) and **Change password** (signs every PC out, this one too) |
-| Singleplayer | **Card pool**: the presets and the **card switches** (**Legacy Boosters**, **Future Boosters**, **Legacy Episodes**, **Future Episodes** and **Anime Effects**: your own server's settings of those names, [see below](#card-switches); while some anime pictures are missing, a link under Anime Effects leads to Card pictures); **House rules**: **Destiny Draw** (your own server's `destiny-draw` setting, [see below](#destiny-draw)), **Revival** (your own server's `revival-rule` setting: Official rules; Ignoring conditions: all; Anime: any revival, the default; from the next duel, [house rules](rules-privacy.md#house-rules)), **Face-up Defense summons** (your own server's `face-up-defense-summons` setting, off by default: a Normal Summon asks Attack or face-up Defense Position, as in the anime; from the next duel, [house rules](rules-privacy.md#house-rules)), the [banlist](#banlist), **Back up now**, the clock button (restores a backup from a recent start) and the folder button (opens your data folder), **EDOPro decks** (**Import…** keeps an EDOPro deck file, `.ydk`, as one of your player's decks, in Load Deck the next time the game lists them; **N decks** shows your decks, and each one's download button saves it as a `.ydk` file for EDOPro, its pencil renames it in its line and its bin deletes it after asking in a dialog (v0.1.61: the game follows at the next PLAY, on every PC; both wait while the game is open); cards your server doesn't have are left out, and cards you don't hold are named), **Your banlists** (**Import…** keeps an EDOPro banlist, an `lflist.conf`'s first list, as one of your own, up to the server's `player-banlists`, 3 by default; pick it in the game's Edit Deck → Change Regulations after its next start; **N banlists** shows yours, each with a download button that saves it as an `lflist.conf` and a bin that deletes it), **Unlock all cards** (three of every card, in every artwork, for every player of your own server, once; it asks first in a dialog. Beside it, your player's cards out of every card, as 1,214 / 5,030; after the unlock it reads **All cards unlocked**, until an update adds cards, which **Unlock N new** gives), **NPCs** (the language model NPCs play and speak with, and its settings, [see below](#npc-minds)), **Reset…** (starts your Singleplayer data again; the old data is kept beside it, renamed). **Since v0.1.28 (2026-11-29):** whatever can't be undone (Reset, Unlock, deleting a banlist, Reset local game data, and the Accounts page's Sign out everywhere and Change password) asks in a dialog over Settings; Cancel, its × or Escape closes it |
+| Singleplayer | **Card pool**: the presets and the **card switches** (**Legacy Boosters**, **Future Boosters**, **Legacy Episodes**, **Future Episodes** and **Anime Effects**: your own server's settings of those names, [see below](#card-switches); while some anime pictures are missing, a link under Anime Effects leads to Card pictures)) and the [banlist](#banlist); **Your server**: **Manage your server**, the same link as on the main screen, for everything else about your server ([what moved there](#what-is-in-your-servers-page)); **Your data**: the clock button (restores a backup from a recent start) and the folder button (opens your data folder), **EDOPro decks** (**Import…** keeps an EDOPro deck file, `.ydk`, as one of your player's decks, in Load Deck the next time the game lists them; **N decks** shows your decks, and each one's download button saves it as a `.ydk` file for EDOPro, its pencil renames it in its line and its bin deletes it after asking in a dialog (v0.1.61: the game follows at the next PLAY, on every PC; both wait while the game is open); cards your server doesn't have are left out, and cards you don't hold are named), **Your banlists** (**Import…** keeps an EDOPro banlist, an `lflist.conf`'s first list, as one of your own, up to the server's `player-banlists`, 3 by default; pick it in the game's Edit Deck → Change Regulations after its next start; **N banlists** shows yours, each with a download button that saves it as an `lflist.conf` and a bin that deletes it), **Reset…** (starts your Singleplayer data again; the old data is kept beside it, renamed). **Since v0.1.28 (2026-11-29):** whatever can't be undone (Reset, deleting a banlist, Reset local game data, and the Accounts page's Sign out everywhere and Change password) asks in a dialog over Settings; Cancel, its × or Escape closes it |
 | Advanced | On Linux, the Wine prefix and the Wine program (empty for Wine's defaults; **Save** checks it); **Detailed logs** for your servers; **Send logs when something breaks** ([problem reports](#problem-reports)); **Export logs…** and the folder button beside it (opens the logs folder); [Reset local game data](#reset-local-game-data) |
 | About | The version, **Check for updates**, release notes, the project, licences and credits |
 
@@ -342,51 +342,34 @@ without one keeps the game's artwork), **Get pictures** (the dialog closes and t
 download; the result is a toast) or **Not now**. The switch stays on whatever you choose, and
 [Card pictures](#card-pictures) downloads later. A server you join never shows these switches: its host decides.
 
-### Destiny Draw
+### What is in your server's page
 
-Settings → Singleplayer → **Destiny Draw** (off by default) is your own server's `destiny-draw` setting, read from and written to it
-the same way as the card switches. It takes effect at your next duel, with no restart, against the computer and against friends on your
-server: once per duel, when you are in danger at your Draw Phase, the game asks whether to draw one of the cards you tagged
-Destiny ([when, and how to tag them](playing.md#destiny-draw)). A server you join never shows this switch: its host decides.
+**Unreleased.** These were in Settings → Singleplayer until v0.1.79. They are your server's, so they are now only in its
+page, which **Manage your server** opens; what you had set is kept.
 
-Its moment on screen is a setting of this PC, Settings → Game → **Destiny Draw animation** (on by default, from the next PLAY,
-also for a game opened directly): off, the card comes as a plain draw, on every server you play on.
+| Option | Where it is now |
+| --- | --- |
+| **Destiny Draw**, **Revival**, **Face-up Defense summons**, **Debug duels** | Settings → House rules ([what they do](rules-privacy.md#house-rules)) |
+| **Unlock all cards** | Settings → Cards: three of every card, in every artwork, for every player of your server, once, then only the cards an update adds. It asks first |
+| **NPCs** and their language model | NPC language model |
+| **Back up now** | Backups |
 
-### Debug duels
+House rules and debug duels apply from your next duel, with no restart. A server you join has its host's.
 
-Settings → Singleplayer → **Debug duels** (**Since v0.1.30 (2026-12-01)**, off by default) is your own server's `debug-duels`
-setting, kept the same way. From your next duel against the computer, `!dev` commands in the duel's chat put any card
-anywhere, summon it (ignoring its conditions if you like), move or clear cards, set LP, draw and mill, and `!dev field`
-prints the board as a `--duel-field` line: to try a card or recreate a bug. `!dev help` lists them
-([the commands](guide.md#live-settings)). A duel where you used one counts for nothing (no record, BP or title). Host for
-friends has its own switch for the server you host.
+**Destiny Draw**: once per duel, when you are in danger at your Draw Phase, the game asks whether to draw one of the
+cards you tagged Destiny ([when, and how to tag them](playing.md#destiny-draw)). Its moment on screen is a setting of this
+PC, Settings → Game → **Destiny Draw animation** (on by default, from the next PLAY, also for a game opened directly):
+off, the card comes as a plain draw, on every server you play on.
+
+**Debug duels**: `!dev` commands in the chat of a duel against the computer put any card anywhere, summon it, move or
+clear cards, set LP, draw and mill, and `!dev field` prints the board as a `--duel-field` line: to try a card or recreate
+a bug. `!dev help` lists them ([the commands](guide.md#live-settings)). A duel where you used one counts for nothing (no
+record, BP or title).
 
 ### NPC minds
 
-The whole picture, for any host: [NPC minds](npc-minds.md).
-
-Settings → Singleplayer → **NPCs** (v0.1.46 (2026-12-07), #126) sets up the language model your own server's NPCs will play and
-speak with (#117; NPCs speak with it from the duel's chat, #123, and play their moves with it, #121). **Language model**
-is a list: **None** (the default: NPCs play and speak as before), then the providers you added, as many as you like
-(#130). Picking one uses it; **Add…** opens the dialog for a new one and **Edit…** the one used (one whose key can no
-longer be read says what it needs and opens its dialog when picked): a **Name**, the **Service** (OpenAI, Anthropic,
-Google Gemini, DeepSeek, OpenRouter or OpenAI-compatible), the
-**Address** (the named services' own, shown; an OpenAI-compatible one's typed, such as Ollama's
-`http://localhost:11434/v1`), the **API key** (with **Get a key** to the service's keys page) and the **Model**, searched
-in the list the service gives (OpenRouter's lists without a key, with **Free ones only**). A saved key is never shown
-again: its field says it is saved, and a key typed there replaces it. **Test** checks that the service answers, takes
-the key and that the model replies; its result shows under it, each step on one line and, when one fails, what to do
-and the service's own words. **Show the request** shows the request Test sends as a `curl` command, the key hidden;
-**Copy, with the key** puts it on the clipboard with the real key, to try it in a terminal. **Save** keeps it and NPCs
-use it. Beside a saved provider's name, the copy icon duplicates it, key too (to try another model), and the bin
-takes it out of the list after a confirmation. The keys are
-kept encrypted by your own server, never by the launcher.
-
-Once a model is set up, the group shows **How NPCs play** (Duel bot only, the default; Guided by the model; Model's own
-choice; Plays as the character), **NPCs talk with it**, **Which NPCs** (**Choose…**: every NPC, those an update adds too, or the ones you
-tick in a list) and **Limits** (**Change…**: how long one answer and one turn may take, how many calls a duel may make,
-and the model's weight against the duel bot). Each is your own server's `npc-llm-*` setting
-([the settings](guide.md#live-settings)), kept the same way as the switches above, from the next duel.
+The language model your own server's NPCs may play and speak with is set up in your server's page, under **NPC language
+model** ([the page](dashboard.md), [the whole picture](npc-minds.md)).
 
 ### Banlist
 
@@ -659,7 +642,7 @@ Help in the footer has these topics too; an error's **Help** opens its own.
 | The game closes at once with `0xc0000139` or "waveInGetDevCapsW could not be located" | Update YO3 Revival, then PLAY. Versions up to v0.0.24 put a `winmm.dll` beside `yo3.exe` that Windows 10 version 1809 (LTSC 2019) couldn't use; PLAY replaces it with the current one. |
 | The game closes at once, or stays black after the logos, and your game folder's name has Chinese, Japanese or Korean letters on a Windows in another language | The original game can't open its files from a folder Windows' language can't spell. **Since the release after v0.1.39** PLAY, and opening the game from its own shortcut, start it through the folder's short name, which works when Windows keeps short names (it does on C:). If the helper's log says the folder "has no short name", move the game to a folder whose name has only English letters, such as `C:\Games\Yu-Gi-Oh! ONLINE 3`, and choose it again in Setup. A Windows whose region format is Korean, Japanese or Chinese without that language's fonts plays in English from that release on too. |
 | Another program is using the port | Close the other server (a Scripts server, another YO3 Revival), or for hosting use **Change port**. |
-| Friends can't connect to your hosted server | Friends elsewhere need your public address as the **Address to share** and your router forwarding the port to this PC (look for Port forwarding in its settings). When Windows asks whether `yo3-server.exe` may use the network, allow it; if you clicked Cancel once, allow it in Windows Defender Firewall (**Allow an app through firewall**), again after each update. Some providers share one public address between homes (CGNAT): forwarding can't work then; ask for a public address, or use a VPN you both join. |
+| Friends can't connect to your hosted server | Friends elsewhere need **Internet** chosen under **Change** beside Open to LAN, with your public address, and your router forwarding the port to this PC (look for Port forwarding in its settings). When Windows asks whether `yo3-server.exe` may use the network, allow it; if you clicked Cancel once, allow it in Windows Defender Firewall (**Allow an app through firewall**), again after each update. Some providers share one public address between homes (CGNAT): forwarding can't work then; ask for a public address, or use a VPN you both join. |
 | ATK/DEF and the decks' card counts show as empty boxes (Linux) | Wine's own fonts are missing: install `fonts-wine` (Debian, Ubuntu; it comes with `wine` unless recommended packages were left out), then start the game again. |
 | Can't connect to a server | Check its row: Offline means it didn't answer. **Retry**, and ask the host whether it runs. Identity changed: don't sign in; ask the host. |
 | "You have been disconnected from the Duel Server." in a duel, then the title | The server stopped answering for about a minute (it hung, or the host's network went away), so the launcher closed the game's connections instead of leaving the duel waiting. Ask the host to check the server, then sign in again. |

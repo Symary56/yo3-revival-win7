@@ -3498,6 +3498,8 @@ no-mail behavior. Receipts contain IDs/counts, not names. `GET /panel/api/v1/gif
 game metadata (up to 50 choices per kind); unavailable files give a typed error. All three CLI commands accept
 `--request-id`. Evidence: `gift_admin_contract.rs`, `bp_contract.rs`, `dashboard_contract.rs`, connected browser tests.
 Existing game reply fields, present encodings and recipe/title display timing are unchanged.
+`GET`/`POST /panel/api/v1/gifts/unlock` (#141, admins) count and give every player three of every card; its players are told as
+`unlock-cards` always told them, and a retry gives nothing twice (`api_contract.rs`, `dashboard_contract.rs`).
 Role changes are admin-only and target password accounts. They use the same transaction and durable retry receipt;
 an old retry cannot restore an earlier role. The persisted staff-session revision changes only when the role changes,
 invalidating old cookies on both management interfaces even through an unobserved demotion/promotion round trip.

@@ -123,7 +123,7 @@ async fn only_a_server_desktop_owns_gives_or_takes_a_pass() {
 
 #[tokio::test]
 async fn friends_and_other_sites_cant_reach_it() {
-    // Open to friends: the game listens on the network, the dashboard never does.
+    // Open to LAN: the game listens on the network, the dashboard never does.
     let open = start("open", |cfg| cfg.bind = "0.0.0.0".parse().unwrap()).await;
     assert!(open.live.auth.ip().is_unspecified() && open.at().ip().is_loopback());
     let pass = open.pass().await;

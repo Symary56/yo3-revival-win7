@@ -56,16 +56,6 @@ impl Backend {
         Ok(())
     }
 
-    /// Settings → Singleplayer → Back up: a copy of the server's database now, beside the start-up ones. Works while
-    /// the server runs (SQLite's online backup).
-    pub fn back_up_now(&self, settings: &Settings) -> anyhow::Result<()> {
-        let data = self.data_dir(settings);
-        anyhow::ensure!(data.join("server.db").is_file(), "There is nothing to back up yet: play once first.");
-        yo3_server::store::back_up(&data).context("Could not back up the server's database")?;
-        self.diagnostics.line("Backed up the singleplayer database on request");
-        Ok(())
-    }
-
     /// Settings → Singleplayer → Reset: your server starts again with new data. The old data folder is kept beside it,
     /// renamed (its name returned). Your server must be stopped.
     pub fn reset_singleplayer(&self, settings: &Settings) -> anyhow::Result<PathBuf> {
@@ -175,16 +165,15 @@ mod tests {
     }
 
     #[test]
-    fn a_reset_keeps_the_old_data_beside_and_a_backup_needs_a_database() {
+    fn a_reset_keeps_the_old_data_and_its_backups_beside() {
         let root = std::env::temp_dir().join(format!("yo3-reset-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
         let backend = Backend::new(root.clone()).unwrap();
         let settings = Settings::default();
         assert!(backend.reset_singleplayer(&settings).is_err(), "nothing to reset yet");
-        assert!(backend.back_up_now(&settings).is_err(), "nothing to back up yet");
         let data = backend.data_dir(&settings);
         yo3_server::store::initialize(&data).unwrap();
-        backend.back_up_now(&settings).unwrap();
+        yo3_server::store::back_up(&data).unwrap();
         assert_eq!(backend.backups(&settings).len(), 1);
         let kept = backend.reset_singleplayer(&settings).unwrap();
         assert!(!data.exists() && kept.join("server.db").is_file() && kept.parent() == data.parent());

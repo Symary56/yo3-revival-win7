@@ -9,7 +9,7 @@ use std::sync::atomic::AtomicBool;
 use yo3_desktop::{Settings, direct, pictures, updates};
 use yo3_skin::{BODY_BOLD, Bar, DISPLAY, Icon, Kind, color, pill};
 use crate::app::{Ctx, job};
-use crate::{error_presentation, home, minds, multi};
+use crate::{error_presentation, home, multi};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Section { #[default] Game, Accounts, Singleplayer, Advanced, About }
@@ -155,10 +155,8 @@ pub enum Message {
     ShortcutDone(Result<(), String>),
     /// Handled by the window: Settings → Accounts' messages go to the Multiplayer tab.
     Account(multi::Message),
-    /// Settings → Singleplayer → NPCs (#126).
-    Minds(minds::Message),
-    BackUp,
-    BackedUp(Result<(), String>),
+    /// Handled by the window: your server's own page in the browser (the main screen's Manage your server).
+    Manage,
     /// Handled by the window: the backups dialog.
     Restore,
     /// Handled by the window: the Update window of the version a check found.
@@ -202,33 +200,11 @@ pub enum Message {
     /// A card pool preset (`PRESETS`): the player's click, and the switches the server then has.
     CardPreset(yo3_data::added::Switches),
     CardsSet(yo3_data::added::Switches, Result<yo3_data::added::Switches, String>),
-    /// The Destiny Draw switch (#71): the server's value, the player's click, and the server's answer.
-    DestinyRead(Result<bool, String>),
-    DestinyDraw(bool),
-    DestinySet(bool, Result<bool, String>),
-    /// The Face-up Defense summons switch (a house rule): the server's value, the player's click, and the server's answer.
-    DefenseRead(Result<bool, String>),
-    DefenseSummons(bool),
-    DefenseSet(bool, Result<bool, String>),
-    /// The Debug duels switch (#104): the server's value, the player's click, and the server's answer.
-    DebugRead(Result<bool, String>),
-    DebugDuels(bool),
-    DebugSet(bool, Result<bool, String>),
-    /// The Revival rule choice: the server's value, the player's pick, and the server's answer.
-    RevivalRead(Result<String, String>),
-    Revival(Revival),
-    RevivalSet(Result<String, String>),
     /// The Banlist choice: the player's click, and the banlist your own server then has (the window hands it to `home`).
     Banlist(home::Banlist),
     BanlistSet(String, Result<String, String>),
     /// Close the pictures dialog (during a download: stops it too).
     PicturesDialogClose,
-    /// Unlock all cards: asked first (`confirm_unlock`), then done on your own server.
-    UnlockAsk(bool),
-    UnlockCards,
-    Unlocked(Result<String, String>),
-    /// Unlock all cards' numbers, read from your own server.
-    CollectionRead(Result<yo3_desktop::Collection, String>),
     /// EDOPro decks: your player's decks on your own server, Import… (a .ydk file), the deck to export and Export….
     DecksRead(Result<Vec<String>, String>),
     ImportDeck,
@@ -326,10 +302,6 @@ pub struct State {
     wine: String,
     confirm_reset: bool,
     confirm_game_reset: bool,
-    /// Unlock all cards is waiting for its confirmation.
-    confirm_unlock: bool,
-    /// Your player's cards out of every card, and what an unlock would give (`None` until read, or when it can't be).
-    collection: Option<yo3_desktop::Collection>,
     /// Your player's decks on your own server, and the one Export… writes.
     decks: Vec<String>,
     banlists: Vec<String>,
@@ -357,34 +329,11 @@ pub struct State {
     art_busy: Option<&'static str>,
     /// Your own server's card switches, as the server says (`None` until read, or when they can't be).
     cards: Option<yo3_data::added::Switches>,
-    /// Your own server's destiny-draw value, as the server says (`None` until read, or when it can't be).
-    destiny: Option<bool>,
-    /// Your own server's face-up-defense-summons value, the same way.
-    defense: Option<bool>,
-    /// Your own server's debug-duels value, the same way (#104).
-    debug: Option<bool>,
-    /// Your own server's revival-rule value, as the server says (`None` until read, or when it can't be).
-    revival: Option<String>,
     /// The pictures dialog, opened by turning Anime cards on while pictures are missing.
     dialog: Option<Dialog>,
     /// The switch went on before the pictures were counted: offer them when the count is in.
     offer_when_counted: bool,
-    /// The NPCs group: your own server's language model and the settings that use it (#126).
-    minds: minds::State,
 }
-
-/// One choice of the Revival list: the server's `revival-rule` value and what the list shows (docs/rules-privacy.md,
-/// "House rules").
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Revival { pub value: &'static str, pub label: &'static str }
-impl std::fmt::Display for Revival { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str(self.label) } }
-
-/// The three levels, as the server names them.
-pub const REVIVAL_CHOICES: [Revival; 3] = [
-    Revival { value: "official", label: "Official rules" },
-    Revival { value: "ignoring-means-all", label: "Ignoring conditions: all" },
-    Revival { value: "graveyard-is-graveyard", label: "Anime: any revival" },
-];
 
 pub const LICENCES: &str = "YO3 Revival is free software under the MIT licence. Its rules engine is built on EDOPro's core and ProjectIgnis' \
 card scripts, under the GNU Affero General Public License 3.0; its window uses iced (MIT) and the Barlow fonts (SIL Open Font License). \
@@ -394,8 +343,8 @@ The full licences come with YO3 Revival, in its notices folder.";
 impl State {
     pub fn new(ctx: &Ctx, section: Section) -> Self {
         Self { section, note: None, leaving: None, busy: None, direct: Direct::Unknown, prefix: ctx.settings.wine_prefix.clone(), wine: ctx.settings.wine_binary.clone(),
-            confirm_reset: false, confirm_game_reset: false, confirm_unlock: false, collection: None, decks: vec![], banlists: vec![], confirm_banlist: None, renaming: None, confirm_deck: None, show_decks: false, show_banlists: false, licences: false, update: None, shortcut: yo3_desktop::shortcut::exists(),
-            moved: yo3_desktop::foreign::moved_aside(std::path::Path::new(&ctx.settings.game_dir)), pictures: None, getting: None, art_problem: None, art_busy: None, cards: None, destiny: None, defense: None, debug: None, revival: None, dialog: None, offer_when_counted: false, minds: minds::State::default() }
+            confirm_reset: false, confirm_game_reset: false, decks: vec![], banlists: vec![], confirm_banlist: None, renaming: None, confirm_deck: None, show_decks: false, show_banlists: false, licences: false, update: None, shortcut: yo3_desktop::shortcut::exists(),
+            moved: yo3_desktop::foreign::moved_aside(std::path::Path::new(&ctx.settings.game_dir)), pictures: None, getting: None, art_problem: None, art_busy: None, cards: None, dialog: None, offer_when_counted: false }
     }
 
     /// The pictures download in progress, taken out as Settings closes: the window keeps it (and its messages) until
@@ -408,33 +357,11 @@ impl State {
     /// Whether Settings' own dialog is open: Escape closes it before it leaves Settings.
     /// A dialog of Settings' own is open: the card pictures' offer, or a question before something that can't be undone.
     /// A deck's line being renamed counts too: Escape takes the rename back first.
-    pub fn has_dialog(&self) -> bool { self.dialog.is_some() || self.confirming() || self.minds.dialog.is_some() || self.renaming.is_some() }
-    fn confirming(&self) -> bool { self.confirm_reset || self.confirm_unlock || self.confirm_game_reset || self.confirm_banlist.is_some() || self.confirm_deck.is_some() }
+    pub fn has_dialog(&self) -> bool { self.dialog.is_some() || self.confirming() || self.renaming.is_some() }
+    fn confirming(&self) -> bool { self.confirm_reset || self.confirm_game_reset || self.confirm_banlist.is_some() || self.confirm_deck.is_some() }
 
     /// The first tasks: what direct start is like now, and how many anime pictures there are.
-    pub fn start(&self, ctx: &Ctx) -> Task<Message> { Task::batch([self.check_direct(ctx), self.count_pictures(ctx), self.read_cards(ctx), self.read_destiny(ctx), self.read_defense(ctx), self.read_debug(ctx), self.read_revival(ctx), self.read_collection(ctx), self.read_decks(ctx), self.read_banlists(ctx), self.minds.start(ctx).map(Message::Minds)]) }
-
-    /// Unlock all cards' count (your cards out of all) and its button: Unlock… until every card was unlocked once, then
-    /// All cards unlocked (greyed out) until an update adds cards, which Unlock N new gives.
-    fn unlock_control(&self) -> Element<'_, Message> {
-        let ask = (self.busy.is_none() && !self.confirm_unlock).then_some(Message::UnlockAsk(true));
-        let button = match self.collection {
-            Some(c) if c.unlocked && c.new == 0 => pill("All cards unlocked", None, Kind::Secondary, 190, 32),
-            Some(c) if c.unlocked => pill(format!("Unlock {} new", grouped(c.new)), ask, Kind::Secondary, 190, 32),
-            _ => pill("Unlock…", ask, Kind::Secondary, 120, 32),
-        };
-        match self.collection {
-            Some(c) => row![text(format!("{} / {}", grouped(c.owned), grouped(c.total))).size(15).font(BODY_BOLD).color(color::INK), button]
-                .spacing(12).align_y(Center).into(),
-            None => button,
-        }
-    }
-
-    fn read_collection(&self, ctx: &Ctx) -> Task<Message> {
-        let Some(backend) = ctx.backend.clone() else { return Task::none() };
-        let settings = ctx.settings.clone();
-        Task::perform(async move { tokio::task::spawn_blocking(move || backend.collection(&settings).map_err(|e| format!("{e:#}"))).await.unwrap_or_else(|e| Err(e.to_string())) }, Message::CollectionRead)
-    }
+    pub fn start(&self, ctx: &Ctx) -> Task<Message> { Task::batch([self.check_direct(ctx), self.count_pictures(ctx), self.read_cards(ctx), self.read_decks(ctx), self.read_banlists(ctx)]) }
 
     fn read_decks(&self, ctx: &Ctx) -> Task<Message> {
         let Some(backend) = ctx.backend.clone() else { return Task::none() };
@@ -509,43 +436,12 @@ impl State {
             return Some(ask("Reset your singleplayer data?", "Your collection, decks, duel record and your server's settings start again, and the accounts friends made on your server go too. The old data is kept beside it.".into(),
                 vec![pill("Reset", idle.then_some(Message::ResetData(true)), Kind::Danger, 120, 38)], 470.0));
         }
-        if self.confirm_unlock {
-            let body = match self.collection {
-                Some(c) if c.unlocked => format!("Every player of your server gets three of each of the {} new cards. Backups keep your collection as it was.", grouped(c.new)),
-                _ => "Every player of your server gets three of every card, in every artwork. This happens once. Backups keep your collection as it was.".to_owned(),
-            };
-            return Some(ask("Unlock all cards?", body, vec![pill("Unlock", idle.then_some(Message::UnlockCards), Kind::Primary, 120, 38)], 470.0));
-        }
         if self.confirm_game_reset {
             return Some(ask("Reset local game data?", "Which data? The old data is kept in a backup folder either way.".into(), vec![
                 pill("Display and login", idle.then_some(Message::ResetGame(Some(false))), Kind::Danger, 190, 38),
                 pill("All of it", idle.then_some(Message::ResetGame(Some(true))), Kind::Danger, 120, 38)], 560.0));
         }
         None
-    }
-
-    fn read_revival(&self, ctx: &Ctx) -> Task<Message> {
-        let Some(backend) = ctx.backend.clone() else { return Task::none() };
-        let settings = ctx.settings.clone();
-        Task::perform(async move { tokio::task::spawn_blocking(move || backend.revival_rule(&settings).map_err(|e| format!("{e:#}"))).await.unwrap_or_else(|e| Err(e.to_string())) }, Message::RevivalRead)
-    }
-
-    fn read_defense(&self, ctx: &Ctx) -> Task<Message> {
-        let Some(backend) = ctx.backend.clone() else { return Task::none() };
-        let settings = ctx.settings.clone();
-        Task::perform(async move { tokio::task::spawn_blocking(move || backend.defense_summons(&settings).map_err(|e| format!("{e:#}"))).await.unwrap_or_else(|e| Err(e.to_string())) }, Message::DefenseRead)
-    }
-
-    fn read_destiny(&self, ctx: &Ctx) -> Task<Message> {
-        let Some(backend) = ctx.backend.clone() else { return Task::none() };
-        let settings = ctx.settings.clone();
-        Task::perform(async move { tokio::task::spawn_blocking(move || backend.destiny_draw(&settings).map_err(|e| format!("{e:#}"))).await.unwrap_or_else(|e| Err(e.to_string())) }, Message::DestinyRead)
-    }
-
-    fn read_debug(&self, ctx: &Ctx) -> Task<Message> {
-        let Some(backend) = ctx.backend.clone() else { return Task::none() };
-        let settings = ctx.settings.clone();
-        Task::perform(async move { tokio::task::spawn_blocking(move || backend.debug_duels(&settings).map_err(|e| format!("{e:#}"))).await.unwrap_or_else(|e| Err(e.to_string())) }, Message::DebugRead)
     }
 
     fn read_cards(&self, ctx: &Ctx) -> Task<Message> {
@@ -692,31 +588,6 @@ impl State {
                 if result.is_ok() { self.shortcut = true }
                 self.result(ctx, result, "The shortcut is on your desktop.")
             }
-            Message::BackUp => {
-                let Some(backend) = ctx.backend.clone() else { return Task::none() };
-                let settings = ctx.settings.clone();
-                self.busy = Some("Backing up…");
-                return job(move || backend.back_up_now(&settings), Message::BackedUp);
-            }
-            Message::BackedUp(result) => self.result(ctx, result, "Backed up. Restore lists it with the others."),
-            Message::UnlockAsk(ask) => self.confirm_unlock = ask,
-            Message::UnlockCards => {
-                let Some(backend) = ctx.backend.clone() else { return Task::none() };
-                let settings = ctx.settings.clone();
-                self.confirm_unlock = false;
-                self.busy = Some("Unlocking every card…");
-                return job(move || backend.unlock_cards(&settings), Message::Unlocked);
-            }
-            Message::Unlocked(Ok(sentence)) => {
-                self.busy = None;
-                let more = sentence.ends_with("added.");
-                self.good(match (more, playing) {
-                    (true, true) => format!("{sentence} In the open game, go back to the map to see them."),
-                    (true, false) => format!("{sentence} They're in your collection from the next PLAY."),
-                    (false, _) => sentence,
-                });
-                return self.read_collection(ctx);
-            }
             Message::DecksRead(Ok(decks)) => {
                 if self.renaming.as_ref().is_some_and(|r| !decks.contains(&r.old)) { self.renaming = None }
                 if self.confirm_deck.as_ref().is_some_and(|d| !decks.contains(d)) { self.confirm_deck = None }
@@ -841,9 +712,6 @@ impl State {
                 self.busy = None;
                 match result { Ok(Some(sentence)) => self.good(sentence), Ok(None) => {} Err(error) => self.fail(ctx, &format!("Couldn't export the deck.\n{error}")) } // → Details
             }
-            Message::CollectionRead(Ok(seen)) => self.collection = Some(seen),
-            Message::CollectionRead(Err(_)) => self.collection = None,
-            Message::Unlocked(Err(error)) => { self.busy = None; self.fail(ctx, &format!("Couldn't unlock the cards.\n{error}")) } // → Details
             Message::ResetData(false) => self.confirm_reset = true,
             Message::ResetData(true) => {
                 let Some(backend) = ctx.backend.clone() else { return Task::none() };
@@ -951,66 +819,6 @@ impl State {
                 if !anime_before && self.anime_shown() { return self.offer_pictures(ctx, playing) }
             }
             Message::CardsSet(_, Err(error)) => { self.busy = None; self.fail(ctx, &error) }
-            Message::DestinyRead(Ok(on)) => self.destiny = Some(on),
-            Message::DestinyRead(Err(_)) => self.destiny = None,
-            Message::DestinyDraw(on) => {
-                let Some(backend) = ctx.backend.clone() else { return Task::none() };
-                let settings = ctx.settings.clone();
-                self.busy = Some(if on { "Turning Destiny Draw on…" } else { "Turning Destiny Draw off…" });
-                return job(move || backend.set_destiny_draw(&settings, on), move |result| Message::DestinySet(on, result));
-            }
-            Message::DestinySet(on, Ok(now)) => {
-                self.busy = None;
-                self.destiny = Some(now);
-                if now != on { self.fail(ctx, "The server didn't take the change."); return Task::none() }
-                self.good(if on { "Destiny Draw is on from your next duel. Tag cards Destiny in Edit Deck to draw them." } else { "Destiny Draw is off from your next duel." });
-            }
-            Message::DestinySet(_, Err(error)) => { self.busy = None; self.fail(ctx, &error) }
-            Message::DefenseRead(Ok(on)) => self.defense = Some(on),
-            Message::DefenseRead(Err(_)) => self.defense = None,
-            Message::DefenseSummons(on) => {
-                let Some(backend) = ctx.backend.clone() else { return Task::none() };
-                let settings = ctx.settings.clone();
-                self.busy = Some(if on { "Turning Face-up Defense summons on…" } else { "Turning Face-up Defense summons off…" });
-                return job(move || backend.set_defense_summons(&settings, on), move |result| Message::DefenseSet(on, result));
-            }
-            Message::DefenseSet(on, Ok(now)) => {
-                self.busy = None;
-                self.defense = Some(now);
-                if now != on { self.fail(ctx, "The server didn't take the change."); return Task::none() }
-                self.good(if on { "Face-up Defense summons are on from your next duel." } else { "Face-up Defense summons are off from your next duel." });
-            }
-            Message::DefenseSet(_, Err(error)) => { self.busy = None; self.fail(ctx, &error) }
-            Message::DebugRead(Ok(on)) => self.debug = Some(on),
-            Message::DebugRead(Err(_)) => self.debug = None,
-            Message::DebugDuels(on) => {
-                let Some(backend) = ctx.backend.clone() else { return Task::none() };
-                let settings = ctx.settings.clone();
-                self.busy = Some(if on { "Turning Debug duels on…" } else { "Turning Debug duels off…" });
-                return job(move || backend.set_debug_duels(&settings, on), move |result| Message::DebugSet(on, result));
-            }
-            Message::DebugSet(on, Ok(now)) => {
-                self.busy = None;
-                self.debug = Some(now);
-                if now != on { self.fail(ctx, "The server didn't take the change."); return Task::none() }
-                self.good(if on { "Debug duels are on from your next duel against the computer: type !dev help in its chat." } else { "Debug duels are off from your next duel." });
-            }
-            Message::DebugSet(_, Err(error)) => { self.busy = None; self.fail(ctx, &error) }
-            Message::RevivalRead(Ok(rule)) => self.revival = Some(rule),
-            Message::RevivalRead(Err(_)) => self.revival = None,
-            Message::Revival(choice) => {
-                let Some(backend) = ctx.backend.clone() else { return Task::none() };
-                let settings = ctx.settings.clone();
-                self.busy = Some("Changing the revival rule…");
-                return job(move || backend.set_revival_rule(&settings, choice.value), Message::RevivalSet);
-            }
-            Message::RevivalSet(Ok(now)) => {
-                self.busy = None;
-                let label = REVIVAL_CHOICES.iter().find(|c| c.value == now).map_or("Anime: any revival", |c| c.label);
-                self.revival = Some(now);
-                self.good(format!("Revival is now \u{201c}{label}\u{201d}. It starts from your next duel."));
-            }
-            Message::RevivalSet(Err(error)) => { self.busy = None; self.fail(ctx, &error) }
             Message::Banlist(choice) => {
                 let Some(backend) = ctx.backend.clone() else { return Task::none() };
                 let settings = ctx.settings.clone();
@@ -1021,23 +829,9 @@ impl State {
             Message::BanlistSet(_, Err(error)) => { self.busy = None; self.fail(ctx, &error) }
             // Closing the offer never stops a download: it goes on with its bar in Settings and its toast at the end.
             // Cancel, the ×, Escape: whichever dialog is open closes.
-            Message::Minds(message) => {
-                let (task, outcome) = self.minds.update(message, ctx);
-                match outcome {
-                    Some(minds::Outcome::Good(sentence)) => self.good(sentence),
-                    Some(minds::Outcome::Fail(error)) => self.told(error),
-                    // A provider's problem: what to do, its own words behind Details; nothing of ours to report.
-                    Some(minds::Outcome::Problem { sentence, detail }) => self.note = Some(Note { good: false, sentence, details: detail, open: false, plain: true }),
-                    // The window's clipboard; the dialog itself says it's copied.
-                    Some(minds::Outcome::Copy(command)) => return Task::batch([task.map(Message::Minds), Task::done(Message::Copy(command))]),
-                    None => {}
-                }
-                return task.map(Message::Minds);
-            }
             Message::PicturesDialogClose => {
                 self.dialog = None;
-                self.minds.dialog = None;
-                (self.confirm_reset, self.confirm_unlock, self.confirm_game_reset, self.confirm_banlist, self.confirm_deck, self.renaming) = (false, false, false, None, None, None);
+                (self.confirm_reset, self.confirm_game_reset, self.confirm_banlist, self.confirm_deck, self.renaming) = (false, false, None, None, None);
             }
             Message::GetPictures => {
                 if self.getting.is_some() { return Task::none() }
@@ -1119,7 +913,7 @@ impl State {
             Message::ToggleDetails => if let Some(note) = &mut self.note { note.open = !note.open },
             Message::Dismiss => if let Some(note) = self.note.take() { self.leaving = Some((note, std::time::Instant::now())) },
             Message::AutoUpdates(on) => return self.update(Message::Change(Change::AutoUpdates(on)), ctx, playing),
-            Message::ChangeGame | Message::Account(_) | Message::Restore | Message::ShowUpdate | Message::Open(_) | Message::Copy(_) | Message::Report(_) | Message::Close => {}
+            Message::ChangeGame | Message::Account(_) | Message::Manage | Message::Restore | Message::ShowUpdate | Message::Open(_) | Message::Copy(_) | Message::Report(_) | Message::Close => {}
         }
         Task::none()
     }
@@ -1147,7 +941,6 @@ impl State {
         let mut layers = iced::widget::Stack::new().push(screen);
         if let Some(dialog) = &self.dialog { layers = layers.push(yo3_skin::modal_layer(self.pictures_dialog(dialog), Message::PicturesDialogClose)) }
         else if let Some(confirm) = self.confirm_dialog() { layers = layers.push(yo3_skin::modal_layer(confirm, Message::PicturesDialogClose)) }
-        else if let Some(dialog) = self.minds.dialog() { layers = layers.push(yo3_skin::modal_layer(dialog.map(Message::Minds), Message::Minds(minds::Message::Close))) }
         else if self.section == Section::Accounts && let Some((dialog, close)) = home.multi.account_dialog() {
             layers = layers.push(yo3_skin::modal_layer(dialog.map(Message::Account), Message::Account(close)));
         }
@@ -1296,51 +1089,6 @@ impl State {
         vec![head, groups, effects]
     }
 
-    /// The Destiny Draw switch of Settings → Singleplayer (#71): your own server's value, which the server owns.
-    fn destiny_draw_view(&self) -> Element<'_, Message> {
-        let idle = self.busy.is_none() && self.getting.is_none();
-        let line = if self.destiny.is_none() { UNREAD } else { "Pick your draw once, when you are losing." };
-        let switch = toggler(self.destiny == Some(true)).on_toggle_maybe((idle && self.destiny.is_some()).then_some(Message::DestinyDraw)).style(yo3_skin::switch).size(22);
-        yo3_skin::setting_tip("Destiny Draw", "Once a duel, when you are in danger at your Draw Phase, you may draw one of your Deck's cards tagged Destiny (Edit Deck). Friends on your server have it too. From your next duel.",
-            line, Some(switch.into()), None)
-    }
-
-    /// The Face-up Defense summons switch of Settings → Singleplayer: your own server's `face-up-defense-summons`, which the
-    /// server owns.
-    fn defense_summons_view(&self) -> Element<'_, Message> {
-        let idle = self.busy.is_none() && self.getting.is_none();
-        let line = if self.defense.is_none() { UNREAD } else { "Summon in Defense Position, as in the anime." };
-        let switch = toggler(self.defense == Some(true)).on_toggle_maybe((idle && self.defense.is_some()).then_some(Message::DefenseSummons)).style(yo3_skin::switch).size(22);
-        yo3_skin::setting_tip("Face-up Defense summons", "A Normal Summon (a Tribute Summon too) asks whether the monster goes in Attack or face-up \
-            Defense Position, as in the anime. Official rules always put it in Attack Position. Set stays face-down. From your next duel.",
-            line, Some(switch.into()), None)
-    }
-
-    /// The Debug duels switch of Settings → Singleplayer (#104): your own server's `debug-duels`, which the server owns.
-    fn debug_duels_view(&self) -> Element<'_, Message> {
-        let idle = self.busy.is_none() && self.getting.is_none();
-        let line = if self.debug.is_none() { UNREAD } else { "Type !dev help in a duel's chat." };
-        let switch = toggler(self.debug == Some(true)).on_toggle_maybe((idle && self.debug.is_some()).then_some(Message::DebugDuels)).style(yo3_skin::switch).size(22);
-        yo3_skin::setting_tip("Debug duels", "In a duel against the computer, !dev commands in the chat put any card anywhere, summon it, set LP, draw and \
-            more: to try a card or recreate a bug. Such a duel counts for nothing. From your next duel.", line, Some(switch.into()), None)
-    }
-
-    /// The Revival rule choice of Settings → Singleplayer: your own server's `revival-rule`, which the server owns.
-    fn revival_view(&self) -> Element<'_, Message> {
-        let idle = self.busy.is_none() && self.getting.is_none();
-        let line = if self.revival.is_none() { UNREAD } else { "Which monsters can come back from the Graveyard." };
-        let selected = self.revival.as_deref().and_then(|v| REVIVAL_CHOICES.iter().find(|c| c.value == v)).copied();
-        let choices: Element<'_, Message> = if idle && self.revival.is_some() {
-            pick_list(&REVIVAL_CHOICES[..], selected, Message::Revival).style(yo3_skin::choice).menu_style(yo3_skin::choice_menu).width(230).padding([6, 10]).into()
-        } else {
-            text(selected.map_or("Anime: any revival", |c| c.label)).size(15).color(color::INK).into()
-        };
-        yo3_skin::setting_tip("Revival", "Whether a monster never properly Summoned (a discarded Ritual Monster, a Synchro never Synchro Summoned) can be revived. \
-            Official rules never allow it. Ignoring conditions lets the cards that ignore Summoning conditions (Illusion Gate) do it. \
-            Anime lets every revival do it, Monster Reborn too. From your next duel.",
-            line, Some(choices), None)
-    }
-
     /// The anime card pictures (#60): how many there are and the three ways to get more.
     /// The bar of the anime pictures (#60) and its words: the download's progress, a wait of unknown length while a zip is
     /// read or written, what the last download stopped on, or how many pictures there are.
@@ -1397,28 +1145,23 @@ impl State {
             pick_list(home.banlists(), selected, Message::Banlist).style(yo3_skin::choice).menu_style(yo3_skin::choice_menu)
                 .width(230).padding([6, 10]).placeholder(yo3_desktop::DEFAULT_BANLIST).into()
         };
+        let mut pool = self.card_pool(playing, ctx.settings.custom_cards);
+        pool.push(yo3_skin::setting_tip("Banlist", "One of your own banlists, picked in the game's Edit Deck → Change Regulations, replaces it for your duels against the computer. From the next PLAY.",
+            if home.banlist.is_none() { UNREAD } else if playing { "Change it while the game is closed." } else { "Your own server checks decks against it." }, Some(banlist), None));
+        let manage: Element<'_, Message> = if home.managing() { text("Opening…").size(14).color(color::INK_SOFT).into() } else { yo3_skin::web_link("Manage your server", Message::Manage, false) };
         column![
-            yo3_skin::setting_group("Card pool", self.card_pool(playing, ctx.settings.custom_cards)),
-            yo3_skin::setting_group("House rules", vec![
-                self.destiny_draw_view(),
-                self.revival_view(),
-                self.defense_summons_view(),
-                self.debug_duels_view(),
-                yo3_skin::setting_tip("Banlist", "One of your own banlists, picked in the game's Edit Deck → Change Regulations, replaces it for your duels against the computer. From the next PLAY.",
-                    if home.banlist.is_none() { UNREAD } else if playing { "Change it while the game is closed." } else { "Your own server checks decks against it." }, Some(banlist), None),
+            yo3_skin::setting_group("Card pool", pool),
+            yo3_skin::setting_group("Your server", vec![
+                yo3_skin::setting("Everything else", "House rules such as Destiny Draw, the NPCs' language model, unlocking every card, backups, events and news.", Some(manage), None),
             ]),
-            self.minds.group().map(Message::Minds),
             yo3_skin::setting_group("Your data", vec![
-                yo3_skin::setting("Backups", "One from each of your server's last starts.",
+                yo3_skin::setting("Backups", "Made at each start of your server and while it runs.",
                     Some(row![yo3_skin::icon_button(Icon::Folder, Some(Message::OpenData), "Open the data folder", false),
-                        yo3_skin::icon_button(Icon::History, (!playing).then_some(Message::Restore), "Restore a backup", false),
-                        pill("Back up now", self.busy.is_none().then_some(Message::BackUp), Kind::Secondary, 140, 32)].spacing(4).align_y(Center).into()), None),
+                        yo3_skin::icon_button(Icon::History, (!playing).then_some(Message::Restore), "Restore a backup", false)].spacing(4).align_y(Center).into()), None),
                 yo3_skin::setting_tip("EDOPro decks", "Import an EDOPro deck (.ydk) into the game's Load Deck, save one of yours for EDOPro, or rename or delete one: the game follows at your next PLAY. Cards your server doesn't have are left out.", "Bring decks in, or save yours for EDOPro.",
                     Some(self.list_control(self.decks.len(), "deck", "decks", self.show_decks, Message::ShowDecks, Message::ImportDeck)), self.deck_lines(playing)),
                 yo3_skin::setting_tip("Your banlists", BANLISTS_TIP, "For your duels against the computer.",
                     Some(self.list_control(self.banlists.len(), "banlist", "banlists", self.show_banlists, Message::ShowBanlists, Message::ImportBanlist)), self.banlist_lines()),
-                yo3_skin::setting_tip("Unlock all cards", "In every artwork, for every player of your own server: once, and again only for cards an update adds.", "Three of every card.",
-                    Some(self.unlock_control()), None),
                 yo3_skin::setting("Reset", "Start your collection, decks, duel record and server settings again.",
                     Some(pill("Reset…", (self.busy.is_none() && !playing).then_some(Message::ResetData(false)), Kind::Secondary, 120, 32)), None),
             ]),
@@ -1479,25 +1222,8 @@ impl State {
     }
 }
 
-/// A count with thousands separated by commas (5,030), as the game writes them.
-fn grouped(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, d) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(d);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn counts_are_grouped_by_thousands() {
-        assert_eq!([0, 999, 1_000, 5_030, 1_234_567].map(super::grouped), ["0", "999", "1,000", "5,030", "1,234,567"]);
-    }
 
     use super::*;
 
@@ -1715,68 +1441,6 @@ mod tests {
     }
 
     #[test]
-    fn the_destiny_draw_switch_follows_the_servers_answer_and_needs_no_restart() {
-        let mut ctx = ctx();
-        let mut state = State::new(&ctx, Section::Singleplayer);
-        assert_eq!(state.destiny, None, "unread until the server answers");
-        let _ = state.update(Message::DestinyRead(Ok(false)), &mut ctx, true);
-        assert_eq!(state.destiny, Some(false));
-        let _ = state.update(Message::DestinySet(true, Ok(true)), &mut ctx, true);
-        assert_eq!(state.destiny, Some(true));
-        assert!(state.note.as_ref().is_some_and(|n| n.good && !n.sentence.contains("RESTART")), "it starts at the next duel, with the game open too");
-        let _ = state.update(Message::DestinySet(true, Ok(false)), &mut ctx, false);
-        assert!(state.note.as_ref().is_some_and(|n| !n.good), "a server that didn't take it is an error");
-        let _ = state.update(Message::DestinyRead(Err("x".into())), &mut ctx, false);
-        assert_eq!(state.destiny, None);
-    }
-
-    #[test]
-    fn the_defense_summons_switch_follows_the_servers_answer_and_needs_no_restart() {
-        let mut ctx = ctx();
-        let mut state = State::new(&ctx, Section::Singleplayer);
-        assert_eq!(state.defense, None, "unread until the server answers");
-        let _ = state.update(Message::DefenseRead(Ok(false)), &mut ctx, true);
-        assert_eq!(state.defense, Some(false));
-        let _ = state.update(Message::DefenseSet(true, Ok(true)), &mut ctx, true);
-        assert_eq!(state.defense, Some(true));
-        assert!(state.note.as_ref().is_some_and(|n| n.good && !n.sentence.contains("RESTART")), "it starts at the next duel, with the game open too");
-        let _ = state.update(Message::DefenseSet(true, Ok(false)), &mut ctx, false);
-        assert!(state.note.as_ref().is_some_and(|n| !n.good), "a server that didn't take it is an error");
-        let _ = state.update(Message::DefenseRead(Err("x".into())), &mut ctx, false);
-        assert_eq!(state.defense, None);
-    }
-
-    #[test]
-    fn the_debug_duels_switch_follows_the_servers_answer_and_needs_no_restart() {
-        let mut ctx = ctx();
-        let mut state = State::new(&ctx, Section::Singleplayer);
-        assert_eq!(state.debug, None, "unread until the server answers");
-        let _ = state.update(Message::DebugRead(Ok(false)), &mut ctx, true);
-        let _ = state.update(Message::DebugSet(true, Ok(true)), &mut ctx, true);
-        assert_eq!(state.debug, Some(true));
-        assert!(state.note.as_ref().is_some_and(|n| n.good && n.sentence.contains("!dev help")), "it says how to start");
-        let _ = state.update(Message::DebugSet(true, Ok(false)), &mut ctx, false);
-        assert!(state.note.as_ref().is_some_and(|n| !n.good), "a server that didn't take it is an error");
-    }
-
-    #[test]
-    fn the_revival_choice_follows_the_servers_answer_and_needs_no_restart() {
-        assert_eq!(REVIVAL_CHOICES.map(|c| c.value), yo3_server::engine::Revival::NAMES, "the server's three levels, in its order");
-        let mut ctx = ctx();
-        let mut state = State::new(&ctx, Section::Singleplayer);
-        assert_eq!(state.revival, None, "unread until the server answers");
-        let _ = state.update(Message::RevivalRead(Ok("official".into())), &mut ctx, true);
-        assert_eq!(state.revival.as_deref(), Some("official"));
-        let _ = state.update(Message::RevivalSet(Ok("graveyard-is-graveyard".into())), &mut ctx, true);
-        assert_eq!(state.revival.as_deref(), Some("graveyard-is-graveyard"));
-        assert!(state.note.as_ref().is_some_and(|n| n.good && n.sentence.contains("Anime: any revival") && !n.sentence.contains("RESTART")), "it starts at the next duel");
-        let _ = state.update(Message::RevivalSet(Err("x".into())), &mut ctx, false);
-        assert!(state.note.as_ref().is_some_and(|n| !n.good));
-        let _ = state.update(Message::RevivalRead(Err("x".into())), &mut ctx, false);
-        assert_eq!(state.revival, None);
-    }
-
-    #[test]
     fn a_deck_is_renamed_in_its_line_and_deleted_after_a_question() {
         let mut ctx = ctx();
         let mut state = State::new(&ctx, Section::Singleplayer);
@@ -1863,7 +1527,7 @@ mod tests {
     fn a_question_before_an_act_is_a_dialog_and_lists_fold_under_their_rows() {
         let mut ctx = ctx();
         let mut state = State::new(&ctx, Section::Singleplayer);
-        for ask in [Message::ResetData(false), Message::UnlockAsk(true), Message::ResetGame(None), Message::DeleteBanlistAsk(Some("My Goat".into()))] {
+        for ask in [Message::ResetData(false), Message::ResetGame(None), Message::DeleteBanlistAsk(Some("My Goat".into()))] {
             let _ = state.update(ask.clone(), &mut ctx, false);
             assert!(state.has_dialog() && state.confirm_dialog().is_some(), "{ask:?} asks in a dialog");
             // Cancel, the × and Escape all send this.

@@ -5,7 +5,7 @@ the duel's chat, and answer what the player types there. It is all off by defaul
 whenever the model is slow, wrong, unreachable or over its limits, the bot plays and the NPC's lines file speaks, so a
 duel never waits on a provider.
 
-This page is for hosts: Singleplayer in Desktop (your own server, Open to friends included) and hosted servers through
+This page is for hosts: Singleplayer in Desktop (your own server, Open to LAN included) and hosted servers through
 the staff dashboard. The commands behind it are in the [command-line reference](guide.md#npc-minds-the-language-model-provider).
 
 **Contents**
@@ -52,10 +52,10 @@ model such as qwen3 otherwise spends tens of seconds thinking first.
 
 ## Add the provider
 
-- **Desktop:** Settings → Singleplayer → **NPCs** → **Language model**: **Add…**, pick the service, fill it in,
-  **Save**; the list then holds it, to pick or **Edit…** ([Desktop guide](launcher.md#npc-minds)).
-- **A hosted server:** the [command line](guide.md#npc-minds-the-language-model-provider); the staff dashboard's **NPC
-  language model** page sets the provider in use ([dashboard](dashboard.md)).
+- **In the browser:** the **NPC language model** page of your server: **Add**, pick the service, fill it in, **Save and
+  use**; the list then holds it, to pick or edit ([dashboard](dashboard.md)). For your own server, **Manage your server**
+  in YO3 Revival opens it.
+- **In a terminal:** the [command line](guide.md#npc-minds-the-language-model-provider).
 
 What a provider takes:
 
@@ -157,7 +157,7 @@ own style of play, not for a harder opponent.
 
 **Our recommendation for Plays as the character: Claude Haiku 5.5.** It answered every move inside the default limits,
 in about 3 seconds, for 2 cents a duel. DeepSeek Flash is a good alternative if you raise **One move** to 60 seconds and
-**One turn** to 300 (Settings → Singleplayer → NPCs → Limits, or `npc-llm-seconds` and `npc-llm-turn-seconds`).
+**One turn** to 300 (the NPC language model page's Limits, or `npc-llm-seconds` and `npc-llm-turn-seconds`).
 Use Opus 5.5 if you want the strongest play we have measured and the dollar a duel is worth it to you; avoid
 deepseek-v4-pro here. For the guided modes the advice above stands.
 

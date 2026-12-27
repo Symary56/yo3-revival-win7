@@ -326,7 +326,7 @@ one looks wrong, [report it](launcher.md#logs-and-support) with the card and the
 ## Destiny Draw
 
 Once per duel, when you are in danger at the start of your Draw Phase, you may draw one of your **Destiny cards** instead of
-the Deck's top card. Off by default: playing alone, turn on **Destiny Draw** in Desktop's Settings → Singleplayer → Cards (your
+the Deck's top card. Off by default: playing alone, turn on **Destiny Draw** in your server's page (**Manage your server** in YO3 Revival, then Settings; your
 own server's `destiny-draw` setting, no restart: it starts at your next duel); a host of a server sets `destiny-draw` to `on`
 ([the setting](guide.md#live-settings)). It works the same against the computer and between players, but never in events or
 the Ultimate Match. In a tag duel each of you has your own, once: your own Destiny cards, at your own turns.

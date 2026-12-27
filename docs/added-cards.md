@@ -478,7 +478,7 @@ cards for players (the Edit Deck mark below).
   already refused, and a collection title counts the cards a player holds, which the switches don't take away.
 - **The rules engine** loads the anime data while an Episodes group or `anime-effects` is on; with `anime-effects` off
   the game's cards keep their own effects (`YO3_ANIME_EFFECTS=0`, in the engine's identity).
-- **Desktop** shows the five as Settings → Singleplayer → Cards ([launcher](launcher.md#card-switches)), the staff
+- **Desktop** shows the five as Settings → Singleplayer → Card pool ([launcher](launcher.md#card-switches)), the staff
   dashboard as its Cards group.
 - **Telling people.** Turning a group off answers the host with how many players hold a saved deck with cards that
   leave play ("2 players have 3 saved decks with cards that leave play: Select Deck refuses them…"). An EDOPro import

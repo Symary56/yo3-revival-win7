@@ -5,7 +5,7 @@ use crate::Settings;
 /// Settings with dedicated controls, or paths owned by the app so process attachment and log export keep working.
 pub fn managed(name: &str) -> Option<&'static str> {
     match name {
-        "bind" | "auth-port" | "advertise" => Some("Set in Open to friends → Options."),
+        "bind" | "auth-port" | "advertise" => Some("Set beside Open to LAN, under Change."),
         "data-dir" | "players" => Some("Managed by the app: Settings → Singleplayer opens the data folder."),
         "game-dir" => Some("Set in Settings → Game."),
         "regulation" => Some("Set in Settings → Singleplayer → Banlist."),

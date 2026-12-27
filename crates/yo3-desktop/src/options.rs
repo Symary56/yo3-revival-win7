@@ -1,4 +1,4 @@
-//! The launcher's Settings (#31) and Open to friends' options (#37), one change at a time: each is checked, saved in
+//! The launcher's Settings (#31) and Open to LAN's options (#37), one change at a time: each is checked, saved in
 //! `launcher.db`, and read again at the next Play or server start, so none needs a restart of the launcher.
 use std::path::Path;
 use anyhow::ensure;
@@ -30,11 +30,11 @@ pub enum Change {
     AutoUpdates(bool),
     /// The Custom card pool: the player's latest own mix (Settings → Singleplayer).
     CustomCards(yo3_data::added::Switches),
-    /// Open to friends: your server's port (`listen_port`), for you and friends.
+    /// Open to LAN: your server's port (`listen_port`), for you and friends.
     HostPort(u16),
-    /// Open to friends: the address friends dial ("" for this PC's network address).
+    /// Open to LAN: the address friends dial ("" for this PC's network address).
     HostShare(String),
-    /// Open to friends: the address the server listens on ("0.0.0.0" for every interface) and its interface.
+    /// Open to LAN: the address the server listens on ("0.0.0.0" for every interface) and its interface.
     HostBind(String, Option<String>),
 }
 
@@ -62,7 +62,7 @@ impl Change {
             Change::DestinyMovie(on) => settings.destiny_movie = *on,
             Change::AutoUpdates(on) => settings.auto_updates = *on,
             Change::CustomCards(mix) => settings.custom_cards = Some(*mix),
-            // Open to friends' port is your own server's (`listen_port`): one server, one port.
+            // Open to LAN's port is your own server's (`listen_port`): one server, one port.
             Change::HostPort(port) => {
                 ensure!(*port >= 1024, "Choose a port from 1024 to 65535.");
                 settings.listen_port = *port;
@@ -70,7 +70,7 @@ impl Change {
             Change::HostShare(value) => {
                 let value = value.trim();
                 if !value.is_empty() {
-                    ensure!(!value.contains(':') || value.parse::<std::net::IpAddr>().is_ok(), "Type the address without a port: the port is set below.");
+                    ensure!(!value.contains(':') || value.parse::<std::net::IpAddr>().is_ok(), "Type the address without the port.");
                     let (_, name) = crate::server_address(value).map_err(|_| anyhow::anyhow!("Type a name or an IP address, like play.example.com or 203.0.113.7."))?;
                     let own = name.eq_ignore_ascii_case("localhost") || name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified());
                     ensure!(!own, "Friends can't reach this computer's own loopback address: type its network address.");

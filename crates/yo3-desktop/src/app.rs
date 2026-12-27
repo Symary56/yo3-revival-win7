@@ -293,6 +293,11 @@ impl App {
     fn update_inner(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Home(home::Message::SetUp) => return self.open_setup(setup::Step::Game),
+            // Opened from Settings, so said there: the main screen's toast is hidden under it.
+            Message::Home(home::Message::Managed(Err(error))) if self.settings.is_some() => {
+                let _ = self.home.update(home::Message::Managed(Ok(())), &mut self.ctx);
+                if let Some(settings) = &mut self.settings { settings.fail(&self.ctx, &error) }
+            }
             Message::Home(home::Message::Repair) => self.dialog = Some(Dialog::Repair),
             // A server needs a newer launcher: What's new (with Restart to install) when the update is known.
             Message::Home(home::Message::Releases) => match self.updater.remedy() {
@@ -453,9 +458,11 @@ impl App {
             Message::Copy(text) => return iced::clipboard::write(text),
             Message::Host(host::Message::Copy(text)) => return self.update(Message::Copy(text)),
             Message::Host(host::Message::Help(topic)) => return self.update(Message::OpenHelp(Some(topic))),
-            Message::Host(host::Message::Close) => self.dialog = None,
+            // Who is online is on the first page of your server's page.
+            Message::Host(host::Message::Players) => return self.update(Message::Home(home::Message::Manage)),
             Message::Host(message) => {
-                // Options opens its dialog over the main screen.
+                if matches!(message, host::Message::Close) { self.dialog = None }
+                // Change opens its dialog over the main screen.
                 if matches!(message, host::Message::Options) { self.dialog = Some(Dialog::Host) }
                 return self.host.update(message, &mut self.ctx).map(Message::Host);
             }
@@ -665,6 +672,7 @@ impl App {
                 Task::none()
             }
             settings::Message::Account(message) => self.home.update(home::Message::Multi(message), &mut self.ctx).map(Message::Home),
+            settings::Message::Manage => self.home.update(home::Message::Manage, &mut self.ctx).map(Message::Home),
             settings::Message::Restore => { self.dialog = Some(Dialog::Backups); Task::none() }
             settings::Message::ShowUpdate => { self.dialog = Some(Dialog::WhatsNew); Task::none() }
             settings::Message::Open(url) => self.update(Message::OpenLink(url)),
@@ -816,10 +824,10 @@ impl App {
                 .push(yo3_skin::hint(yo3_skin::link(words, Message::ShowPictures, true), "Downloading from ProjectIgnis: open Card pictures"));
         }
         if self.host.hosted.is_some() {
-            // Open to friends while the launcher is open: the footer says so and shows Your own server.
+            // Open to LAN while the launcher is open: the footer says so and shows Your own server.
             let online = self.host.friends_online(&self.ctx.settings.player_name);
             middle = middle.push(container(Space::new().width(9).height(9)).style(|_| dot(color::GOOD)))
-                .push(yo3_skin::link(format!("Open to friends · {online} online"), Message::Home(home::Message::Tab(home::Tab::Single)), true));
+                .push(yo3_skin::link(format!("Open to LAN · {online} online"), Message::Home(home::Message::Tab(home::Tab::Single)), true));
         }
         let mut right = row![yo3_skin::dock_button(Icon::Help, "Help", Message::OpenContact, matches!(self.dialog, Some(Dialog::Contact)))].spacing(8).align_y(Center);
         if self.setup.is_none() {
@@ -844,7 +852,7 @@ impl App {
         match which {
             Dialog::Help => self.help.view().map(Message::Help),
             Dialog::Report => self.report_dialog(),
-            Dialog::Host => self.host.options().map(Message::Host),
+            Dialog::Host => self.host.options(&self.ctx.settings, &self.ctx.settings.player_name, self.home.playing()).map(Message::Host),
             Dialog::Foreign => self.foreign_dialog(),
             Dialog::WhatsNew => self.whats_new(),
             Dialog::ConfirmRestart => short("Restart to install?", None, "Your server is open to friends: restarting stops it. Open it to them again after the update.".into(),

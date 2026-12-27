@@ -15,6 +15,15 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 ## Unreleased
 
+- **Open to LAN** is the new name of Open to friends, and it is simpler: one **Network** list says where friends join from (all your
+  networks, only your VPN, or the internet) instead of two address settings. You can change it while your server is open. Kick, Ban
+  and your server's name moved to your server's page: click the friends online to get there.
+- **Your server's options are now all in one place, its page in the browser** (**Manage your server**, on the main screen and in
+  Settings, under Singleplayer): Destiny Draw, the revival rule, face-up Defense summons, debug duels, Unlock all cards, Back up now
+  and the NPCs' language model. What you had set is kept. The launcher keeps the card pool, the banlist, your decks, Restore and Reset.
+- **The dashboard can keep several language models** for NPCs and switch between them: pick, add, copy or remove one, search a
+  service's models, and see why one stopped answering. Hosted servers get this too.
+- **Unlock all cards in the dashboard**, under Settings, Cards, for admins.
 - **Fixed:** the banlist or server name you set on your server's page went back to the launcher's own choice at the next start.
   Your server now keeps them, and the launcher shows and changes the same ones. What you had chosen in the launcher is kept.
 - **Fixed:** changing an option in the launcher while your server was stopped could put a banlist you added yourself back to Revival

@@ -66,7 +66,7 @@ storage. Select the complete installation with `--game-dir` and retry; keep exis
 | `--config`                  | The [server file](#the-server-file) (beta); default `server.toml` in the current folder when it is there |
 | `--owned`                   | The launcher's own server (Singleplayer): standard input stays open while the launcher lives; once it closes, the server stops after nobody has played for `--owned-idle` seconds (default 120)|
 
-Desktop listens on `127.0.0.1` while no sharing address is saved, even when **Listen on** is all interfaces.
+Desktop listens on `127.0.0.1` until you turn **Open to LAN** on.
 
 The banlist, a duel's LP and clocks, the news and the account rules are [live settings](#live-settings), not flags.
 Other duel-testing flags and diagnostic paths are listed by `--help`; see [duel diagnostics](development.md#duel-diagnostics).
@@ -167,7 +167,7 @@ the files, so a running server is not touched.
 
 ## NPC minds: the language-model provider
 
-Since #120 (v0.1.46 (2026-12-07)). Desktop sets up your own server's provider and these settings in Settings → Singleplayer → NPCs ([guide](launcher.md#npc-minds)). A hosted server's admins use the dashboard's NPC language model page ([guide](dashboard.md)). NPCs can play and speak with a language model (#117): one OpenAI-compatible endpoint for the
+Since #120 (v0.1.46 (2026-12-07)). A server's admins set up the provider and these settings in its dashboard's NPC language model page ([guide](dashboard.md)); your own server's opens from YO3 Revival's Manage your server. NPCs can play and speak with a language model (#117): one OpenAI-compatible endpoint for the
 whole server at a time, from a list of providers (#130): `openai`, `anthropic`, `gemini`, `openrouter` (each at its own
 address) and `compatible` (Ollama, LM Studio, llama.cpp's server, vLLM and the like, at a URL). The list starts with one
 of each, none used; any number can be added. Each keeps a name, its service, its URL (a compatible one's), its model
@@ -689,7 +689,7 @@ There is no stock-client/IP-auth fallback, browser `/join` setup or INI download
 - **Firewall/router/VPN:** manage these outside Revival. Check the address from a friend's PC; a successful host-local
   test does not prove remote reachability.
 
-Invite links (`yo3revival://server?address=…&identity=…`, from Desktop's Open to friends or `yo3-server share`) carry
+Invite links (`yo3revival://server?address=…&identity=…`, from Desktop's Open to LAN or `yo3-server share`) carry
 the address and the identity; players then sign in with a password account, in Desktop or with the play script's
 `--sign-in`. Its profile, like a key profile and its adjacent public certificate, pins the host's identity. Accounts sharing a router keep separate
 identities.

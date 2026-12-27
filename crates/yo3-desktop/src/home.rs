@@ -205,7 +205,7 @@ pub enum Message {
     ForceClose(u64),
     /// The grace period after the game exited is over (its generation).
     GraceOver(u64),
-    /// Handled by the window: the "Open to friends" part of Your own server (`host`).
+    /// Handled by the window: the "Open to LAN" part of Your own server (`host`).
     Friends(crate::host::Message),
     ServerStopped(Result<(), String>),
     /// Manage your server: its dashboard opens in the browser.
@@ -887,7 +887,7 @@ impl State {
         } else { tick }
     }
 
-    /// `friends`: the "Open to friends" part of Your own server (the window's `host`).
+    /// `friends`: the "Open to LAN" part of Your own server (the window's `host`).
     pub fn view<'a>(&'a self, ctx: &'a Ctx, friends: Element<'a, Message>) -> Element<'a, Message> {
         let playing = self.playing();
         let busy = Play::of(&self.game).busy(self.launching_since());
@@ -912,6 +912,9 @@ impl State {
         // Notices float as a toast in the corner (the window lays it out); those about both tabs are behind the bell.
         page.push(panels).into()
     }
+
+    /// Your server's page is being opened (Manage your server, here or in Settings).
+    pub fn managing(&self) -> bool { self.managing }
 
     fn singleplayer<'a>(&'a self, friends: Element<'a, Message>) -> Element<'a, Message> {
         let play = Play::of(&self.game);

@@ -32,7 +32,6 @@ pub mod words;
 pub mod hosting;
 pub mod pictures;
 pub mod anime_cards;
-pub mod npc_minds;
 pub mod news;
 pub mod notifications;
 pub mod pointer;
@@ -71,17 +70,17 @@ pub struct Settings {
     pub wine_binary: String,
     /// Your servers' log level: "" or `options::DETAILED`.
     pub log_level: String,
-    /// Host for friends' own port before v0.1.42, when it was a second server: unused since Open to friends opens your
+    /// Host for friends' own port before v0.1.42, when it was a second server: unused since Open to LAN opens your
     /// own server, on `listen_port`. Kept so older launcher.db rows still read.
     pub host_port: u16,
-    /// Open to friends: the address friends dial ("" for this PC's network address).
+    /// Open to LAN: the address friends dial ("" for this PC's network address).
     pub host_share: String,
-    /// Open to friends: the server's name kept here until v0.1.79, handed over the same way; empty since then.
+    /// Open to LAN: the server's name kept here until v0.1.79, handed over the same way; empty since then.
     pub host_name: String,
-    /// Open to friends: the address your server listens on, "0.0.0.0" (every interface) by default, else one of this
+    /// Open to LAN: the address your server listens on, "0.0.0.0" (every interface) by default, else one of this
     /// PC's addresses (`hosting::listen_choices`).
     pub host_bind: String,
-    /// Open to friends: the interface `host_bind` belongs to, when it is one interface's address; its address may
+    /// Open to LAN: the interface `host_bind` belongs to, when it is one interface's address; its address may
     /// change (DHCP), and the server then listens on the interface's new one, never on every interface.
     pub host_bind_interface: Option<String>,
     /// When a game breaks, its logs go to the server it played on, for the host (problem reports). Asked in setup; on
@@ -324,11 +323,6 @@ impl Runtime {
     }
 }
 
-/// Unlock all cards' numbers (`Backend::collection`): your player's cards out of every card (each artwork counted), how
-/// many an unlock would give now, and whether every player's cards were unlocked before.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Collection { pub owned: u64, pub total: u64, pub new: u64, pub unlocked: bool }
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Readiness { Ready, GameProblem(String), ComponentProblem(String), ValidationProblem(String) }
 /// The names, sizes and times of every file under `dir`, hashed: what changes when a file there is added, removed or
@@ -472,31 +466,6 @@ impl Backend {
         let live = self.live(settings).context("Start your server first.")?;
         api::call(&live, &op).map_err(anyhow::Error::msg)
     }
-    /// Unlock all cards on your own server, once for every card (Settings → Singleplayer → Your data): every artwork of every card, topped up to
-    /// three copies, for every player. Asked of the running server, else done in its stopped data folder under its lock
-    /// (the account it would make at its first start made first, so a new player gets them too). The server's sentence.
-    pub fn unlock_cards(&self, settings: &Settings) -> anyhow::Result<String> {
-        let op = Op::UnlockCards { player: None };
-        let done = match self.live(settings) {
-            Some(live) => api::call(&live, &op).map_err(anyhow::Error::msg)?,
-            None => {
-                let data = self.data_dir(settings);
-                let game = PathBuf::from(&settings.game_dir);
-                let _lock = yo3_server::store::lock(&data)?;
-                yo3_server::store::initialize(&data)?;
-                yo3_server::store::interrupt_effects(&data)?;
-                let mut directory = yo3_server::accounts::Directory::open(vec![], &data.join("accounts.json"))?;
-                if directory.entries().next().is_none() { directory.add_account(std::slice::from_ref(&settings.player_name)).map_err(anyhow::Error::msg)?; }
-                let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), self.server_banlists(settings))?;
-                let offline = api::Api::new(Arc::new(Mutex::new(directory)), Arc::new(live), Some(data), game, "offline");
-                offline.apply_request(&op, "Desktop", "offline", None, &yo3_server::logins::new_token()).map_err(anyhow::Error::msg)?
-            }
-        };
-        Ok(match done["added"].as_u64().unwrap_or(0) {
-            0 => "Every card was already unlocked.".to_owned(),
-            added => format!("Every card is unlocked: {added} cards added."),
-        })
-    }
     /// An operation on your own server: asked of the running server, else done in its stopped data folder (under its lock
     /// when it changes something).
     fn own_server(&self, settings: &Settings, op: &Op) -> anyhow::Result<Value> {
@@ -583,24 +552,6 @@ impl Backend {
         let done = self.player_banlist(settings, serde_json::json!({ "op": "banlist_delete", "name": name }))?;
         Ok(done["message"].as_str().unwrap_or("Deleted.").to_owned())
     }
-    /// What Unlock all cards shows (Settings → Singleplayer → Your data): how many cards (each artwork) your player holds,
-    /// starting cards included, out of every card, and how many an unlock would give now (all of them before the first
-    /// unlock, then only those an update added). Asked of the running server, else read from its stopped data folder.
-    pub fn collection(&self, settings: &Settings) -> anyhow::Result<Collection> {
-        let op = Op::Collection { player: Some(settings.player_name.clone()) };
-        let read = match self.live(settings) {
-            Some(live) => api::call(&live, &op).map_err(anyhow::Error::msg)?,
-            None => {
-                let data = self.data_dir(settings);
-                let directory = yo3_server::accounts::Directory::open(vec![], &data.join("accounts.json"))?;
-                let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), vec![])?;
-                let offline = api::Api::new(Arc::new(Mutex::new(directory)), Arc::new(live), None, PathBuf::from(&settings.game_dir), "offline");
-                offline.apply(&op, "Desktop").map_err(anyhow::Error::msg)?
-            }
-        };
-        let n = |k: &str| read[k].as_u64().unwrap_or(0);
-        Ok(Collection { owned: n("owned"), total: n("total"), new: n("new"), unlocked: read["unlocked"].as_bool().unwrap_or(false) })
-    }
     pub fn start_server(&self, settings: &Settings) -> anyhow::Result<Value> {
         let mut owned = self.server.lock().unwrap();
         self.check_server_resources()?;
@@ -610,11 +561,11 @@ impl Backend {
         // another Revival with its own data) or another program. Starting would only fail to bind, with a vaguer error.
         ensure!(!local_port_answers(settings.listen_port), "TCP port {} is already used by another program, such as a \
             Scripts server (run.cmd / run.sh) or another YO3 Revival with a different data folder. Stop it, or choose \
-            another port under Open to friends → Options.",
+            another port beside Open to LAN (Change).",
             settings.listen_port);
         validate_game(Path::new(&settings.game_dir))?;
         let (_, name) = server_address(&settings.host_address)?;
-        // Open to friends (`hosting`): the address they reach, and their names in its certificate; else this PC's own.
+        // Open to LAN (`hosting`): the address they reach, and their names in its certificate; else this PC's own.
         let open = self.open_bind(settings)?;
         let bind = match &open { Some((bind, _)) => *bind, None => network::effective_bind(settings, network::resolve_bind(settings, &network::bindings()?)?) };
         ensure!(settings.listen_port > 0, "Port must be between 1 and 65535.");
@@ -687,7 +638,7 @@ impl Backend {
             .env("YO3_ENGINE_DIR", &self.runtime.engine).env("YO3_ENGINE", &self.runtime.engine_program).env("NO_COLOR", "1").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         if !settings.server_options.contains_key("http-port") { cmd.args(["--http-port", "0"]); }
         if !settings.server_options.contains_key("no-packet-log") { cmd.arg("--no-packet-log"); }
-        // Open to friends: their chat lines and names stay out of the session logs (#39).
+        // Open to LAN: their chat lines and names stay out of the session logs (#39).
         if self.open_to_friends() { cmd.arg("--no-packet-trace"); }
         // Settings → Advanced → Detailed logs: the server's own tracing filter, from its next start.
         if options::detailed(settings) { cmd.env("RUST_LOG", "debug"); }
