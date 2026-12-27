@@ -14,8 +14,6 @@ pub enum Change {
     Resolution(String),
     /// Open the game without the launcher (direct start).
     DirectStart(bool),
-    /// Singleplayer's banlist: "" for the server's default, else a regulation id or name.
-    Banlist(String),
     /// Linux: the Wine prefix ("" for Wine's default).
     WinePrefix(String),
     /// Linux: the Wine program ("" for `wine` on the PATH).
@@ -36,8 +34,6 @@ pub enum Change {
     HostPort(u16),
     /// Open to friends: the address friends dial ("" for this PC's network address).
     HostShare(String),
-    /// Open to friends: the server's name, as friends see it in their list.
-    HostName(String),
     /// Open to friends: the address the server listens on ("0.0.0.0" for every interface) and its interface.
     HostBind(String, Option<String>),
 }
@@ -50,15 +46,6 @@ impl Change {
                 settings.resolution = value.parse::<yo3_launcher::resolution::Resolution>().map_err(|_| anyhow::anyhow!("Choose one of the screen sizes."))?.to_string();
             }
             Change::DirectStart(on) => settings.direct_start = *on,
-            Change::Banlist(value) => {
-                let value = value.trim().to_string();
-                let id = value.parse::<u32>().ok();
-                ensure!(value.is_empty() || id.is_some_and(|id| (1..=255).contains(&id))
-                    || (id.is_none() && value.len() <= 64 && value.starts_with(|c: char| c.is_ascii_alphanumeric())
-                        && value.chars().all(|c| c.is_ascii_alphanumeric() || " /.-()".contains(c))),
-                    "Choose one of the game's banlists.");
-                settings.banlist = value;
-            }
             Change::WinePrefix(value) => {
                 let value = value.trim();
                 ensure!(value.is_empty() || Path::new(value).join("drive_c").is_dir(), "That folder isn't a Wine prefix: it has no drive_c folder.");
@@ -95,11 +82,6 @@ impl Change {
                 ensure!(!ip.is_loopback(), "Friends can't reach this computer's own loopback address: choose a network address.");
                 settings.host_bind = ip.to_string();
                 settings.host_bind_interface = if ip.is_unspecified() { None } else { interface.clone() };
-            }
-            Change::HostName(value) => {
-                let value: String = value.trim().into();
-                ensure!((1..=32).contains(&value.chars().count()) && !value.chars().any(char::is_control), "A server name has 1 to 32 characters.");
-                settings.host_name = value;
             }
         }
         Ok(())
@@ -154,14 +136,6 @@ mod tests {
     }
 
     #[test]
-    fn the_banlist_takes_an_id_a_name_or_the_default() {
-        assert_eq!(saved(Change::Banlist(" 4 ".into())).unwrap().banlist, "4");
-        assert_eq!(saved(Change::Banlist("Season 13".into())).unwrap().banlist, "Season 13");
-        assert_eq!(saved(Change::Banlist("".into())).unwrap().banlist, "");
-        for bad in ["0", "256", "--regulation", "a\"b"] { assert!(saved(Change::Banlist(bad.into())).is_err(), "{bad}") }
-    }
-
-    #[test]
     fn the_wine_prefix_must_be_a_prefix_and_the_wine_program_must_exist() {
         let dir = root();
         assert!(saved(Change::WinePrefix(dir.to_string_lossy().into())).is_err(), "no drive_c");
@@ -195,8 +169,5 @@ mod tests {
         assert!(saved(Change::HostBind("127.0.0.1".into(), None)).is_err(), "friends can't reach loopback");
         assert!(saved(Change::HostBind("nope".into(), None)).is_err());
         for bad in ["localhost", "127.0.0.1", "0.0.0.0", "a/b", "play.example.com:7443"] { assert!(saved(Change::HostShare(bad.into())).is_err(), "{bad}") }
-        assert_eq!(saved(Change::HostName(" Friday duels ".into())).unwrap().host_name, "Friday duels");
-        assert!(saved(Change::HostName("".into())).is_err());
-        assert!(saved(Change::HostName("x".repeat(33))).is_err());
     }
 }

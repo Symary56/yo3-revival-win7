@@ -58,7 +58,8 @@ pub struct Settings {
     pub local_account: String,
     /// The connection DLL's higher resolution ("" or "off", "auto", "WIDTHxHEIGHT"); see yo3_launcher::resolution.
     pub resolution: String,
-    /// The server's banlist: "" for Revival Season, else a regulation id or a name kept from an older `--regulation` flag.
+    /// The banlist chosen here until v0.1.79, or an older `--regulation` flag, still to hand to your server
+    /// (`Backend::hand_over`); empty since then: the server's own setting is the only one.
     pub banlist: String,
     /// The setup wizard was finished (#28); until then the launcher opens on it.
     pub setup_complete: bool,
@@ -75,7 +76,7 @@ pub struct Settings {
     pub host_port: u16,
     /// Open to friends: the address friends dial ("" for this PC's network address).
     pub host_share: String,
-    /// Open to friends: the server's name in friends' lists ("" for the default).
+    /// Open to friends: the server's name kept here until v0.1.79, handed over the same way; empty since then.
     pub host_name: String,
     /// Open to friends: the address your server listens on, "0.0.0.0" (every interface) by default, else one of this
     /// PC's addresses (`hosting::listen_choices`).
@@ -239,11 +240,6 @@ impl LauncherDb {
     /// The higher resolution for the next Play, stored in its normal form ("off", "auto" or "WIDTHxHEIGHT").
     pub fn save_resolution(&self, value: &str) -> anyhow::Result<String> {
         Ok(self.change(&options::Change::Resolution(value.into()))?.resolution)
-    }
-    /// The banlist for the next server start: "" for the server's default, else a regulation id (1-255) or a name
-    /// (letters, digits, spaces and "/.-()"); the server checks it against the game's lists when it starts.
-    pub fn save_banlist(&self, value: &str) -> anyhow::Result<String> {
-        Ok(self.change(&options::Change::Banlist(value.into()))?.banlist)
     }
     /// The Multiplayer servers the player added or played on.
     pub fn remote_servers(&self) -> anyhow::Result<Vec<multiplayer::Server>> {
@@ -491,7 +487,7 @@ impl Backend {
                 yo3_server::store::interrupt_effects(&data)?;
                 let mut directory = yo3_server::accounts::Directory::open(vec![], &data.join("accounts.json"))?;
                 if directory.entries().next().is_none() { directory.add_account(std::slice::from_ref(&settings.player_name)).map_err(anyhow::Error::msg)?; }
-                let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), banlists(&game))?;
+                let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), self.server_banlists(settings))?;
                 let offline = api::Api::new(Arc::new(Mutex::new(directory)), Arc::new(live), Some(data), game, "offline");
                 offline.apply_request(&op, "Desktop", "offline", None, &yo3_server::logins::new_token()).map_err(anyhow::Error::msg)?
             }
@@ -510,7 +506,7 @@ impl Backend {
         let _lock = if op.changes() { Some(yo3_server::store::lock(&data)?) } else { None };
         if op.changes() { yo3_server::store::initialize(&data)?; yo3_server::store::interrupt_effects(&data)?; }
         let directory = yo3_server::accounts::Directory::open(vec![], &data.join("accounts.json"))?;
-        let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), banlists(&game))?;
+        let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), self.server_banlists(settings))?;
         let offline = api::Api::new(Arc::new(Mutex::new(directory)), Arc::new(live), op.changes().then(|| data.clone()), game, "offline");
         if op.changes() { offline.apply_request(op, "Desktop", "offline", None, &yo3_server::logins::new_token()) } else { offline.apply(op, "Desktop") }
             .map_err(anyhow::Error::msg)
@@ -629,7 +625,6 @@ impl Backend {
         names.dedup();
         yo3_server::auth::maintain_identity(&data, names)?;
         yo3_server::store::initialize(&data)?;
-        apply_banlist(&data, settings)?;
         let mut directory = yo3_server::accounts::Directory::open(vec![], &data.join("accounts.json"))?;
         if directory.entries().next().is_none() { directory.add_account(std::slice::from_ref(&settings.player_name)).map_err(anyhow::Error::msg)?; }
         drop(directory);
@@ -682,7 +677,7 @@ impl Backend {
         }
     }
     pub fn server_command(&self, settings: &Settings, bind: std::net::IpAddr) -> anyhow::Result<Command> {
-        // The banlist is a live setting in the server's data (#24, `apply_banlist`), not a flag.
+        // The banlist is a live setting in the server's data (#24, `Backend::set_banlist`), not a flag.
         let extra = server_options::arguments(settings)?;
         let port = settings.listen_port.to_string();
         let mut cmd = Command::new(&self.runtime.server);
@@ -1167,27 +1162,19 @@ impl Backend {
     }
 }
 
-/// Apply the launcher preference before startup. For the default, let the server resolve Revival Season's assigned
-/// id after loading its banlists.
-pub fn apply_banlist(data: &Path, settings: &Settings) -> anyhow::Result<()> {
-    let lists = banlists(Path::new(&settings.game_dir));
-    let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), lists)?;
-    let choice = settings.banlist.trim();
-    let done = if choice.is_empty() || choice.eq_ignore_ascii_case(DEFAULT_BANLIST) {
-        live.reset("login-regulation")
-    } else {
-        live.set("login-regulation", choice)
-    };
-    done.map(|_| ()).map_err(|e| anyhow::anyhow!("The Banlist {:?} can't be used: {e}", settings.banlist))
-}
-
-/// The name of the server default shown for an empty Singleplayer banlist preference.
+/// The name of the server's default banlist.
 pub const DEFAULT_BANLIST: &str = yo3_server::banlists::BUILT_IN_NAME;
 
 /// The game's original banlists (regulation id and name from its text table).
+/// Read once per folder: the game's data takes a moment, and every setting read from a stopped server needs the names.
 pub fn banlists(game_dir: &Path) -> Vec<(u32, String)> {
+    type Lists = Vec<(u32, String)>;
+    static READ: Mutex<Vec<(PathBuf, Lists)>> = Mutex::new(Vec::new());
+    if let Some((_, lists)) = READ.lock().unwrap().iter().find(|(dir, _)| dir == game_dir) { return lists.clone() }
     let Ok(data) = yo3_data::GameData::load(game_dir) else { return Vec::new() };
-    data.regulations.iter().filter_map(|r| Some((r.id, data.text(r.name_id)?.to_string()))).filter(|(_, name)| !name.is_empty()).collect()
+    let lists: Vec<(u32, String)> = data.regulations.iter().filter_map(|r| Some((r.id, data.text(r.name_id)?.to_string()))).filter(|(_, name)| !name.is_empty()).collect();
+    READ.lock().unwrap().push((game_dir.to_path_buf(), lists.clone()));
+    lists
 }
 pub fn validate_game(path: &Path) -> anyhow::Result<()> {
     ensure!(path.join("yo3.exe").is_file(), "Choose the installed game folder containing yo3.exe.");
@@ -1460,66 +1447,17 @@ mod tests {
         drop(backend); std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn the_default_banlist_uses_the_servers_revival_season() {
-        let game = std::env::var_os("YO3_GAME_DIR").map(PathBuf::from).unwrap_or_else(yo3_data::default_game_dir);
-        let lists = banlists(&game);
-        let Some((unlimited_id, _)) = lists.iter().find(|(_, name)| name.eq_ignore_ascii_case("unlimited")) else { return };
-        let root = std::env::temp_dir().join(format!("yo3-desktop-revival-season-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        yo3_server::store::initialize(&root).unwrap();
-        let file = root.join("settings.json");
-        let settings = Settings { game_dir: game.to_string_lossy().into(), ..Settings::default() };
-        let revival_id = 27; // A server with existing lists may assign a different number.
-        let mut server_lists = lists.clone();
-        server_lists.push((revival_id, yo3_server::banlists::BUILT_IN_NAME.into()));
-        let login = || yo3_server::settings::Live::open(Some(&file), server_lists.clone()).unwrap().now().login_regulation;
-
-        // An earlier Desktop wrote Unlimited even though the player's preference was empty.
-        yo3_server::settings::Live::open(Some(&file), lists.clone()).unwrap()
-            .set("login-regulation", &unlimited_id.to_string()).unwrap();
-        assert_eq!(login(), *unlimited_id);
-        apply_banlist(&root, &settings).unwrap();
-        assert_eq!(login(), revival_id);
-
-        apply_banlist(&root, &Settings { banlist: unlimited_id.to_string(), ..settings.clone() }).unwrap();
-        assert_eq!(login(), *unlimited_id);
-        apply_banlist(&root, &Settings { banlist: "revival season".into(), ..settings }).unwrap();
-        assert_eq!(login(), revival_id);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn the_banlist_is_saved_reaches_the_server_and_an_old_regulation_flag_moves_to_it() {
+    fn an_old_regulation_flag_is_a_banlist_to_hand_over_never_a_server_flag() {
         let root=std::env::temp_dir().join(format!("yo3-desktop-banlist-{}",std::process::id()));
         let _=std::fs::remove_dir_all(&root);
         let backend=Backend::new(root.clone()).unwrap();
         let db=LauncherDb::open(&root).unwrap();
-        // Before the option: nothing passed (the default is applied as a live setting below).
-        let old: Settings = serde_json::from_value(serde_json::json!({"game_dir": "saved game", "bind_address": "127.0.0.1"})).unwrap();
-        assert_eq!(old.banlist, "");
-        let cmd=backend.server_command(&old,std::net::Ipv4Addr::LOCALHOST.into()).unwrap();
-        assert!(!cmd.get_args().any(|a| a.to_string_lossy().contains("regulation")),"{cmd:?}");
-        // A chosen list: its id, written as the server's login-regulation setting (#24); back to the default with "".
-        db.save_settings(&Settings { game_dir: "kept".into(), ..Settings::default() }).unwrap();
-        assert_eq!(db.save_banlist(" 3 ").unwrap(), "3");
-        assert!(db.save_banlist("0").is_err() && db.save_banlist("--duel-lp=1").is_err() && db.save_banlist("1\n2").is_err());
-        let saved=db.settings().unwrap();
-        assert_eq!((saved.banlist.as_str(), saved.game_dir.as_str()), ("3", "kept"));
-        let cmd=backend.server_command(&saved,std::net::Ipv4Addr::LOCALHOST.into()).unwrap();
-        assert!(!cmd.get_args().any(|a| a.to_string_lossy().contains("regulation")),"{cmd:?}");
-        let data=root.join("server-data");
-        yo3_server::store::initialize(&data).unwrap();
-        apply_banlist(&data,&saved).unwrap();
-        let login=|| yo3_server::settings::Live::open(Some(&data.join("settings.json")),vec![]).unwrap().now().login_regulation;
-        assert_eq!(login(),3);
-        assert_eq!(db.save_banlist("").unwrap(), "");
-        apply_banlist(&data,&db.settings().unwrap()).unwrap();
-        assert_eq!(login(),yo3_server::front::LOGIN_REGULATION, "without the built-in list: the server's fallback");
-        // A host who set --regulation under All server flags keeps it, now as the Banlist.
         db.save_settings(&Settings { server_options: [("regulation".into(), "Season 14".into())].into(), ..Settings::default() }).unwrap();
         let moved=db.settings().unwrap();
         assert_eq!((moved.banlist.as_str(), moved.server_options.contains_key("regulation")), ("Season 14", false));
         assert!(server_options::managed("regulation").is_some());
+        let cmd=backend.server_command(&moved,std::net::Ipv4Addr::LOCALHOST.into()).unwrap();
+        assert!(!cmd.get_args().any(|a| a.to_string_lossy().contains("regulation")),"{cmd:?}");
         drop(db); drop(backend); let _=std::fs::remove_dir_all(&root);
     }
     #[test]

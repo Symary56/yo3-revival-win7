@@ -26,6 +26,12 @@ pub const DEFENSE_SUMMONS: &str = "face-up-defense-summons";
 /// The Debug duels switch's setting (#104), on your own server (Settings → Singleplayer).
 pub const DEBUG_DUELS: &str = "debug-duels";
 
+/// The setting of your own server's banlist, kept the same way (Settings → Singleplayer, and the dashboard).
+pub const LOGIN_BANLIST: &str = "login-regulation";
+
+/// The setting of its name in friends' lists, kept the same way (Open to friends' Options, and the dashboard).
+pub const SERVER_NAME: &str = "server-name";
+
 impl Backend {
     /// Your own server's card switches (`CARD_SWITCHES`): asked of the running server, else read from its saved settings.
     pub fn card_switches(&self, settings: &Settings) -> anyhow::Result<yo3_data::added::Switches> {
@@ -74,16 +80,81 @@ impl Backend {
     /// Sets your own server's revival rule (the default, `graveyard-is-graveyard`, resets it); it applies at the next duel,
     /// no restart.
     pub fn set_revival_rule(&self, settings: &Settings, rule: &str) -> anyhow::Result<String> {
-        let default = rule == yo3_server::engine::Revival::default().name();
+        self.set_value(settings, REVIVAL_RULE, (rule != yo3_server::engine::Revival::default().name()).then_some(rule))?;
+        self.revival_rule(settings)
+    }
+
+    /// The names of the banlists your own server has: the game's, then its own (Revival Season and the host's files).
+    pub fn server_banlists(&self, settings: &Settings) -> Vec<(u32, String)> {
+        let mut lists = crate::banlists(std::path::Path::new(&settings.game_dir));
+        // Without the game's lists a number is taken as it is, which a partial list would refuse.
+        if lists.is_empty() { return lists }
+        for (id, name) in yo3_server::banlists::names(&self.data_dir(settings)) {
+            if !lists.iter().any(|(known, _)| *known == id) { lists.push((id, name)) }
+        }
+        lists
+    }
+
+    /// Your own server's banlist: "" for its default (Revival Season), else the list's id as a text (what it has saved, when
+    /// no list is called that). Read the same two ways.
+    pub fn banlist(&self, settings: &Settings) -> anyhow::Result<String> {
+        let saved = self.value(settings, LOGIN_BANLIST)?;
+        let saved = saved.trim();
+        let lists = self.server_banlists(settings);
+        Ok(match lists.iter().find(|(id, name)| id.to_string() == saved || name.eq_ignore_ascii_case(saved)) {
+            Some((_, name)) if name == crate::DEFAULT_BANLIST => String::new(),
+            Some((id, _)) => id.to_string(),
+            None if saved.eq_ignore_ascii_case(crate::DEFAULT_BANLIST) => String::new(),
+            None => saved.to_owned(),
+        })
+    }
+
+    /// Sets your own server's banlist (an id or a name; "" or Revival Season for the default) and returns what it now has;
+    /// it applies at the next login.
+    pub fn set_banlist(&self, settings: &Settings, choice: &str) -> anyhow::Result<String> {
+        let choice = choice.trim();
+        let default = choice.is_empty() || choice.eq_ignore_ascii_case(crate::DEFAULT_BANLIST);
+        self.set_value(settings, LOGIN_BANLIST, (!default).then_some(choice))?;
+        self.banlist(settings)
+    }
+
+    /// Your own server's name in friends' lists, or `hosting::DEFAULT_NAME` while nobody named it.
+    pub fn server_name(&self, settings: &Settings) -> anyhow::Result<String> {
+        let name = self.value(settings, SERVER_NAME)?;
+        let unnamed = name.trim().is_empty() || yo3_server::settings::find(SERVER_NAME).is_some_and(|s| (s.default)() == name.as_str());
+        Ok(if unnamed { crate::hosting::DEFAULT_NAME.to_owned() } else { name })
+    }
+
+    /// Names your own server, and returns the name it now has.
+    pub fn set_server_name(&self, settings: &Settings, name: &str) -> anyhow::Result<String> {
+        let name = name.trim();
+        anyhow::ensure!((1..=60).contains(&name.chars().count()) && !name.chars().any(char::is_control), "A server name has 1 to 60 characters.");
+        self.set_value(settings, SERVER_NAME, Some(name))?;
+        self.server_name(settings)
+    }
+
+    /// Until v0.1.79 the launcher kept the banlist and the server's name itself and wrote them over the server's at each
+    /// start. The server owns them now: a choice still in the launcher's settings goes to the server once, and is then
+    /// forgotten here. Returns whether `settings` changed (to save it), and what couldn't be handed over.
+    pub fn hand_over(&self, settings: &mut Settings) -> (bool, Vec<String>) {
+        let (banlist, name) = (std::mem::take(&mut settings.banlist), std::mem::take(&mut settings.host_name));
+        let mut failed = Vec::new();
+        if !banlist.trim().is_empty() && let Err(e) = self.set_banlist(settings, &banlist) { failed.push(format!("the banlist {banlist:?}: {e:#}")) }
+        if !name.trim().is_empty() && let Err(e) = self.set_server_name(settings, &name) { failed.push(format!("the server's name {name:?}: {e:#}")) }
+        (!banlist.is_empty() || !name.is_empty(), failed)
+    }
+
+    /// Sets a setting of your own server to `value`, or back to its default (`None`): asked of the running server, else
+    /// written to its saved settings.
+    fn set_value(&self, settings: &Settings, name: &str, value: Option<&str>) -> anyhow::Result<()> {
         if let Some(live) = self.live(settings) {
-            let op = if default { Op::Reset { name: REVIVAL_RULE.into() } } else { Op::Set { name: REVIVAL_RULE.into(), value: rule.into() } };
+            let op = match value { None => Op::Reset { name: name.into() }, Some(value) => Op::Set { name: name.into(), value: value.into() } };
             api::call(&live, &op).map_err(anyhow::Error::msg)?;
         } else {
             let saved = self.saved_settings(settings)?;
-            let done = if default { saved.reset(REVIVAL_RULE) } else { saved.set(REVIVAL_RULE, rule) };
-            done.map_err(anyhow::Error::msg)?;
+            match value { None => saved.reset(name), Some(value) => saved.set(name, value) }.map_err(anyhow::Error::msg)?;
         }
-        self.revival_rule(settings)
+        Ok(())
     }
 
     /// A setting's text value on your own server: asked of the running server, else read from its saved settings.
@@ -142,7 +213,7 @@ impl Backend {
         // The server keeps its settings in server.db and ignores a settings.json file, so the database has to exist
         // before the first write: a switch set before the server's first start would otherwise be lost.
         yo3_server::store::initialize(&data)?;
-        Ok(yo3_server::settings::Live::open(Some(&data.join("settings.json")), crate::banlists(std::path::Path::new(&settings.game_dir)))?)
+        Ok(yo3_server::settings::Live::open(Some(&data.join("settings.json")), self.server_banlists(settings))?)
     }
 }
 
@@ -285,5 +356,61 @@ mod tests {
         assert_eq!(ops, ["settings", "reset", "settings", "set", "settings"]);
         assert!(!backend.data_dir(&settings).join("settings.json").exists(), "a running server's setting isn't written behind its back");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The server owns its banlist and its name: a choice the launcher kept until v0.1.79 goes over once, and what the
+    /// dashboard sets after that stays.
+    #[test]
+    fn the_banlist_and_the_name_are_the_servers_and_an_older_launchers_choice_goes_over_once() {
+        let root = std::env::temp_dir().join(format!("yo3-desktop-owner-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let backend = Backend::new(root.clone()).unwrap();
+        let data = root.join("singleplayer");
+        let mut settings = Settings { game_dir: root.join("no game").to_string_lossy().into(), banlist: "4".into(), host_name: "Friday duels".into(), ..Settings::default() };
+        assert_eq!(backend.hand_over(&mut settings), (true, vec![]));
+        assert_eq!((settings.banlist.as_str(), settings.host_name.as_str()), ("", ""), "forgotten here");
+        assert_eq!((backend.banlist(&settings).unwrap(), backend.server_name(&settings).unwrap()), ("4".into(), "Friday duels".into()));
+
+        // Changed in the dashboard: the launcher's next start leaves both alone.
+        let dashboard = || yo3_server::settings::Live::open(Some(&data.join("settings.json")), Vec::new()).unwrap();
+        dashboard().set(LOGIN_BANLIST, "7").unwrap();
+        dashboard().set(SERVER_NAME, "Named there").unwrap();
+        assert_eq!(backend.hand_over(&mut settings), (false, vec![]));
+        assert_eq!((backend.banlist(&settings).unwrap(), backend.server_name(&settings).unwrap()), ("7".into(), "Named there".into()));
+
+        assert_eq!(backend.set_banlist(&settings, "").unwrap(), "", "the default");
+        assert_eq!(backend.set_banlist(&settings, "revival season").unwrap(), "");
+        dashboard().reset(SERVER_NAME).unwrap();
+        assert_eq!(backend.server_name(&settings).unwrap(), crate::hosting::DEFAULT_NAME, "a server nobody named");
+        for bad in ["", "two\nlines", &"x".repeat(61)] { assert!(backend.set_server_name(&settings, bad).is_err(), "{bad:?}") }
+        // One that can't be handed over (a name needs the game's lists) is said, not kept to overwrite a later choice.
+        settings.banlist = "Season 14".into();
+        let (changed, failed) = backend.hand_over(&mut settings);
+        assert!(changed && failed.len() == 1 && settings.banlist.is_empty(), "{failed:?}");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// With the game's lists: Revival Season by its number is the default, and a list the host added is one to choose,
+    /// kept when another setting changes while the server is stopped.
+    #[test]
+    fn a_stopped_servers_own_banlists_are_known_by_name() {
+        let game = yo3_data::default_game_dir();
+        if crate::banlists(&game).is_empty() { return }
+        let root = std::env::temp_dir().join(format!("yo3-desktop-own-lists-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let backend = Backend::new(root.clone()).unwrap();
+        let settings = Settings { game_dir: game.to_string_lossy().into(), ..Settings::default() };
+        let folder = backend.data_dir(&settings).join("banlists");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("goat.conf"), "!Goat\n5560911 0\n").unwrap();
+        std::fs::write(folder.join("ids.json"), r#"{ "Revival Season": 21, "Goat": 22, "Deleted": 23 }"#).unwrap();
+        let lists = backend.server_banlists(&settings);
+        assert_eq!(lists.iter().filter(|(id, _)| *id > 20).cloned().collect::<Vec<_>>(), [(21, "Revival Season".to_owned()), (22, "Goat".into())]);
+        assert_eq!(backend.set_banlist(&settings, "21").unwrap(), "", "Revival Season by its number is the default");
+        assert_eq!(backend.set_banlist(&settings, "goat").unwrap(), "22");
+        backend.set_destiny_draw(&settings, true).unwrap();
+        assert_eq!(backend.banlist(&settings).unwrap(), "22", "another setting changed: still the host's list");
+        assert!(backend.set_banlist(&settings, "Deleted").is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

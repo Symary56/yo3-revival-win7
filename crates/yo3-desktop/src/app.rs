@@ -194,6 +194,15 @@ impl App {
             Ok(backend) => Some(backend),
             Err(error) => { problem.get_or_insert(format!("YO3 Revival needs repair: {error:#}")); None } // → Details
         };
+        // A banlist or server name chosen here until v0.1.79 goes to the server, which owns them now, once.
+        let mut settings = settings;
+        let mut not_handed = Vec::new();
+        if let (Some(backend), Some(store)) = (&backend, &store) {
+            let (changed, failed) = backend.hand_over(&mut settings);
+            if changed { let settings = settings.clone(); store.spawn(move |db| db.save_settings(&settings)) }
+            for problem in &failed { backend.diagnostics.warn(&format!("Not handed over to your server: {problem}")) }
+            not_handed = failed;
+        }
         // Singleplayer's key, left in a profile file by an older launcher, moves into the credential store (#23).
         if let Some(backend) = &backend { let settings = settings.clone(); backend.migrate_keys(&|entry, key| backend.mirror_entry(&settings, entry, Some(key))); }
         // After an update, a game opened directly gets this version's helper and connection DLL without waiting for a
@@ -212,6 +221,7 @@ impl App {
         let mut home = home::State::default();
         home.store = ctx.store.clone();
         if let Some(problem) = problem { home.fail(&ctx, problem) }
+        if !not_handed.is_empty() { home.fail(&ctx, format!("Your banlist or server name couldn't be kept. Choose it again in Settings.\n{}", not_handed.join("\n"))) } // → Details
         // The update downloaded last time didn't start, and this version was kept (#32).
         if let Some((summary, details)) = update_failed { home.update_notice(&ctx, summary, details) }
         let updater = updates::flow::Updater::new(updates::install::failed_start(&ctx.root).ok().flatten());
@@ -380,7 +390,7 @@ impl App {
                 // never depends on one being up.
                 let settings = &self.ctx.settings;
                 // What explains a problem, nothing personal: no account, key, address or path.
-                let summary = serde_json::json!({ "resolution": settings.resolution, "direct_start": settings.direct_start, "banlist": settings.banlist,
+                let summary = serde_json::json!({ "resolution": settings.resolution, "direct_start": settings.direct_start, "banlist": self.home.banlist,
                     "problem_reports": settings.problem_reports, "card_pictures": settings.card_pictures, "destiny_movie": settings.destiny_movie, "auto_updates": settings.auto_updates,
                     "game": settings.game_fingerprint, "wine_prefix_set": !settings.wine_prefix.is_empty(), "detailed_logs": !settings.log_level.is_empty() });
                 let play = self.home.multi.session().map_or_else(|| "singleplayer".to_owned(), |(server, _)| server.name.clone());
@@ -666,11 +676,14 @@ impl App {
                 Task::batch([task, self.update(Message::UpdateChecked(result))])
             }
             message => {
+                // The main screen and Settings show the same banlist, `home`'s, as the server says it.
+                if let settings::Message::BanlistSet(_, Ok(now)) = &message { self.home.banlist = Some(now.clone()) }
                 let Some(state) = &mut self.settings else { return Task::none() };
                 let playing = self.home.playing();
                 let task = state.update(message.clone(), &mut self.ctx, playing).map(Message::Settings);
                 // Fix permission set direct start up: the main screen's permission notice and Settings' row go.
                 if matches!(message, settings::Message::DirectDone(true, Ok(()))) { self.home.permission_granted() }
+                if matches!(message, settings::Message::DataReset(Ok(()))) { return Task::batch([task, self.home.read_banlist(&self.ctx).map(Message::Home)]) }
                 // A change of what the main screen checks (the game folder, Wine) is checked again there.
                 if matches!(message, settings::Message::Changed(yo3_desktop::options::Change::WinePrefix(_) | yo3_desktop::options::Change::WineBinary(_), Ok(_))) {
                     return Task::batch([task, self.home.check(&self.ctx).map(Message::Home)]);
@@ -691,6 +704,8 @@ impl App {
         let mut all = vec![
             window::close_requests().map(|_| Message::CloseRequested),
             window::open_events().map(|_| Message::WindowOpened),
+            // Back from the browser: the dashboard may have changed the banlist shown here.
+            iced::event::listen_with(|event, _, _| matches!(event, iced::Event::Window(window::Event::Focused)).then_some(Message::Home(home::Message::ReadBanlist))),
             keyboard::listen().map(Message::Key),
         ];
         // The pointer is back over the window: Windows only (`pointer`), nothing to do elsewhere.

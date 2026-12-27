@@ -52,13 +52,13 @@ mod tests {
     async fn writes_run_off_the_caller_thread_in_order() {
         let root = scratch();
         let (store, settings) = Store::open(root.as_path()).unwrap();
-        assert_eq!(settings.banlist, "");
+        assert_eq!(settings.resolution, "");
         let caller = std::thread::current().id();
-        let first = store.run(move |db| { assert_ne!(std::thread::current().id(), caller); db.save_banlist("4") });
-        let second = store.run(|db| db.save_banlist("7"));
-        assert_eq!(first.await.unwrap(), "4");
-        assert_eq!(second.await.unwrap(), "7");
-        assert_eq!(store.run(|db| db.settings()).await.unwrap().banlist, "7", "the later write wins");
+        let first = store.run(move |db| { assert_ne!(std::thread::current().id(), caller); db.save_resolution("auto") });
+        let second = store.run(|db| db.save_resolution("off"));
+        assert_eq!(first.await.unwrap(), "auto");
+        assert_eq!(second.await.unwrap(), "off");
+        assert_eq!(store.run(|db| db.settings()).await.unwrap().resolution, "off", "the later write wins");
     }
 
     #[tokio::test]

@@ -336,7 +336,7 @@ at Select Deck (`0x1F4F`, below: sizes, cards owned, the duel's regulation), so 
 one the account chose with `/banlist` (#63, chat commands below), else the `login-regulation` live setting names (#24, read at each login; an id, or a name such as "Season 16"; default 20, "Season 16", since 2026-11-14:
 issue #15. "unlimited", 3, was the default from 2026-11-08). Konami's server sent its current list: the 19 players'
 saved settings of 2010–12 (`.y3p` `duelMaking.regulation`) mostly leave Create Duel on 0, "Latest Regulation", and Auto
-Duel's settings have no banlist at all. Desktop's **Banlist** setting writes its own server's `login-regulation` (#24). Under Season
+Duel's settings have no banlist at all. Desktop's **Banlist** setting reads and writes its own server's `login-regulation` (#24). Under Season
 16 the starter deck is legal; the nine character decks are not (Heavy Storm, Premature Burial, Snatch Steal...). The starter is the first preset regulation 1 allows; other regulations can reject it. Live: the Starter Deck breaks regulation 4 (six cards
 newer than March 2004); with `--regulation 4` Kaiba Corporation answered "There are no valid Decks available.", with
 `--regulation unlimited` the same deck reached the janken. Create Duel → Customize → Regulations shows the login

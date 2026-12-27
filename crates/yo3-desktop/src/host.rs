@@ -39,6 +39,8 @@ pub enum Message {
     Listen(BindAddress),
     Save,
     Saved(Result<Box<yo3_desktop::Settings>, String>),
+    /// Your server's name in friends' lists, for the Options dialog.
+    NameRead(Result<String, String>),
     /// Handled by the window.
     Copy(String),
     /// Handled by the window: Help at a topic.
@@ -58,6 +60,8 @@ pub struct State {
     name: String,
     port: String,
     share: String,
+    /// The name your server had when the dialog opened (`None` until read): only another one is saved.
+    named: Option<String>,
     /// What the server can listen on (`hosting::listen_choices`) and the choice.
     listen: Vec<BindAddress>,
     bind: Option<BindAddress>,
@@ -79,7 +83,8 @@ impl State {
     /// The Options dialog opened: the form shows the saved choices.
     pub fn open_options(&mut self, ctx: &Ctx) {
         let s = &ctx.settings;
-        self.name = if s.host_name.is_empty() { hosting::DEFAULT_NAME.into() } else { s.host_name.clone() };
+        // Your server's own name, once it has said it (`NameRead`).
+        (self.name, self.named) = (String::new(), None);
         self.port = s.listen_port.to_string();
         self.share = s.host_share.clone();
         self.listen = hosting::listen_choices();
@@ -192,7 +197,14 @@ impl State {
                 }
             }
             Message::ToggleDetails => if let Some(note) = &mut self.note { note.open = !note.open },
-            Message::Options => self.open_options(ctx),
+            Message::Options => {
+                self.open_options(ctx);
+                let Some(backend) = ctx.backend.clone() else { return Task::none() };
+                let settings = ctx.settings.clone();
+                return job(move || backend.server_name(&settings), Message::NameRead);
+            }
+            Message::NameRead(Ok(name)) => { if self.name.is_empty() { self.name = name.clone() } self.named = Some(name) }
+            Message::NameRead(Err(error)) => if let Some(backend) = &ctx.backend { backend.diagnostics.warn(&format!("Your server's name can't be read: {error}")) },
             Message::Edit(field, value) => {
                 let value: String = value.chars().filter(|c| !c.is_control()).take(64).collect();
                 match field { Field::Name => self.name = value, Field::Port => self.port = value.chars().filter(char::is_ascii_digit).take(5).collect(), Field::Share => self.share = value }
@@ -202,10 +214,18 @@ impl State {
                 let Some(store) = ctx.store.clone() else { return Task::none() };
                 let Ok(port) = self.port.parse::<u16>() else { self.options_note = Some("Choose a port from 1024 to 65535.".into()); return Task::none() };
                 let bind = self.bind.as_ref().map_or_else(|| Change::HostBind("0.0.0.0".into(), None), |b| Change::HostBind(b.address.to_string(), b.interface_id.clone()));
-                let changes = [Change::HostName(self.name.clone()), Change::HostPort(port), bind, Change::HostShare(self.share.clone())];
+                let changes = [Change::HostPort(port), bind, Change::HostShare(self.share.clone())];
+                // The name is your server's setting: saved there, and only when it was changed here.
+                let name = self.name.trim().to_owned();
+                // Emptied: a name is needed. One never read (its server can't say it) stays as it is.
+                if name.is_empty() && self.named.is_some() { self.options_note = Some("A server name has 1 to 60 characters.".into()); return Task::none() }
+                let rename = (!name.is_empty() && self.named.as_deref() != Some(name.as_str())).then(|| ctx.backend.clone()).flatten().map(|b| (b, ctx.settings.clone()));
                 self.options_note = None;
                 // Each choice is checked as it is saved; a refused one is the player's to fix.
                 return Task::perform(async move {
+                    if let Some((backend, settings)) = rename {
+                        tokio::task::spawn_blocking(move || backend.set_server_name(&settings, &name).map_err(|e| format!("{e:#}"))).await.map_err(|e| e.to_string())??;
+                    }
                     store.run(move |db| { for change in &changes { db.change(change)?; } db.settings() }).await.map(Box::new).map_err(|e| format!("{e:#}"))
                 }, Message::Saved);
             }
@@ -351,7 +371,15 @@ mod tests {
         let mut state = State::default();
         state.open_options(&ctx);
         assert_eq!(state.bind.as_ref().map(|b| b.address.to_string()).as_deref(), Some("0.0.0.0"), "every interface by default");
-        assert_eq!((state.name.as_str(), state.port.as_str()), (hosting::DEFAULT_NAME, "7443"), "your server's own port");
+        assert_eq!(state.port, "7443", "your server's own port");
+        assert!(state.name.is_empty(), "your server's name, once it has said it");
+        let _ = state.update(Message::NameRead(Ok("Friday duels".into())), &mut ctx);
+        assert_eq!((state.name.as_str(), state.named.as_deref()), ("Friday duels", Some("Friday duels")));
+        // A name typed before the answer stays.
+        state.open_options(&ctx);
+        let _ = state.update(Message::Edit(Field::Name, "Typed".into()), &mut ctx);
+        let _ = state.update(Message::NameRead(Ok("Friday duels".into())), &mut ctx);
+        assert_eq!((state.name.as_str(), state.named.as_deref()), ("Typed", Some("Friday duels")));
         let _ = state.update(Message::Edit(Field::Share, "play.example.com".into()), &mut ctx);
         assert_eq!(state.share, "play.example.com");
         ctx.settings.host_share = "203.0.113.7".into();

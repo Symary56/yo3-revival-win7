@@ -13,6 +13,15 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
+## Unreleased
+
+- **Fixed:** the banlist or server name you set on your server's page went back to the launcher's own choice at the next start.
+  Your server now keeps them, and the launcher shows and changes the same ones. What you had chosen in the launcher is kept.
+- **Fixed:** changing an option in the launcher while your server was stopped could put a banlist you added yourself back to Revival
+  Season.
+- Banlists you added to your own server can be picked in Settings, under Singleplayer.
+- **Reset** says that your server's settings start again too; that now includes the banlist.
+
 ## v0.1.79 (2026-12-27)
 
 - **Manage your server from your browser.** A new link in Singleplayer opens your own server's page, already signed in: give cards and

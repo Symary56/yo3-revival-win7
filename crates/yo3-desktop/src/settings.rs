@@ -218,6 +218,9 @@ pub enum Message {
     RevivalRead(Result<String, String>),
     Revival(Revival),
     RevivalSet(Result<String, String>),
+    /// The Banlist choice: the player's click, and the banlist your own server then has (the window hands it to `home`).
+    Banlist(home::Banlist),
+    BanlistSet(String, Result<String, String>),
     /// Close the pictures dialog (during a download: stops it too).
     PicturesDialogClose,
     /// Unlock all cards: asked first (`confirm_unlock`), then done on your own server.
@@ -503,7 +506,7 @@ impl State {
                 vec![pill("Delete", idle.then(|| Message::DeleteBanlist(name.clone())), Kind::Danger, 120, 38)], 470.0));
         }
         if self.confirm_reset {
-            return Some(ask("Reset your singleplayer data?", "Your collection, decks and duel record start again, and the accounts friends made on your server go too. The old data is kept beside it.".into(),
+            return Some(ask("Reset your singleplayer data?", "Your collection, decks, duel record and your server's settings start again, and the accounts friends made on your server go too. The old data is kept beside it.".into(),
                 vec![pill("Reset", idle.then_some(Message::ResetData(true)), Kind::Danger, 120, 38)], 470.0));
         }
         if self.confirm_unlock {
@@ -1008,6 +1011,14 @@ impl State {
                 self.good(format!("Revival is now \u{201c}{label}\u{201d}. It starts from your next duel."));
             }
             Message::RevivalSet(Err(error)) => { self.busy = None; self.fail(ctx, &error) }
+            Message::Banlist(choice) => {
+                let Some(backend) = ctx.backend.clone() else { return Task::none() };
+                let settings = ctx.settings.clone();
+                self.busy = Some("Changing the banlist…");
+                return job(move || backend.set_banlist(&settings, &choice.value), move |set| Message::BanlistSet(choice.name.clone(), set));
+            }
+            Message::BanlistSet(name, Ok(_)) => { self.busy = None; self.good(format!("The banlist is now {name}. It starts from your next PLAY.")) }
+            Message::BanlistSet(_, Err(error)) => { self.busy = None; self.fail(ctx, &error) }
             // Closing the offer never stops a download: it goes on with its bar in Settings and its toast at the end.
             // Cancel, the ×, Escape: whichever dialog is open closes.
             Message::Minds(message) => {
@@ -1379,12 +1390,11 @@ impl State {
     }
 
     fn singleplayer<'a>(&'a self, ctx: &'a Ctx, home: &'a home::State, playing: bool) -> Element<'a, Message> {
-        let choices = home.banlists();
-        let selected = choices.iter().find(|c| c.value == ctx.settings.banlist).cloned();
-        let banlist: Element<'_, Message> = if playing {
-            text(selected.map_or_else(|| yo3_desktop::DEFAULT_BANLIST.to_owned(), |b| b.name)).size(15).color(color::INK).into()
+        let selected = home.chosen_banlist();
+        let banlist: Element<'_, Message> = if playing || self.busy.is_some() || selected.is_none() {
+            text(selected.map_or_else(|| "…".to_owned(), |b| b.name)).size(15).color(color::INK).into()
         } else {
-            pick_list(choices, selected, |b: home::Banlist| Message::Change(Change::Banlist(b.value))).style(yo3_skin::choice).menu_style(yo3_skin::choice_menu)
+            pick_list(home.banlists(), selected, Message::Banlist).style(yo3_skin::choice).menu_style(yo3_skin::choice_menu)
                 .width(230).padding([6, 10]).placeholder(yo3_desktop::DEFAULT_BANLIST).into()
         };
         column![
@@ -1395,7 +1405,7 @@ impl State {
                 self.defense_summons_view(),
                 self.debug_duels_view(),
                 yo3_skin::setting_tip("Banlist", "One of your own banlists, picked in the game's Edit Deck → Change Regulations, replaces it for your duels against the computer. From the next PLAY.",
-                    if playing { "Change it while the game is closed." } else { "Your own server checks decks against it." }, Some(banlist), None),
+                    if home.banlist.is_none() { UNREAD } else if playing { "Change it while the game is closed." } else { "Your own server checks decks against it." }, Some(banlist), None),
             ]),
             self.minds.group().map(Message::Minds),
             yo3_skin::setting_group("Your data", vec![
@@ -1409,7 +1419,7 @@ impl State {
                     Some(self.list_control(self.banlists.len(), "banlist", "banlists", self.show_banlists, Message::ShowBanlists, Message::ImportBanlist)), self.banlist_lines()),
                 yo3_skin::setting_tip("Unlock all cards", "In every artwork, for every player of your own server: once, and again only for cards an update adds.", "Three of every card.",
                     Some(self.unlock_control()), None),
-                yo3_skin::setting("Reset", "Start your collection, decks and duel record again.",
+                yo3_skin::setting("Reset", "Start your collection, decks, duel record and server settings again.",
                     Some(pill("Reset…", (self.busy.is_none() && !playing).then_some(Message::ResetData(false)), Kind::Secondary, 120, 32)), None),
             ]),
         ].spacing(18).into()
@@ -1510,14 +1520,14 @@ mod tests {
     fn a_saved_setting_is_the_one_the_next_play_reads() {
         let mut ctx = ctx();
         let mut state = State::new(&ctx, Section::Game);
-        for change in [Change::Resolution("1440x1080".into()), Change::DirectStart(false), Change::Banlist("4".into()), Change::WinePrefix("/p".into()),
+        for change in [Change::Resolution("1440x1080".into()), Change::DirectStart(false), Change::WinePrefix("/p".into()),
             Change::WineBinary("/w".into()), Change::DetailedLogs(true), Change::ProblemReports(false)] {
             let mut expected = ctx.settings.clone();
             match &change { Change::WinePrefix(v) => expected.wine_prefix = v.clone(), Change::WineBinary(v) => expected.wine_binary = v.clone(), other => other.apply(&mut expected).unwrap() }
             let _ = state.update(Message::Changed(change.clone(), Ok(Box::new(expected.clone()))), &mut ctx, false);
             assert_eq!(ctx.settings, expected, "{change:?}");
         }
-        assert_eq!((ctx.settings.resolution.as_str(), ctx.settings.direct_start, ctx.settings.banlist.as_str(), options::detailed(&ctx.settings)), ("1440x1080", false, "4", true));
+        assert_eq!((ctx.settings.resolution.as_str(), ctx.settings.direct_start, options::detailed(&ctx.settings)), ("1440x1080", false, true));
         let _ = state.update(Message::Changed(Change::Resolution("huge".into()), Err("Choose one of the screen sizes.".into())), &mut ctx, false);
         assert_eq!(ctx.settings.resolution, "1440x1080", "a refused value changes nothing");
         assert_eq!(state.note.as_ref().map(|n| (n.good, n.sentence.as_str())), Some((false, "Choose one of the screen sizes.")));

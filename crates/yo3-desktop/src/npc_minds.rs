@@ -10,7 +10,7 @@ use serde_json::Value;
 use yo3_server::api::{self, Op, provider::{ModelList, ProviderView, TestResult}};
 use yo3_server::model::{Secret, Service};
 
-use crate::{Backend, Settings, banlists};
+use crate::{Backend, Settings};
 
 /// The settings' names in the server's registry.
 pub const PLAY: &str = "npc-llm-play";
@@ -66,7 +66,7 @@ impl Backend {
         let _lock = if op.changes() { Some(yo3_server::store::lock(&data)?) } else { None };
         yo3_server::store::initialize(&data)?;
         let directory = yo3_server::accounts::Directory::open(vec![], &data.join("accounts.json"))?;
-        let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), banlists(&game))?;
+        let live = yo3_server::settings::Live::open(Some(&data.join("settings.json")), self.server_banlists(settings))?;
         let offline = api::Api::new(Arc::new(Mutex::new(directory)), Arc::new(live), Some(data), game, "offline");
         offline.apply_request(op, "Desktop", "offline", None, &yo3_server::logins::new_token()).map_err(anyhow::Error::msg)
     }

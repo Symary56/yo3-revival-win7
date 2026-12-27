@@ -228,7 +228,7 @@ one), so **Debug duels** in Settings → Singleplayer lets you use `!dev` there.
 
 **Options** (beside the switch, while closed) holds how friends reach your server; changes apply the next time you open
 it:
-- **Server name**: the name in friends' lists.
+- **Server name**: the name in friends' lists. It is your server's own setting, the same one as in its dashboard.
 - **Port**: your server's port (**7443** unless something else uses it), for you and your friends.
 - **Listen on** (**Since v0.1.28 (2026-11-29)**): where your server takes friends: every interface (`0.0.0.0`) by default,
   or one of this PC's addresses, as your home network's or a VPN's (NetBird, Tailscale), to take friends only there. The
@@ -239,7 +239,8 @@ it:
   address or a name such as `play.example.com` (see [Friends can't connect](#troubleshooting)).
 
 Only the TLS port needs to be reachable. If another program has it, the panel says so in one line with **Change port**.
-**Reset** and **Restore a backup** in Settings → Singleplayer act on the accounts friends made on your server too.
+**Reset** and **Restore a backup** in Settings → Singleplayer act on the accounts friends made on your server too, and on
+your server's settings: Reset puts them back to their defaults.
 
 Until v0.1.41, Host for friends (on the Multiplayer tab) ran a second server with its own data in `hosting/`; that folder is left as it was.
 For a server that runs without the launcher (an always-on PC or a VPS), use the server on its own: the
@@ -392,8 +393,11 @@ and the model's weight against the duel bot). Each is your own server's `npc-llm
 Settings → Singleplayer → **Banlist** sets the Forbidden/Limited list your own server checks decks against. Auto Duel
 and duels against the computer use it, and Edit Deck shows it as the **Latest Regulation**. **[Revival Season](banlist.md)**
 is the default. Choose **Unlimited** to play without banned or limited cards, or choose one of the game's original lists
-such as **Season 16**. **Create Duel** can still pick another list for one duel. Change the setting while the game is closed.
-It applies at your server's next start. On a server, each player can choose their own with `banlist` in the
+such as **Season 16**. Banlists you added to your server's `banlists/` folder are in the list too, once it has started with them.
+**Create Duel** can still pick another list for one duel. Change the setting while the game is closed; it applies from the
+next PLAY. It is your server's own setting (`login-regulation`), the same one as **Default banlist** in its
+[dashboard](dashboard.md): changed in either place, both show it (**Unreleased**; until v0.1.79 YO3 Revival put its own choice
+back at each start). On a server, each player can choose their own with `banlist` in the
 game's chat ([chat commands](playing.md#chat-commands)); the host's list is the one before they choose.
 
 ## Open the game directly

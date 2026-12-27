@@ -83,9 +83,6 @@ pub fn hosted_server(name: &str, host: &str, port: u16, identity: &str) -> anyho
     Ok(Server { name: name.into(), address, server_name, identities: vec![identity.into()], official: false, description: String::new(), saved_user: None, last_used: 0 })
 }
 
-/// The server's name: the host's, else the default.
-pub fn name_of(settings: &Settings) -> &str { if settings.host_name.trim().is_empty() { DEFAULT_NAME } else { settings.host_name.trim() } }
-
 impl Backend {
     /// Whether your own server is open to friends now: it listens on the network and takes their invite links. It stays
     /// open while this launcher runs and nothing stops the server (a stop closes it, `stop_server`).
@@ -113,9 +110,11 @@ impl Backend {
             return Err(error);
         }
         let live = self.live(settings).context("Your server isn't running.")?;
-        let _ = api::call(&live, &Op::Set { name: "server-name".into(), value: name_of(settings).into() });
+        // The server's own name; one nobody named yet takes the default friends see.
+        let name = self.server_name(settings)?;
+        if name == DEFAULT_NAME { let _ = api::call(&live, &Op::Set { name: crate::anime_cards::SERVER_NAME.into(), value: name.clone() }); }
         let identity = yo3_tunnel::identity_from_pem(&std::fs::read(self.data_dir(settings).join("server.crt")).context("Your server's identity is missing")?)?;
-        let server = hosted_server(name_of(settings), &share, settings.listen_port, &identity)?;
+        let server = hosted_server(&name, &share, settings.listen_port, &identity)?;
         if !already { self.diagnostics.line(&format!("Your server is open to friends on port {}", settings.listen_port)) }
         Ok(Hosted { link: multiplayer::link_for(&server), server, local_network })
     }
@@ -218,7 +217,6 @@ mod tests {
         if let Some((lan, local)) = share_host(&Settings::default()) {
             assert!(local && lan.parse::<IpAddr>().is_ok_and(|ip| matches!(ip, IpAddr::V4(v4) if v4.is_private())));
         }
-        assert_eq!(name_of(&Settings::default()), DEFAULT_NAME);
         // A chosen address is shared when none is typed; every interface leaves it to the network address.
         let chosen = Settings { host_bind: "203.0.113.9".into(), ..Settings::default() };
         if listen_choices().iter().all(|b| b.address.to_string() != "203.0.113.9") { assert!(listen_address(&chosen).is_err(), "not this PC's") }

@@ -215,6 +215,10 @@ pub enum Message {
     /// (`true`: a new one goes in the bell, so the player knows a report went and where).
     Reports(Result<Vec<(String, String)>, String>, bool),
     Banlists(Vec<(u32, String)>),
+    /// Reads your own server's banlists and its choice again: its dashboard, or its start, may have changed them.
+    ReadBanlist,
+    /// Your own server's banlist (`Backend::banlist`), or why it can't be read.
+    BanlistRead(Result<String, String>),
     Tick,
     Polled(Result<Live, String>),
     Recheck,
@@ -279,6 +283,8 @@ pub struct State {
     pub tab: Tab,
     pub game: Game,
     banlists: Vec<(u32, String)>,
+    /// Your own server's banlist as it says (`None` until read, or when it can't be).
+    pub banlist: Option<String>,
     notice: Option<Notice>,
     polling: bool,
     /// Your server's dashboard is opening (its server may be starting first).
@@ -612,7 +618,9 @@ impl State {
                 self.managing = false;
                 if let Err(error) = result { self.fail(ctx, error) }
             }
-            Message::Banlists(list) => self.banlists = list,
+            Message::Banlists(list) => { self.banlists = list; return self.read_banlist(ctx) }
+            Message::ReadBanlist => return self.load_banlists(ctx),
+            Message::BanlistRead(read) => self.banlist = read.ok(),
             Message::News(news) => self.info_single.show(&news),
             Message::Tick => {
                 if self.game.preparing && let Some(backend) = &ctx.backend { self.game.preparing_line = backend.preparing_line() }
@@ -717,7 +725,7 @@ impl State {
                 return job(move || backend.restore_backup(&settings, &backup), Message::Restored);
             }
             Message::Restored(result) => match result {
-                Ok(()) => self.notice = Some(Notice::good("The backup is back in place. Press PLAY.")),
+                Ok(()) => { self.notice = Some(Notice::good("The backup is back in place. Press PLAY.")); return self.read_banlist(ctx) }
                 Err(error) => self.fail(ctx, error),
             },
             Message::ToggleDetails => if let Some(notice) = &mut self.notice { notice.open = !notice.open },
@@ -816,10 +824,20 @@ impl State {
         }, |(readiness, fingerprint)| Message::Checked(readiness, fingerprint))
     }
 
-    /// The game's banlist names, read in the background (the game's data takes a moment).
+    /// The names of the banlists your own server has, read in the background (the game's data takes a moment).
     pub fn load_banlists(&self, ctx: &Ctx) -> Task<Message> {
-        let game_dir = std::path::PathBuf::from(&ctx.settings.game_dir);
-        Task::perform(async move { tokio::task::spawn_blocking(move || yo3_desktop::banlists(&game_dir)).await.unwrap_or_default() }, Message::Banlists)
+        let (backend, settings) = (ctx.backend.clone(), ctx.settings.clone());
+        Task::perform(async move { tokio::task::spawn_blocking(move || match backend {
+            Some(backend) => backend.server_banlists(&settings),
+            None => yo3_desktop::banlists(std::path::Path::new(&settings.game_dir)),
+        }).await.unwrap_or_default() }, Message::Banlists)
+    }
+
+    /// Your own server's banlist, asked of it (or of its saved settings while it is stopped).
+    pub fn read_banlist(&self, ctx: &Ctx) -> Task<Message> {
+        let Some(backend) = ctx.backend.clone() else { return Task::none() };
+        let settings = ctx.settings.clone();
+        job(move || backend.banlist(&settings), Message::BanlistRead)
     }
 
     /// A notice about an update (one that didn't start, or a failed restart), on both tabs, the reason behind Details.
@@ -851,6 +869,12 @@ impl State {
     /// The banlists to choose from (the server's default first).
     pub fn banlists(&self) -> Vec<Banlist> { banlist_choices(&self.banlists) }
 
+    /// The banlist your own server has now, by name; `None` until it is read. A list gone since is shown as it is saved.
+    pub fn chosen_banlist(&self) -> Option<Banlist> {
+        let value = self.banlist.clone()?;
+        Some(self.banlists().into_iter().find(|c| c.value == value).unwrap_or_else(|| Banlist { name: format!("{value} (not found)"), value }))
+    }
+
     /// Since when Play has been starting or waiting for the game's window, for Cancel.
     pub fn launching_since(&self) -> Option<Instant> { self.game.launching().or(self.waiting_since) }
 
@@ -867,7 +891,7 @@ impl State {
     pub fn view<'a>(&'a self, ctx: &'a Ctx, friends: Element<'a, Message>) -> Element<'a, Message> {
         let playing = self.playing();
         let busy = Play::of(&self.game).busy(self.launching_since());
-        let side = match self.tab { Tab::Single => self.singleplayer(ctx, friends), Tab::Multi => self.multi.view(busy, self.game.preparing_line.as_deref()).map(Message::Multi) };
+        let side = match self.tab { Tab::Single => self.singleplayer(friends), Tab::Multi => self.multi.view(busy, self.game.preparing_line.as_deref()).map(Message::Multi) };
         let info = match self.tab { Tab::Single => &self.info_single, Tab::Multi => &self.info_multi };
         let news = info.view().map(|crate::info::Open(url)| Message::Link(url));
         let panels = row![
@@ -889,7 +913,7 @@ impl State {
         page.push(panels).into()
     }
 
-    fn singleplayer<'a>(&'a self, ctx: &'a Ctx, friends: Element<'a, Message>) -> Element<'a, Message> {
+    fn singleplayer<'a>(&'a self, friends: Element<'a, Message>) -> Element<'a, Message> {
         let play = Play::of(&self.game);
         let (label, action, line, kind) = match play.busy(self.launching_since()) {
             Some(busy) => (busy.label, busy.action.map(|a| match a { BusyAction::Close => Message::CloseGame, BusyAction::Cancel => Message::Cancel, BusyAction::Restart => Message::RestartGame }), busy.line,
@@ -899,10 +923,8 @@ impl State {
         let line = self.game.preparing_line.as_deref().filter(|_| play == Play::Preparing).unwrap_or(line);
         // A start or a close that takes a while shows a waiting bar with its line; other states, the line alone.
         let status: Element<'_, Message> = if play.waiting() { yo3_skin::progress_bar(yo3_skin::Bar::Starting, line, 22.0) } else { text(line).size(14).color(color::INK_SOFT).into() };
-        let choices = banlist_choices(&self.banlists);
-        let selected = choices.iter().find(|c| c.value == ctx.settings.banlist).cloned();
-        // The banlist is chosen in Settings → Singleplayer; it is read when your server starts.
-        let banlist = text(selected.map_or_else(|| yo3_desktop::DEFAULT_BANLIST.to_owned(), |b| b.name)).size(15).color(color::INK).width(Fill);
+        // The banlist is your server's setting, chosen in Settings → Singleplayer or in its dashboard.
+        let banlist = text(self.chosen_banlist().map_or_else(|| "…".to_owned(), |b| b.name)).size(15).color(color::INK).width(Fill);
         let manage: Element<'_, Message> = if self.managing { text("Opening your server's page…").size(14).color(color::INK_SOFT).into() } else {
             row![yo3_skin::web_link("Manage your server", Message::Manage, false),
                 yo3_skin::help_tip("Opens in your browser, already signed in: players, cards and BP to give, events, codes, backups and the \
@@ -997,7 +1019,7 @@ pub fn game_missing(settings: &yo3_desktop::Settings) -> bool {
 /// Revival Season follows the server default. The original lists keep their game IDs.
 fn banlist_choices(lists: &[(u32, String)]) -> Vec<Banlist> {
     let mut choices = vec![Banlist { value: String::new(), name: yo3_desktop::DEFAULT_BANLIST.into() }];
-    choices.extend(lists.iter().map(|(id, name)| Banlist {
+    choices.extend(lists.iter().filter(|(_, name)| name != yo3_desktop::DEFAULT_BANLIST).map(|(id, name)| Banlist {
         value: id.to_string(),
         name: if name.trim().eq_ignore_ascii_case("unlimited") { "Unlimited".into() } else { name.clone() },
     }));
@@ -1404,9 +1426,17 @@ mod tests {
     }
 
     #[test]
+    fn the_banlist_shown_is_the_servers() {
+        let mut state = State { banlists: vec![(4, "Season 13".into()), (21, "Revival Season".into())], ..State::default() };
+        assert_eq!(state.chosen_banlist(), None, "not read yet: no guess");
+        let mut shown = |value: &str| { state.banlist = Some(value.into()); state.chosen_banlist().unwrap().name };
+        assert_eq!((shown(""), shown("4"), shown("23")), ("Revival Season".into(), "Season 13".into(), "23 (not found)".into()));
+    }
+
+    #[test]
     fn the_default_banlist_comes_first_and_ids_are_saved() {
         assert_eq!(banlist_choices(&[]), [Banlist { value: String::new(), name: "Revival Season".into() }]);
-        let choices = banlist_choices(&[(4, "Season 13".into()), (9, "unlimited".into()), (16, "Season 16".into())]);
+        let choices = banlist_choices(&[(4, "Season 13".into()), (9, "unlimited".into()), (16, "Season 16".into()), (21, "Revival Season".into())]);
         let names: Vec<_> = choices.iter().map(|c| (c.value.as_str(), c.name.as_str())).collect();
         assert_eq!(names, [("", "Revival Season"), ("4", "Season 13"), ("9", "Unlimited"), ("16", "Season 16")]);
     }
