@@ -6,12 +6,18 @@ use super::Api;
 
 /// Supplied by the authenticated transport, never by a request body or a host's audit display name.
 #[derive(Clone, Copy)]
-pub enum Actor<'a> { Host { by: &'a str }, Staff { user_id: u32 } }
+pub enum Actor<'a> {
+    Host { by: &'a str }, Staff { user_id: u32 },
+    /// The owner of a server Desktop runs, signed in to its dashboard with a pass (`owner_door.rs`); `user_id` is their
+    /// key account (0: none yet). Made only from such a session.
+    Owner { user_id: u32 },
+}
 pub(super) struct Identity { pub scope: String, pub by: String }
 impl Actor<'_> {
     pub(super) fn resolve(self, accounts: &Directory, required: Role) -> Result<Identity, MutationError> {
         match self {
             Self::Host { by } => Ok(Identity { scope: "host".into(), by: by.into() }),
+            Self::Owner { .. } => Ok(Identity { scope: "owner".into(), by: "Owner".into() }),
             Self::Staff { user_id } => {
                 let login = accounts.login_by_id(user_id).filter(|l| l.staff() && l.refusal(crate::logins::now()).is_none()
                     && (required == Role::Moderator || l.role == Role::Admin))

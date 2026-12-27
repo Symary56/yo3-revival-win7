@@ -1,6 +1,7 @@
 # Standalone dashboard
 
-Implementation plan agreed on 2026-11-16. For deployment and HTTPS, see [Docker Compose on a VPS](docker.md). The existing
+Implementation plan agreed on 2026-11-16. For deployment and HTTPS, see [Docker Compose on a VPS](docker.md); on a player's
+own PC, see [Your own server](#your-own-server). The existing
 [panel](hosting.md#the-admin-panel-through-an-ssh-tunnel) still answers only through loopback.
 
 ## Current state
@@ -13,6 +14,7 @@ Implementation plan agreed on 2026-11-16. For deployment and HTTPS, see [Docker 
   The staff JSON router has its own opt-in `--dashboard-port`, disabled by default and always bound to loopback.
   A separate Unix socket now connects the staff-only router to nginx for Compose hosting. It requires an explicit
   web origin and trusts forwarding headers only on that filesystem transport. The TCP router stays loopback-only.
+- The server can serve the built pages itself, on the loopback dashboard port only ([Your own server](#your-own-server)).
 - Rust handlers and DTOs generate `dashboard/api/openapi.json` through utoipa-axum. Orval generates the committed
   fetch functions, TanStack Query hooks and Zod validators in `dashboard/src/api/generated/`.
 - Give BP commits balance, D-Mail, audit and operation receipt together, then publishes state and notifications.
@@ -459,12 +461,41 @@ HTML panel stays private.
 | --- | --- |
 | Game TLS | Public TCP 7443, existing authenticated game transport |
 | Local management | Loopback, unpublished; host-token CLI API, assets and existing HTML panel |
-| Dashboard API | Opt-in loopback TCP or mounted Unix socket; staff-session router only. Unix mode validates the exact configured web origin and one nginx forwarding hop; no host-token authority |
+| Dashboard API | Opt-in loopback TCP (with the built pages, when given) or mounted Unix socket; staff-session router only. Unix mode validates the exact configured web origin and one nginx forwarding hop; no host-token authority |
 | nginx | Public HTTPS; dashboard files and an explicit allowlist of dashboard API routes on one browser origin |
 
 Restore remains an offline CLI command with the server stopped and the data folder exclusively locked. Host-token
 routes are absent from the dashboard router and nginx's allowlist. Test this on the dashboard listener with a real
 host token and a loopback peer. Source address alone never grants local authority.
+
+## Your own server
+
+Unreleased (#139, #140). **Manage your server** in YO3 Revival (Singleplayer) opens this dashboard in the browser, already
+signed in. The player has no staff account, password or authenticator on their own server, so the launcher vouches for them:
+
+1. Desktop starts your server with `--owned --dashboard-port 0 --dashboard-files FOLDER`. The dashboard listens on
+   `127.0.0.1:7480` (any free port when that one is taken), also while the server is open to friends.
+2. Desktop asks the local management API for a pass (`owner-pass`, with the host token) and opens
+   `http://127.0.0.1:PORT/#pass=…`. A fragment is never sent to a server, and the page takes it out of the address at once.
+3. The page posts it to `POST /panel/api/v1/sign-in/owner` and gets the owner's session (`owner: true` in `StaffSession`).
+
+What protects it (`owner_door.rs`, `tests/owner_dashboard_contract.rs`):
+
+- A pass works once, for a minute, and only its digest is kept. It is in no log, and the audit log says only that one was asked for.
+- Only a server Desktop owns gives or takes one. A hosted server answers `404`; so do the Unix socket's router and nginx.
+- The host token stays off this listener. The owner's session is a browser session like any other: HttpOnly and
+  same-site cookie, exact local Host, same origin and CSRF token. It is not kept across restarts.
+- The owner acts as `Owner` in the audit log, with an administrator's rights. Where staff need a recent code, the owner
+  doesn't: they have none.
+- **What it doesn't stop:** another program running as you, or another user of this PC who can read the browser's command
+  line in the moment before the page opens. The first could read the data folder anyway.
+
+The pages are the ordinary build (`npm run build`), shipped as `dashboard/` beside the programs in every release bundle and
+read once at start (`dashboard_files.rs`), with nginx's security headers (a test compares them). A server started by hand
+finds that folder too, so `--dashboard-port 7480` gives a host the whole dashboard through an SSH tunnel, with the
+usual staff sign-in. A source build of Desktop uses `dashboard/dist`: build it once, or the button says it can't open.
+
+The server keeps running for the dashboard until YO3 Revival closes, or something stops it (an update, a reset, a restore).
 
 ## Staff MFA and recovery
 

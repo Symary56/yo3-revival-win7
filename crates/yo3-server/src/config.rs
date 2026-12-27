@@ -41,6 +41,8 @@ pub struct FileConfig {
     pub staff_mfa: Option<crate::staff_mfa::StaffMfaPolicy>,
     /// Allow backup downloads through the public dashboard transport (off by default).
     pub dashboard_public_backups: Option<bool>,
+    /// The dashboard's built pages, served on dashboard_port (else the `dashboard` folder beside the program).
+    pub dashboard_files: Option<PathBuf>,
     pub advertise: Option<String>,
     pub game_dir: Option<PathBuf>,
     pub data_dir: Option<PathBuf>,
@@ -59,7 +61,7 @@ impl FileConfig {
         let text = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let mut file: FileConfig = toml::from_str(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let base = path.parent().unwrap_or(Path::new("."));
-        for p in [&mut file.game_dir, &mut file.data_dir, &mut file.log_dir, &mut file.auth_cert, &mut file.auth_key, &mut file.engine, &mut file.dashboard_socket].into_iter().flatten() {
+        for p in [&mut file.game_dir, &mut file.data_dir, &mut file.log_dir, &mut file.auth_cert, &mut file.auth_key, &mut file.engine, &mut file.dashboard_socket, &mut file.dashboard_files].into_iter().flatten() {
             if p.is_relative() { *p = base.join(&*p) }
         }
         Ok(file)

@@ -64,6 +64,9 @@ pub const PREFIX: &str = "/api/admin/v1/";
 pub enum Op {
     /// Whether the server is ready, who is online, how many duels run.
     Status,
+    /// A pass into the dashboard for the owner of a server Desktop runs, and the dashboard's port (`owner_door.rs`):
+    /// good once, for a minute.
+    OwnerPass,
     Accounts,
     /// A key account with these players (none: the starting players).
     CreateAccount { #[serde(default)] names: Vec<String> },
@@ -342,6 +345,8 @@ pub struct Api {
     /// Stops the running server.
     pub shutdown: Option<tokio::sync::watch::Sender<bool>>,
     pub status: Status,
+    /// The owner's way into the dashboard: only on a running server Desktop owns, with its pages.
+    pub owner: Option<crate::owner_door::Door>,
     /// Where the audit log is kept (none: in memory, for tests).
     pub data_dir: Option<PathBuf>,
     /// The game, for the country and title tables.
@@ -374,7 +379,7 @@ type Done = Result<(Value, Option<Value>, Option<Value>), String>;
 
 impl Api {
     pub fn new(accounts: Arc<Mutex<Directory>>, settings: Arc<crate::settings::Live>, data_dir: Option<PathBuf>, game_dir: PathBuf, origin: &'static str) -> Api {
-        Api { accounts, settings, hub: None, sessions: None, shutdown: None, status: Status::default(), data_dir, game_dir, titles: None, world: None, gifts: Default::default(), card_images: Default::default(), origin, run_id: crate::logins::new_token(), memory: Mutex::default(), effects: Mutex::default(), receipts: Mutex::default(), mfa_key: Mutex::default(), provider_key: Mutex::default(), provider_memory: Mutex::default(), official_memory: Mutex::default(), championship_memory: Mutex::default() }
+        Api { accounts, settings, hub: None, sessions: None, shutdown: None, status: Status::default(), owner: None, data_dir, game_dir, titles: None, world: None, gifts: Default::default(), card_images: Default::default(), origin, run_id: crate::logins::new_token(), memory: Mutex::default(), effects: Mutex::default(), receipts: Mutex::default(), mfa_key: Mutex::default(), provider_key: Mutex::default(), provider_memory: Mutex::default(), official_memory: Mutex::default(), championship_memory: Mutex::default() }
     }
 
     /// Runs `op` for `actor` and writes its audit row: its result, or why it was refused.
@@ -672,6 +677,10 @@ impl Api {
                     "uptime_seconds": self.status.started.map(|t| t.elapsed().as_secs()), "memory_bytes": memory_bytes(),
                     "saving": crate::store::healthy(), "last_backup": backup.as_ref().map(|b| &b.0), "backup_age_seconds": backup.map(|b| b.1),
                     "recent_problems": crate::recent::lines(10, true) }), None, None))
+            }
+            Op::OwnerPass => {
+                let door = self.owner.as_ref().ok_or("this server's dashboard can't be opened from here")?;
+                Ok((json!({ "pass": door.issue(), "port": door.port }), None, None))
             }
             Op::Backups => {
                 let dir = self.data_dir.as_ref().ok_or("this server keeps no data folder")?;

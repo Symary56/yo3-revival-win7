@@ -20,6 +20,12 @@ export interface StaffSession {
   /** The server requires an authenticator of every staff account (the default policy). */
   mfa_required: boolean;
   /**
+     * The owner of a server YO3 Revival runs on this PC: an admin without a staff account, so without a password or an
+     * authenticator. Left out for staff.
+     * @nullable
+     */
+  owner?: boolean | null;
+  /**
      * Unused recovery codes left.
      * @minimum 0
      * @maximum 100

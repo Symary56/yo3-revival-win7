@@ -41,6 +41,9 @@ const STAFF_LONGEST: i64 = 30 * 86400;
 const TRUSTED: i64 = 30 * 86400;
 /// The trusted device's cookie.
 pub const DEVICE_COOKIE: &str = "yo3_device";
+/// The owner's session on a server Desktop runs. Its own name: a browser sends a 127.0.0.1 cookie to every port, so it
+/// must not hide a staff session kept through an SSH tunnel.
+pub const OWNER_COOKIE: &str = "yo3_owner";
 /// Trusted devices kept per account (the oldest goes first).
 const DEVICES_PER_ACCOUNT: usize = 10;
 /// A session's last request is written down at most this often (the idle time survives a restart within this).
@@ -67,6 +70,8 @@ struct Session {
     limited: bool,
     /// Opened by the loopback HTML panel's password form: the staff JSON API does not honour it. Never kept.
     legacy: bool,
+    /// Opened with the owner's pass (`owner_door.rs`), for no staff account. Never kept.
+    #[serde(skip)] owner: bool,
 }
 
 /// A browser that gave a right authenticator code: until `expires`, the account's password alone signs in there.
@@ -242,9 +247,15 @@ pub(crate) struct Viewer {
     pub mfa_at: Option<i64>,
     pub recovery_left: u32,
     pub policy: crate::staff_mfa::StaffMfaPolicy,
+    /// The owner of a server Desktop runs: an admin with no staff account, password or authenticator.
+    pub owner: bool,
 }
 
 impl Viewer {
+    /// Who the dashboard's operations act as.
+    pub(crate) fn actor(&self) -> crate::api::Actor<'static> {
+        if self.owner { crate::api::Actor::Owner { user_id: self.user_id } } else { crate::api::Actor::Staff { user_id: self.user_id } }
+    }
     pub(crate) fn fresh(&self)->bool{(0..=300).contains(&crate::logins::now().saturating_sub(self.authenticated_at))}
     /// When the second factor's recent check ends, if it is recent.
     pub(crate) fn mfa_recent_until(&self) -> Option<i64> {
@@ -256,18 +267,20 @@ impl Viewer {
     /// trusts). Only the transition policy (Optional) lets an account that has not enrolled through, as before MFA.
     pub(crate) fn sensitive_ok(&self) -> bool {
         if self.limited { return false }
-        self.mfa_enabled || self.policy == crate::staff_mfa::StaffMfaPolicy::Optional
+        self.owner || self.mfa_enabled || self.policy == crate::staff_mfa::StaffMfaPolicy::Optional
     }
     /// Whether one of the riskiest operations may go ahead (a role, the authenticator itself, a backup's download): the
     /// authenticator was checked in the last five minutes.
     pub(crate) fn fresh_ok(&self) -> bool {
         if self.limited { return false }
+        if self.owner { return true }
         if self.mfa_enabled { return self.mfa_recent_until().is_some() }
         self.policy == crate::staff_mfa::StaffMfaPolicy::Optional
     }
     /// The same for downloads, which already asked for a sign-in within five minutes before the second factor existed.
     pub(crate) fn step_up_ok(&self) -> bool {
         if self.limited { return false }
+        if self.owner { return true }
         if self.mfa_enabled { return self.mfa_recent_until().is_some() }
         self.policy == crate::staff_mfa::StaffMfaPolicy::Optional && self.fresh()
     }
@@ -301,7 +314,7 @@ impl Panel {
     /// Writes the dashboard's sessions and trusted devices down (the HTML panel's are never kept).
     fn keep(&self) {
         let Some(file) = &self.store else { return };
-        let sessions: HashMap<String, Session> = self.sessions.locked().iter().filter(|(_, s)| !s.legacy).map(|(k, s)| (k.clone(), s.clone())).collect();
+        let sessions: HashMap<String, Session> = self.sessions.locked().iter().filter(|(_, s)| !s.legacy && !s.owner).map(|(k, s)| (k.clone(), s.clone())).collect();
         {
             let mut saved = self.saved.locked();
             saved.clear();
@@ -347,7 +360,7 @@ impl Panel {
         let mut sessions = self.sessions.locked();
         sessions.retain(|_, s| alive(s, now));
         sessions.insert(crate::logins::digest(&token), Session { user_id, user: user.into(), credential, csrf: crate::logins::new_token(), started: now, last: now, flash: None,
-            mfa_at: opening.mfa_at, limited: opening.limited, legacy: opening.legacy });
+            mfa_at: opening.mfa_at, limited: opening.limited, legacy: opening.legacy, owner: false });
         drop(sessions);
         if !opening.legacy { self.keep() }
         token
@@ -357,6 +370,19 @@ impl Panel {
     pub(crate) fn open_staff(&self, user_id: u32, user: &str, credential: String, opening: Opening, api: &Api) -> Option<(String, Viewer)> {
         let token = self.open(user_id, user, credential, opening);
         let viewer = self.view_as(&crate::logins::digest(&token), api, opening.legacy)?.0;
+        Some((token, viewer))
+    }
+
+    /// Signs the owner of a server Desktop runs in, after their pass was right.
+    pub(crate) fn open_owner(&self, api: &Api) -> Option<(String, Viewer)> {
+        let token = crate::logins::new_token();
+        let now = crate::logins::now();
+        let mut sessions = self.sessions.locked();
+        sessions.retain(|_, s| alive(s, now));
+        sessions.insert(crate::logins::digest(&token), Session { user_id: 0, user: "Owner".into(), credential: String::new(), csrf: crate::logins::new_token(),
+            started: now, last: now, flash: None, mfa_at: None, limited: false, legacy: false, owner: true });
+        drop(sessions);
+        let viewer = self.session(&token, api)?;
         Some((token, viewer))
     }
 
@@ -439,6 +465,16 @@ impl Panel {
         let mut sessions = self.sessions.locked();
         let s = sessions.get_mut(key)?;
         if !alive(s, now) { sessions.remove(key); drop(sessions); self.keep(); return None }
+        if s.owner {
+            if legacy || api.owner.is_none() { return None }
+            s.last = now;
+            let (idle, longest) = lifetime(false);
+            // Their key account (the oldest one without a User ID): a friend's account has one.
+            let d = api.accounts.locked();
+            let user_id = d.entries().filter(|(login, _, _)| login.is_none()).map(|(_, _, a)| a.user_id).min().unwrap_or(0);
+            return Some((Viewer { user_id, user: s.user.clone(), role: Role::Admin, csrf: s.csrf.clone(), authenticated_at: s.started,
+                expires: (now + idle).min(s.started + longest), mfa_enabled: false, limited: false, mfa_at: None, recovery_left: 0, policy: self.policy, owner: true }, None))
+        }
         if s.legacy != legacy && (legacy && s.limited || !legacy && s.legacy) { return None }
         let d = api.accounts.locked();
         let login = d.login_by_id(s.user_id).filter(|l| l.staff() && l.refusal(now).is_none()
@@ -449,7 +485,7 @@ impl Panel {
         let mfa = login.mfa.as_ref().filter(|m| m.active());
         let seen = (Viewer { user_id: s.user_id, user: login.user.clone(), role: login.role, csrf: s.csrf.clone(),
             authenticated_at:s.started, expires: (now + idle).min(s.started + longest),
-            mfa_enabled: mfa.is_some(), limited: s.limited, mfa_at: s.mfa_at, recovery_left: mfa.map_or(0, |m| m.recovery.len() as u32), policy: self.policy },
+            mfa_enabled: mfa.is_some(), limited: s.limited, mfa_at: s.mfa_at, recovery_left: mfa.map_or(0, |m| m.recovery.len() as u32), policy: self.policy, owner: false },
             s.flash.take());
         let write = !s.legacy && self.store.is_some() && self.saved.locked().get(key).is_none_or(|at| now - at >= SAVE_EVERY);
         drop(d);
@@ -568,6 +604,12 @@ pub(crate) fn session_cookie(token: &str, clear: bool) -> String { session_cooki
 
 fn session_cookie_for(token: &str, clear: bool, legacy: bool) -> String {
     format!("{COOKIE}={token}; Path={PREFIX}; HttpOnly; Secure; SameSite=Strict; Max-Age={}", if clear { 0 } else { lifetime(legacy).1 })
+}
+
+/// The owner's session cookie: without `Secure`, since your own server's dashboard is plain HTTP on this PC, where some
+/// browsers refuse such a cookie.
+pub(crate) fn owner_cookie(token: &str, clear: bool) -> String {
+    format!("{OWNER_COOKIE}={token}; Path={PREFIX}; HttpOnly; SameSite=Strict; Max-Age={}", if clear { 0 } else { lifetime(false).1 })
 }
 
 /// The trusted device's cookie, for 30 days.
@@ -1129,7 +1171,7 @@ mod tests {
     #[test]
     fn sensitive_downloads_require_a_sign_in_within_five_minutes_without_future_timestamps() {
         let now=crate::logins::now();
-        let mut viewer=Viewer{user_id:1,user:"Admin".into(),role:Role::Admin,csrf:"csrf".into(),authenticated_at:now-299,expires:now+600,mfa_enabled:false,limited:false,mfa_at:None,recovery_left:0,policy:crate::staff_mfa::StaffMfaPolicy::Optional};
+        let mut viewer=Viewer{user_id:1,user:"Admin".into(),role:Role::Admin,csrf:"csrf".into(),authenticated_at:now-299,expires:now+600,mfa_enabled:false,limited:false,mfa_at:None,recovery_left:0,policy:crate::staff_mfa::StaffMfaPolicy::Optional,owner:false};
         assert!(viewer.fresh());viewer.authenticated_at=now-301;assert!(!viewer.fresh());viewer.authenticated_at=now+30;assert!(!viewer.fresh());
     }
     #[test]

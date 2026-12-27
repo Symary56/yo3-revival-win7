@@ -13,6 +13,8 @@ mod transport;
 pub mod admin;
 pub mod panel;
 pub mod staff_mfa;
+pub mod dashboard_files;
+pub mod owner_door;
 pub mod dashboard;
 pub mod bootstrap;
 #[cfg(unix)] pub mod dashboard_socket;
@@ -117,6 +119,8 @@ pub struct Config {
     pub staff_mfa: staff_mfa::StaffMfaPolicy,
     /// Backup downloads through the socket proxy: off unless the host enables them (admin, recent MFA, audited).
     pub dashboard_public_backups: bool,
+    /// The dashboard's built pages, served on its loopback port (`dashboard_files.rs`). None: the API alone.
+    pub dashboard_files: Option<PathBuf>,
     pub game_dir: PathBuf,
     /// Protocol-test fixtures only: permit an empty world when no game installation is available.
     /// Normal hosting always requires game data; this is not exposed as a CLI option.
@@ -173,7 +177,7 @@ impl Config {
             advertise: None,
             http_port: 0,
             dashboard_port: None, dashboard_socket: None, dashboard_origin: None,
-            staff_mfa: staff_mfa::StaffMfaPolicy::Required, dashboard_public_backups: false,
+            staff_mfa: staff_mfa::StaffMfaPolicy::Required, dashboard_public_backups: false, dashboard_files: None,
             game_dir: yo3_data::default_game_dir(),
             allow_missing_game_data: true,
             log_dir: log_dir.clone(),
@@ -843,7 +847,7 @@ pub fn added_cards_offline(game_dir: &std::path::Path, data_dir: Option<&std::pa
         tls: auth::TlsConfig { port: 0, certificate: Default::default(), private_key: Default::default() },
         bind: IpAddr::V4(Ipv4Addr::LOCALHOST), advertise: None, http_port: 0,
         dashboard_port: None, dashboard_socket: None, dashboard_origin: None,
-        staff_mfa: staff_mfa::StaffMfaPolicy::Required, dashboard_public_backups: false,
+        staff_mfa: staff_mfa::StaffMfaPolicy::Required, dashboard_public_backups: false, dashboard_files: None,
         game_dir: game_dir.to_path_buf(), allow_missing_game_data: false, log_dir: std::env::temp_dir(),
         packet_logging: false, packet_traces: false, diagnostic_id: None, players: vec![],
         duel_lp: None, duel_regulation: None, duel_deck: vec![], duel_extra: vec![], duel_tag: vec![], duel_field: None, duel_replay: None, duel_time: None,
@@ -875,10 +879,18 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     // Bind all requested listeners before opening/migrating storage or starting background tasks. The game's bind
     // address never changes management TCP. Hosted HTTPS uses a separate filesystem-only staff socket.
     let dashboard = match cfg.dashboard_port {
+        // Your own server (Desktop's): the usual port, else any free one.
+        Some(0) if cfg.owned => Some(match TcpListener::bind((Ipv4Addr::LOCALHOST, owner_door::PORT)).await {
+            Ok(listener) => listener,
+            Err(_) => TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?,
+        }),
         Some(port) => Some(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await
             .map_err(|e| anyhow::anyhow!("Cannot bind dashboard API at 127.0.0.1:{port}: {e}"))?),
         None => None,
     };
+    // Pages that can't be read cost the dashboard's pages, never the server.
+    let pages = cfg.dashboard_files.as_deref().filter(|_| dashboard.is_some())
+        .and_then(|dir| dashboard_files::Pages::read(dir).map_err(|e| tracing::error!("the dashboard won't open: {e}")).ok()).map(Arc::new);
     let dashboard_addr = dashboard.as_ref().map(TcpListener::local_addr).transpose()?;
     let (auth_addr, http_addr) = (authenticated.local_addr()?, http.local_addr()?);
     // The launcher supplies its local duel port for each front connection's handoff. The game's data comes first: a
@@ -1050,10 +1062,11 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     api.status = api::Status { engine_problem: world.engine_problem.clone(), listen: Some(auth_addr), diagnostic_id: cfg.diagnostic_id, started: Some(std::time::Instant::now()) };
     api.titles = Some(world.titles.clone());
     api.world = Some(world.clone());
+    api.owner = dashboard_addr.filter(|_| cfg.owned && pages.is_some()).map(|addr| owner_door::Door::new(addr.port()));
     let api = Arc::new(api);
     // With a data folder, the staff dashboard's sessions and trusted devices outlive a restart.
     let panel = Arc::new(match &cfg.data_dir { Some(dir) => panel::Panel::with_store(cfg.staff_mfa, dir), None => panel::Panel::with_policy(cfg.staff_mfa) });
-    let dashboard_task = dashboard.map(|listener| tokio::spawn(net::dashboard_loop(listener, dashboard::Dashboard { api: api.clone(), panel: panel.clone() })));
+    let dashboard_task = dashboard.map(|listener| tokio::spawn(net::dashboard_loop(listener, dashboard::Dashboard { api: api.clone(), panel: panel.clone() }, pages)));
     #[cfg(unix)] let socket_task = dashboard_socket.map(|listener| tokio::spawn(dashboard_socket::serve(listener,
         dashboard::Dashboard { api: api.clone(), panel: panel.clone() }, proxy_origin.expect("validated socket origin"))));
     #[cfg(not(unix))] let _ = proxy_origin;

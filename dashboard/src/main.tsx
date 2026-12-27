@@ -1,3 +1,4 @@
+import './owner-pass'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import DashboardRoot from './DashboardRoot'

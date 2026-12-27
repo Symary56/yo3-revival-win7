@@ -297,8 +297,8 @@ pub async fn http_loop(
 }
 
 /// The staff socket has only the staff router. It cannot fall through to host commands, HTML forms or game assets.
-pub async fn dashboard_loop(listener: TcpListener, state: crate::dashboard::Dashboard) {
-    serve_http(listener, crate::dashboard::router(state)).await;
+pub async fn dashboard_loop(listener: TcpListener, state: crate::dashboard::Dashboard, pages: Option<Arc<crate::dashboard_files::Pages>>) {
+    serve_http(listener, match pages { Some(pages) => crate::dashboard::router_with_pages(state, pages), None => crate::dashboard::router(state) }).await;
 }
 
 async fn serve_http(listener: TcpListener, router: axum::Router) {

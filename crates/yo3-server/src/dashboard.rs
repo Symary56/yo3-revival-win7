@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{ToSchema, openapi::{security::{ApiKey, ApiKeyValue, SecurityScheme}, OpenApi}};
 use utoipa_axum::{router::{OpenApiRouter, UtoipaMethodRouterExt}, routes};
 
-use crate::{api::{give_bp::GiveBpByIdRequest, Api, GiveBpResult, Actor, MutationError, MutationErrorCode}, lock::Locked,
+use crate::{api::{give_bp::GiveBpByIdRequest, Api, GiveBpResult, MutationError, MutationErrorCode}, lock::Locked,
     logins::Role, panel::{self, Panel, Viewer}};
 use crate::api::moderation::{ModerationRequest,ModerationResponse};
 use crate::api::deletion::{DeleteAccountRequest,DeleteAccountResponse};
@@ -39,7 +39,7 @@ pub struct Dashboard { pub api: Arc<Api>, pub panel: Arc<Panel> }
 #[serde(rename_all = "snake_case")]
 pub enum ApiErrorCode {
     InvalidRequest, Unauthenticated, Forbidden, InvalidOrigin, CsrfInvalid, RateLimited, NotFound,
-    AlreadyExists, RequestConflict, PersistenceFailed, ReauthenticationRequired, InvalidCode, MfaEnrollmentRequired, MethodNotAllowed, PayloadTooLarge, UnsupportedMediaType, InternalError,
+    AlreadyExists, RequestConflict, PersistenceFailed, ReauthenticationRequired, InvalidCode, MfaEnrollmentRequired, OwnerPassRequired, MethodNotAllowed, PayloadTooLarge, UnsupportedMediaType, InternalError,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -49,7 +49,7 @@ impl ApiError {
     fn status(&self) -> StatusCode {
         match self.code {
             ApiErrorCode::InvalidRequest => StatusCode::BAD_REQUEST,
-            ApiErrorCode::Unauthenticated => StatusCode::UNAUTHORIZED,
+            ApiErrorCode::Unauthenticated | ApiErrorCode::OwnerPassRequired => StatusCode::UNAUTHORIZED,
             ApiErrorCode::ReauthenticationRequired | ApiErrorCode::InvalidCode | ApiErrorCode::MfaEnrollmentRequired | ApiErrorCode::Forbidden | ApiErrorCode::InvalidOrigin | ApiErrorCode::CsrfInvalid => StatusCode::FORBIDDEN,
             ApiErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ApiErrorCode::NotFound => StatusCode::NOT_FOUND,
@@ -103,14 +103,18 @@ pub struct StaffSession {
     pub mfa_recent_until: Option<chrono::DateTime<chrono::Utc>>,
     /// Unused recovery codes left.
     #[schema(maximum = 100)] pub recovery_codes_remaining: u32,
+    /// The owner of a server YO3 Revival runs on this PC: an admin without a staff account, so without a password or an
+    /// authenticator. Left out for staff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<bool>,
 }
 impl From<Viewer> for StaffSession {
     fn from(v: Viewer) -> Self {
         let recent = v.mfa_recent_until();
         Self { user_id: v.user_id, user: v.user, role: v.role, csrf_token: v.csrf,
             expires_at: chrono::DateTime::from_timestamp(v.expires, 0).expect("valid session expiry"),
-            mfa_enabled: v.mfa_enabled, mfa_required: v.policy == crate::staff_mfa::StaffMfaPolicy::Required, limited: v.limited,
-            mfa_recent_until: recent.and_then(|t| chrono::DateTime::from_timestamp(t, 0)), recovery_codes_remaining: v.recovery_left }
+            mfa_enabled: v.mfa_enabled, mfa_required: !v.owner && v.policy == crate::staff_mfa::StaffMfaPolicy::Required, limited: v.limited,
+            mfa_recent_until: recent.and_then(|t| chrono::DateTime::from_timestamp(t, 0)), recovery_codes_remaining: v.recovery_left, owner: v.owner.then_some(true) }
     }
 }
 
@@ -169,7 +173,7 @@ pub struct AccountList { pub accounts: Vec<AccountSummary> }
 
 /// Collect paths and their schemas before attaching state. Both the export binary and the real router call this.
 fn documented_routes() -> OpenApiRouter<Dashboard> {
-    OpenApiRouter::new().routes(routes!(staff_session)).routes(routes!(sign_in)).routes(routes!(sign_in_code)).routes(routes!(sign_out)).routes(routes!(sign_out_everywhere))
+    OpenApiRouter::new().routes(routes!(staff_session)).routes(routes!(sign_in)).routes(routes!(sign_in_code)).routes(routes!(sign_in_owner)).routes(routes!(sign_out)).routes(routes!(sign_out_everywhere))
         .routes(routes!(start_enrollment)).routes(routes!(confirm_enrollment)).routes(routes!(step_up)).routes(routes!(regenerate_recovery_codes))
         .routes(routes!(accounts)).routes(routes!(give_bp)).routes(routes!(list_bp_codes))
         .routes(routes!(create_bp_code)).routes(routes!(remove_bp_code)).routes(routes!(list_invites)).routes(routes!(create_invite))
@@ -216,6 +220,13 @@ impl ProxyOrigin {
 }
 pub fn proxy_router(state:Dashboard, origin:ProxyOrigin)->Router { build_router(state).layer(Extension(origin)) }
 pub fn router(state: Dashboard) -> Router { build_router(state) }
+/// The loopback router with the dashboard's own pages for what is no API route (`dashboard_files.rs`).
+pub fn router_with_pages(state: Dashboard, pages: Arc<crate::dashboard_files::Pages>) -> Router {
+    build_router(state).fallback(move |ConnectInfo(peer): ConnectInfo<SocketAddr>, req: axum::extract::Request| async move {
+        if !peer.ip().is_loopback() || !local_host(req.headers()) { return not_found() }
+        pages.answer(req.method(), req.uri()).unwrap_or_else(not_found)
+    })
+}
 fn build_router(state: Dashboard) -> Router {
     let (router, _) = documented_routes().split_for_parts();
     router.route("/panel/openapi.json", get(|| async { Json(openapi()) }))
@@ -231,7 +242,11 @@ fn one<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     let value = values.next()?.to_str().ok()?;
     values.next().is_none().then_some(value)
 }
-fn cookie(headers: &HeaderMap) -> &str { named_cookie(headers, panel::COOKIE) }
+/// The session's cookie: the owner's on a server Desktop runs, else a staff member's.
+fn cookie<'a>(state: &Dashboard, headers: &'a HeaderMap) -> &'a str {
+    let owner = if state.api.owner.is_some() { named_cookie(headers, panel::OWNER_COOKIE) } else { "" };
+    if owner.is_empty() { named_cookie(headers, panel::COOKIE) } else { owner }
+}
 /// The trusted device's cookie, if the browser brought one.
 fn device(headers: &HeaderMap) -> &str { named_cookie(headers, panel::DEVICE_COOKIE) }
 fn named_cookie<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
@@ -266,11 +281,18 @@ async fn guard(State(state): State<Dashboard>, ConnectInfo(peer): ConnectInfo<So
         if proxy.as_ref().is_some_and(|p| !p.backups) && path=="/panel/api/v1/backups/download" {
             return Err(ApiError::new(ApiErrorCode::Forbidden,"Backup downloads are disabled on the proxy. Copy a backup through SSH, or use the private dashboard port."))
         }
-        let signing_in = path == "/panel/api/v1/sign-in" || path == "/panel/api/v1/sign-in/code";
+        // A pass is for a server Desktop runs, on this PC; the public transport never takes one.
+        if path == OWNER_SIGN_IN && (proxy.is_some() || state.api.owner.is_none()) { return Err(ApiError::new(ApiErrorCode::NotFound, "Not found.")) }
+        let signing_in = path == OWNER_SIGN_IN || path == "/panel/api/v1/sign-in" || path == "/panel/api/v1/sign-in/code";
         let viewer = if signing_in || path == "/panel/openapi.json" { None } else {
-            Some(state.panel.session(cookie(req.headers()), &state.api).ok_or_else(||
-                ApiError::new(ApiErrorCode::Unauthenticated, "Your session has ended. Sign in again."))?)
+            Some(state.panel.session(cookie(&state, req.headers()), &state.api).ok_or_else(||
+                if state.api.owner.is_some() && proxy.is_none() { ApiError::new(ApiErrorCode::OwnerPassRequired, "Open the dashboard from YO3 Revival: Singleplayer, Manage your server.") }
+                else { ApiError::new(ApiErrorCode::Unauthenticated, "Your session has ended. Sign in again.") })?)
         };
+        // The owner has no staff account for an authenticator or other sessions to belong to.
+        if viewer.as_ref().is_some_and(|v| v.owner) && (path.starts_with("/panel/api/v1/mfa/") || path == "/panel/api/v1/sign-out-everywhere") {
+            return Err(ApiError::new(ApiErrorCode::Forbidden, "Your own server has no staff sign-in to protect."))
+        }
         if let Some(v) = &viewer && v.limited && !ENROLLMENT_ONLY.contains(&path) {
             return Err(ApiError::new(ApiErrorCode::MfaEnrollmentRequired, "Set up your authenticator app before using the dashboard."))
         }
@@ -335,6 +357,35 @@ async fn sign_in(State(state): State<Dashboard>, ConnectInfo(peer): ConnectInfo<
         Err(panel::SignInError::Wrong | panel::SignInError::CodeNeeded) => Err(ApiError::new(ApiErrorCode::Unauthenticated, "Wrong User ID or password, or this account can't use the admin panel.")),
         Err(panel::SignInError::Throttled(wait)) => Ok(throttled(wait)),
     }
+}
+
+/// Where the owner's pass is taken.
+const OWNER_SIGN_IN: &str = "/panel/api/v1/sign-in/owner";
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnerPassRequest {
+    /// The pass YO3 Revival opened the dashboard with: good once, for a minute.
+    #[schema(write_only, min_length = 64, max_length = 64)] pub pass: String,
+}
+
+#[utoipa::path(post, path = "/panel/api/v1/sign-in/owner", operation_id = "signInOwner", tag = "Staff", security(()),
+    request_body = OwnerPassRequest,
+    params(("Idempotency-Key" = String, Header, min_length = 16, max_length = 128, pattern = "^[A-Za-z0-9_-]+$",
+        description = "One ID per attempt. Authentication does not create a durable operation receipt.")),
+    responses((status = 200, description = "The pass was right: the owner's session was opened", body = StaffSession), (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "The pass was used or has expired", body = ApiError), (status = 403, description = "Forbidden", body = ApiError), (status = 404, description = "Not a server YO3 Revival runs", body = ApiError),
+        (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError),
+        (status = 415, description = "JSON required", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
+async fn sign_in_owner(State(state): State<Dashboard>, body: Result<Json<OwnerPassRequest>, JsonRejection>) -> Result<Response, ApiError> {
+    let Json(body) = body?;
+    let used = || ApiError::new(ApiErrorCode::OwnerPassRequired, "This link was already used or is too old. Open the dashboard again from YO3 Revival: Singleplayer, Manage your server.");
+    if !state.api.owner.as_ref().is_some_and(|door| door.redeem(&body.pass)) { return Err(used()) }
+    let (token, viewer) = state.panel.open_owner(&state.api).ok_or_else(used)?;
+    state.api.note("Owner", "dashboard", "owner-sign-in", "Owner");
+    let mut response = Json(StaffSession::from(viewer)).into_response();
+    response.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&panel::owner_cookie(&token, false)).unwrap());
+    Ok(response)
 }
 
 fn throttled(wait: u64) -> Response {
@@ -402,9 +453,10 @@ async fn sign_in_code(State(state): State<Dashboard>, ConnectInfo(peer): Connect
     responses((status = 200, description = "Success", body = SignedOut), (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError),
         (status = 403, description = "Forbidden", body = ApiError), (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 500, description = "Internal error; mutation outcome may be unknown", body = ApiError)))]
 async fn sign_out(State(state): State<Dashboard>, headers: HeaderMap) -> Response {
-    state.panel.close(cookie(&headers));
+    state.panel.close(cookie(&state, &headers));
     let mut response = Json(SignedOut { signed_out: true }).into_response();
     response.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&panel::session_cookie("", true)).unwrap());
+    if state.api.owner.is_some() { response.headers_mut().append(header::SET_COOKIE, HeaderValue::from_str(&panel::owner_cookie("", true)).unwrap()); }
     response
 }
 
@@ -441,7 +493,7 @@ async fn confirm_enrollment(State(state): State<Dashboard>, ConnectInfo(peer): C
         .map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The code could not be checked."))?;
     let codes = match codes { Ok(codes) => codes, Err(e) => return Ok(code_error(e)) };
     state.api.note(&viewer.user, "dashboard", "staff-mfa-enrolled", &viewer.user);
-    let session = state.panel.rebind(cookie(&headers), &state.api, Some(crate::logins::now()))
+    let session = state.panel.rebind(cookie(&state, &headers), &state.api, Some(crate::logins::now()))
         .ok_or_else(|| ApiError::new(ApiErrorCode::Unauthenticated, "Your session has ended. Sign in again."))?;
     // The code was right: this browser is trusted for 30 days, as after a sign-in with one.
     let bound = state.api.accounts.locked().login_by_id(viewer.user_id).map(panel::credential_of);
@@ -467,8 +519,8 @@ async fn step_up(State(state): State<Dashboard>, ConnectInfo(peer): ConnectInfo<
     let used = tokio::task::spawn_blocking(move || state2.panel.use_code(&state2.api, viewer.user_id, peer.ip(), &body.code)).await
         .map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The code could not be checked."))?;
     match used { Ok(crate::staff_mfa::Used::Recovery { left }) => state.api.note(&viewer.user, "dashboard", "staff-recovery-code-used", &format!("{left} left")), Ok(_) => {}, Err(e) => return Ok(code_error(e)) }
-    state.panel.stamp_mfa(cookie(&headers));
-    let session = state.panel.session(cookie(&headers), &state.api).ok_or_else(|| ApiError::new(ApiErrorCode::Unauthenticated, "Your session has ended. Sign in again."))?;
+    state.panel.stamp_mfa(cookie(&state, &headers));
+    let session = state.panel.session(cookie(&state, &headers), &state.api).ok_or_else(|| ApiError::new(ApiErrorCode::Unauthenticated, "Your session has ended. Sign in again."))?;
     Ok(Json(StaffSession::from(session)).into_response())
 }
 
@@ -545,7 +597,7 @@ async fn give_bp(State(state): State<Dashboard>, Extension(viewer): Extension<Vi
     body: Result<Json<GiveBpByIdRequest>, JsonRejection>) -> Result<Json<GiveBpResult>, ApiError> {
     let Json(request) = body?;
     let key = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.give_bp_to_account(&request, &key, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.give_bp_to_account(&request, &key, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -555,7 +607,7 @@ async fn give_bp(State(state): State<Dashboard>, Extension(viewer): Extension<Vi
         (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn list_bp_codes(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<BpCodeList>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.list_bp_codes(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.list_bp_codes(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The code list could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -571,7 +623,7 @@ async fn create_bp_code(State(state): State<Dashboard>, Extension(viewer): Exten
     body: Result<Json<CreateBpCodeRequest>, JsonRejection>) -> Result<Json<CreateBpCodeResult>, ApiError> {
     let Json(request) = body?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.create_bp_code(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.create_bp_code(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -588,7 +640,7 @@ async fn remove_bp_code(State(state): State<Dashboard>, Extension(viewer): Exten
     body: Result<Json<RemoveBpCodeRequest>, JsonRejection>) -> Result<Json<RemoveBpCodeResult>, ApiError> {
     let Json(request) = body?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.remove_bp_code(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.remove_bp_code(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -598,7 +650,7 @@ async fn remove_bp_code(State(state): State<Dashboard>, Extension(viewer): Exten
         (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored invite could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn list_invites(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<InviteList>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.list_invites(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.list_invites(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The invite list could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -614,7 +666,7 @@ async fn create_invite(State(state): State<Dashboard>, Extension(viewer): Extens
     body: Result<Json<CreateInviteRequest>, JsonRejection>) -> Result<Json<CreateInviteResult>, ApiError> {
     let Json(request) = body?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.create_invite(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.create_invite(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -626,7 +678,7 @@ async fn create_invite(State(state): State<Dashboard>, Extension(viewer): Extens
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 404, description = "Account not found", body = ApiError), (status = 503, description = "Stored account could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn get_account(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, path: Result<Path<u32>, PathRejection>) -> Result<Json<AccountDetail>, ApiError> {
     let Path(user_id) = path.map_err(|_| ApiError::new(ApiErrorCode::InvalidRequest, "Choose a valid account number."))?;
-    tokio::task::spawn_blocking(move || state.api.account_detail(user_id, Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.account_detail(user_id, viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "Account details could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -635,7 +687,7 @@ async fn get_account(State(state): State<Dashboard>, Extension(viewer): Extensio
         (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Country choices unavailable", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn country_choices(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<CountryList>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.account_countries(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.account_countries(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "Country choices could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -652,7 +704,7 @@ async fn edit_account(State(state): State<Dashboard>, Extension(viewer): Extensi
     let Json(request) = body?;
     if matches!(request, crate::api::profiles::AccountEditRequest::SetRole { .. }) { fresh(&viewer)? }
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.edit_account(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.edit_account(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -670,7 +722,7 @@ async fn issue_account_code(State(state): State<Dashboard>, Extension(viewer): E
     let Json(request) = body?;
     sensitive(&viewer)?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.issue_account_code(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.issue_account_code(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID and code."))?
         .map(Json).map_err(Into::into)
 }
@@ -688,7 +740,7 @@ async fn key_account(State(state): State<Dashboard>, Extension(viewer): Extensio
     let Json(request) = body?;
     sensitive(&viewer)?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.key_account(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.key_account(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -705,7 +757,7 @@ async fn give_gift(State(state): State<Dashboard>, Extension(viewer): Extension<
     body: Result<Json<GiftRequest>, JsonRejection>) -> Result<Json<GiftResult>, ApiError> {
     let Json(request) = body?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.give_gift(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.give_gift(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -722,7 +774,7 @@ async fn moderate(State(state): State<Dashboard>, Extension(viewer): Extension<V
     body: Result<Json<ModerationRequest>, JsonRejection>) -> Result<Json<ModerationResponse>, ApiError> {
     let Json(request) = body?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.moderate(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.moderate(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -740,7 +792,7 @@ async fn delete_account(State(state): State<Dashboard>, Extension(viewer): Exten
     let Json(request) = body?;
     sensitive(&viewer)?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.delete_account(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.delete_account(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -766,7 +818,7 @@ async fn card_image(State(state):State<Dashboard>, Extension(viewer):Extension<V
     let Path((row,size))=path.map_err(|_|ApiError::new(ApiErrorCode::InvalidRequest,"Choose a card row and mini or full image."))?;
     let Query(query)=query.map_err(|_|ApiError::new(ApiErrorCode::InvalidRequest,"An image revision is required."))?;
     if query.v.len()!=64 { return Err(ApiError::new(ApiErrorCode::NotFound,"This image revision is unavailable.")) }
-    let image=tokio::task::spawn_blocking(move ||state.api.card_image(row,size,&query.v,Actor::Staff { user_id:viewer.user_id }))
+    let image=tokio::task::spawn_blocking(move ||state.api.card_image(row,size,&query.v,viewer.actor()))
         .await.map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The image could not be loaded."))??;
     let unchanged=headers.get_all(header::IF_NONE_MATCH).iter().filter_map(|v|v.to_str().ok()).flat_map(|v|v.split(','))
         .any(|v|v.trim()=="*" || v.trim().strip_prefix("W/").unwrap_or(v.trim())==image.etag);
@@ -786,7 +838,7 @@ struct GiftSearch { #[serde(default)] q: String }
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Gift choices unavailable", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn gift_choices(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, query: Result<Query<GiftSearch>, QueryRejection>) -> Result<Json<GiftChoices>, ApiError> {
     let Query(query) = query.map_err(|_| ApiError::new(ApiErrorCode::InvalidRequest, "Use a single search term."))?;
-    tokio::task::spawn_blocking(move || state.api.gift_choices(&query.q, Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.gift_choices(&query.q, viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "Gift choices could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -803,7 +855,7 @@ async fn change_settings(State(state): State<Dashboard>, Extension(viewer): Exte
     let Json(request) = body?;
     sensitive(&viewer)?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.change_settings(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.change_settings(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -813,7 +865,7 @@ async fn change_settings(State(state): State<Dashboard>, Extension(viewer): Exte
         (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Settings unavailable", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn live_settings(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<SettingsList>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.live_settings(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.live_settings(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "Settings could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -844,7 +896,7 @@ async fn stop_server(State(state): State<Dashboard>, Extension(viewer): Extensio
     let Json(request) = body?;
     sensitive(&viewer)?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.request_stop(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.request_stop(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -856,7 +908,7 @@ async fn stop_server(State(state): State<Dashboard>, Extension(viewer): Extensio
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 404, description = "No persistent history", body = ApiError), (status = 503, description = "History unavailable", body = ApiError), (status = 500, description = "Internal error; mutation outcome may be unknown", body = ApiError)))]
 async fn audit_history(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, query:Result<Query<AuditQuery>,QueryRejection>) -> Result<Json<AuditPage>,ApiError> {
     let Query(query)=query.map_err(|_|ApiError::new(ApiErrorCode::InvalidRequest,"Invalid history query parameters."))?;
-    tokio::task::spawn_blocking(move||state.api.read_audit(&query,Actor::Staff{user_id:viewer.user_id})).await
+    tokio::task::spawn_blocking(move||state.api.read_audit(&query,viewer.actor())).await
         .map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The history could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -867,7 +919,7 @@ async fn audit_history(State(state): State<Dashboard>, Extension(viewer): Extens
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 404, description = "No persistent history", body = ApiError), (status = 503, description = "History unavailable", body = ApiError), (status = 500, description = "Internal error; mutation outcome may be unknown", body = ApiError)))]
 async fn server_logs(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, query:Result<Query<LogsQuery>,QueryRejection>) -> Result<Json<LogPage>,ApiError> {
     let Query(query)=query.map_err(|_|ApiError::new(ApiErrorCode::InvalidRequest,"Invalid history query parameters."))?;
-    tokio::task::spawn_blocking(move||state.api.read_logs(&query,Actor::Staff{user_id:viewer.user_id})).await
+    tokio::task::spawn_blocking(move||state.api.read_logs(&query,viewer.actor())).await
         .map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The history could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -881,7 +933,7 @@ struct BackupFile(String);
         (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 404, description = "No backups", body = ApiError), (status = 503, description = "Backup storage unavailable", body = ApiError), (status = 500, description = "Internal error; mutation outcome may be unknown", body = ApiError)))]
 async fn backups(State(state):State<Dashboard>,Extension(viewer):Extension<Viewer>,proxy:Option<Extension<ProxyOrigin>>)->Result<Json<BackupList>,ApiError>{
-    let mut list=tokio::task::spawn_blocking(move||state.api.read_backups(Actor::Staff{user_id:viewer.user_id})).await.map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The backup list could not be read."))??;
+    let mut list=tokio::task::spawn_blocking(move||state.api.read_backups(viewer.actor())).await.map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The backup list could not be read."))??;
     list.downloads_allowed=proxy.is_none();Ok(Json(list))
 }
 
@@ -895,7 +947,7 @@ async fn backups(State(state):State<Dashboard>,Extension(viewer):Extension<Viewe
         (status = 503, description = "Commit could not be confirmed; retry the same request", body = ApiError), (status = 500, description = "Internal error; outcome may be unknown", body = ApiError)))]
 async fn create_backup(State(state):State<Dashboard>,Extension(viewer):Extension<Viewer>,headers:HeaderMap,body:Result<Json<CreateBackupRequest>,JsonRejection>)->Result<Json<CreateBackupResponse>,ApiError>{
     let Json(request)=body?;sensitive(&viewer)?;let id=one(&headers,"idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move||state.api.create_backup(&request,&id,Actor::Staff{user_id:viewer.user_id},"dashboard")).await.map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The backup outcome is unknown. Retry the same request."))?.map(Json).map_err(Into::into)
+    tokio::task::spawn_blocking(move||state.api.create_backup(&request,&id,viewer.actor(),"dashboard")).await.map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The backup outcome is unknown. Retry the same request."))?.map(Json).map_err(Into::into)
 }
 
 #[utoipa::path(post, path = "/panel/api/v1/backups/download", operation_id = "downloadBackup", tag = "Backups",
@@ -911,7 +963,7 @@ async fn download_backup(State(state):State<Dashboard>,Extension(viewer):Extensi
     let strict=proxy.is_some();
     if strict && !(viewer.mfa_enabled && viewer.fresh_ok()) || !strict && !viewer.step_up_ok(){return Err(needs_code())}
     let Json(request)=body?;let id=one(&headers,"idempotency-key").unwrap_or_default().to_string();
-    let snapshot=tokio::task::spawn_blocking(move||state.api.open_backup_download(&request,&id,Actor::Staff{user_id:viewer.user_id},"dashboard")).await
+    let snapshot=tokio::task::spawn_blocking(move||state.api.open_backup_download(&request,&id,viewer.actor(),"dashboard")).await
         .map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The snapshot download could not be opened."))??;
     let mut response=Response::new(Body::from_stream(tokio_util::io::ReaderStream::new(tokio::fs::File::from_std(snapshot.file))));
     response.headers_mut().insert(header::CONTENT_TYPE,HeaderValue::from_static("application/octet-stream"));
@@ -927,7 +979,7 @@ async fn download_backup(State(state):State<Dashboard>,Extension(viewer):Extensi
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn list_reports(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, query: Result<Query<ReportQuery>, QueryRejection>) -> Result<Json<ReportList>, ApiError> {
     let Query(query) = query.map_err(|_| ApiError::new(ApiErrorCode::InvalidRequest, "Use a status of open, handled or dismissed."))?;
-    tokio::task::spawn_blocking(move || state.api.list_reports(&query, Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.list_reports(&query, viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The reports could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -938,7 +990,7 @@ async fn list_reports(State(state): State<Dashboard>, Extension(viewer): Extensi
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn list_problem_reports(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, query: Result<Query<ProblemReportQuery>, QueryRejection>) -> Result<Json<ProblemReportList>, ApiError> {
     let Query(query) = query.map_err(|_| ApiError::new(ApiErrorCode::InvalidRequest, "Invalid problem report query parameters."))?;
-    tokio::task::spawn_blocking(move || state.api.list_problem_reports(&query, Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.list_problem_reports(&query, viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The problem reports could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -949,7 +1001,7 @@ async fn list_problem_reports(State(state): State<Dashboard>, Extension(viewer):
         (status = 404, description = "Not found", body = ApiError), (status = 405, description = "Method not allowed", body = ApiError),
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn get_problem_report(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, Path(id): Path<String>) -> Result<Json<ProblemReport>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.read_problem_report(&id, Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.read_problem_report(&id, viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The problem report could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -962,7 +1014,7 @@ async fn get_problem_report(State(state): State<Dashboard>, Extension(viewer): E
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn handle_report(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<HandleReportRequest>, JsonRejection>) -> Result<Json<HandleReportResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.handle_report(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.handle_report(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The report could not be updated."))?.map(Json).map_err(Into::into)
 }
 
@@ -972,7 +1024,7 @@ async fn handle_report(State(state): State<Dashboard>, Extension(viewer): Extens
         (status = 404, description = "Not found", body = ApiError), (status = 405, description = "Method not allowed", body = ApiError), (status = 409, description = "Already handled", body = ApiError),
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn banlist_choices(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<BanlistChoices>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.banlist_choices(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.banlist_choices(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The banlists could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -985,7 +1037,7 @@ async fn banlist_choices(State(state): State<Dashboard>, Extension(viewer): Exte
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn set_banlist(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<SetBanlistRequest>, JsonRejection>) -> Result<Json<AccountBanlist>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.set_banlist(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.set_banlist(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The banlist could not be changed."))?.map(Json).map_err(Into::into)
 }
 
@@ -995,7 +1047,7 @@ async fn set_banlist(State(state): State<Dashboard>, Extension(viewer): Extensio
         (status = 404, description = "Not found", body = ApiError), (status = 405, description = "Method not allowed", body = ApiError), (status = 409, description = "Already handled", body = ApiError),
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn list_events(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<EventList>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.list_events(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.list_events(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The events could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -1008,7 +1060,7 @@ async fn list_events(State(state): State<Dashboard>, Extension(viewer): Extensio
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn create_event(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<CreateEventRequest>, JsonRejection>) -> Result<Json<EventResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.create_event(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.create_event(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The event could not be scheduled."))?.map(Json).map_err(Into::into)
 }
 
@@ -1021,7 +1073,7 @@ async fn create_event(State(state): State<Dashboard>, Extension(viewer): Extensi
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn edit_event(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<EditEventRequest>, JsonRejection>) -> Result<Json<EventResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.edit_event(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.edit_event(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The event could not be changed."))?.map(Json).map_err(Into::into)
 }
 
@@ -1034,7 +1086,7 @@ async fn edit_event(State(state): State<Dashboard>, Extension(viewer): Extension
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn cancel_event(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<CancelEventRequest>, JsonRejection>) -> Result<Json<EventResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.cancel_event(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.cancel_event(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The event could not be cancelled."))?.map(Json).map_err(Into::into)
 }
 
@@ -1044,7 +1096,7 @@ async fn cancel_event(State(state): State<Dashboard>, Extension(viewer): Extensi
         (status = 404, description = "Not found", body = ApiError), (status = 405, description = "Method not allowed", body = ApiError), (status = 409, description = "Already handled", body = ApiError),
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn list_championships(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<ChampionshipList>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.list_championships(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.list_championships(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The Championships could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -1057,7 +1109,7 @@ async fn list_championships(State(state): State<Dashboard>, Extension(viewer): E
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn create_championship(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<CreateChampionshipRequest>, JsonRejection>) -> Result<Json<ChampionshipResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.create_championship(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.create_championship(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The Championship could not be scheduled."))?.map(Json).map_err(Into::into)
 }
 
@@ -1070,7 +1122,7 @@ async fn create_championship(State(state): State<Dashboard>, Extension(viewer): 
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn edit_championship(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<EditChampionshipRequest>, JsonRejection>) -> Result<Json<ChampionshipResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.edit_championship(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.edit_championship(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The Championship could not be changed."))?.map(Json).map_err(Into::into)
 }
 
@@ -1083,7 +1135,7 @@ async fn edit_championship(State(state): State<Dashboard>, Extension(viewer): Ex
         (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError), (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn cancel_championship(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<CancelChampionshipRequest>, JsonRejection>) -> Result<Json<ChampionshipResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.cancel_championship(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.cancel_championship(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The Championship could not be cancelled."))?.map(Json).map_err(Into::into)
 }
 
@@ -1093,7 +1145,7 @@ async fn cancel_championship(State(state): State<Dashboard>, Extension(viewer): 
         (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError),
         (status = 503, description = "Stored data could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn read_provider(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>) -> Result<Json<ProviderView>, ApiError> {
-    tokio::task::spawn_blocking(move || state.api.read_provider(Actor::Staff { user_id: viewer.user_id }))
+    tokio::task::spawn_blocking(move || state.api.read_provider(viewer.actor()))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The provider could not be read."))?.map(Json).map_err(Into::into)
 }
 
@@ -1109,7 +1161,7 @@ async fn change_provider(State(state): State<Dashboard>, Extension(viewer): Exte
     let Json(request) = body?;
     sensitive(&viewer)?;
     let id = one(&headers, "idempotency-key").unwrap_or_default().to_string();
-    tokio::task::spawn_blocking(move || state.api.change_provider(&request, &id, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.change_provider(&request, &id, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The result could not be confirmed. Retry with the same request ID."))?
         .map(Json).map_err(Into::into)
 }
@@ -1123,7 +1175,7 @@ async fn change_provider(State(state): State<Dashboard>, Extension(viewer): Exte
         (status = 503, description = "Stored data could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn provider_models(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<ModelsRequest>, JsonRejection>) -> Result<Json<ModelList>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.provider_models(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.provider_models(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The models could not be listed."))?.map(Json).map_err(Into::into)
 }
 
@@ -1136,7 +1188,7 @@ async fn provider_models(State(state): State<Dashboard>, Extension(viewer): Exte
         (status = 503, description = "Stored data could not be read or written", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
 async fn test_provider(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<TestRequest>, JsonRejection>) -> Result<Json<TestResult>, ApiError> {
     let Json(request) = body?;
-    tokio::task::spawn_blocking(move || state.api.test_provider(&request, Actor::Staff { user_id: viewer.user_id }, "dashboard"))
+    tokio::task::spawn_blocking(move || state.api.test_provider(&request, viewer.actor(), "dashboard"))
         .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The provider could not be tested."))?.map(Json).map_err(Into::into)
 }
 

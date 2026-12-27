@@ -105,6 +105,7 @@ import type {
   ModerationRequest,
   ModerationResponse,
   NpcList,
+  OwnerPassRequest,
   ProblemReport,
   ProblemReportList,
   ProviderRequest,
@@ -124,6 +125,7 @@ import type {
   SettingsResult,
   SignInCodeRequest,
   SignInOutcome,
+  SignInOwnerHeaders,
   SignInRequest,
   SignInStaffHeaders,
   SignOutEverywhereHeaders,
@@ -4355,6 +4357,75 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getVerifyStaffCodeMutationOptions(options), queryClient);
+    }
+
+export const getSignInOwnerUrl = () => {
+
+
+
+
+  return `/panel/api/v1/sign-in/owner`
+}
+
+export const signInOwner = async (ownerPassRequest: OwnerPassRequest,
+    headers: SignInOwnerHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<StaffSession> => {
+
+  return apiFetch<StaffSession>(getSignInOwnerUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(ownerPassRequest)
+  }
+);}
+
+
+
+
+
+export const getSignInOwnerMutationKey = () => ['signInOwner'] as const;
+
+export const getSignInOwnerMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signInOwner>>, TError,SignInOwnerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof signInOwner>>, TError,SignInOwnerMutationVariables, TContext> => {
+
+const mutationKey = getSignInOwnerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof signInOwner>>, SignInOwnerMutationVariables> = (props) => {
+          const {data,headers} = props ?? {};
+
+          return  signInOwner(data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SignInOwnerMutationResult = NonNullable<Awaited<ReturnType<typeof signInOwner>>>
+    export type SignInOwnerMutationBody = OwnerPassRequest
+    export type SignInOwnerMutationError = ErrorType<ApiError>
+    export type SignInOwnerMutationVariables = {data: OwnerPassRequest;headers: SignInOwnerHeaders}
+
+    export const useSignInOwner = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signInOwner>>, TError,SignInOwnerMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof signInOwner>>,
+        TError,
+        SignInOwnerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSignInOwnerMutationOptions(options), queryClient);
     }
 
 export const getSignOutStaffUrl = () => {

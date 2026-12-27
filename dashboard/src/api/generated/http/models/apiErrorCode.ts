@@ -20,6 +20,7 @@ export const ApiErrorCode = {
   reauthentication_required: 'reauthentication_required',
   invalid_code: 'invalid_code',
   mfa_enrollment_required: 'mfa_enrollment_required',
+  owner_pass_required: 'owner_pass_required',
   method_not_allowed: 'method_not_allowed',
   payload_too_large: 'payload_too_large',
   unsupported_media_type: 'unsupported_media_type',

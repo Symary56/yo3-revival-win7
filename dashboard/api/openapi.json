@@ -6935,6 +6935,133 @@
         ]
       }
     },
+    "/panel/api/v1/sign-in/owner": {
+      "post": {
+        "tags": [
+          "Staff"
+        ],
+        "operationId": "signInOwner",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One ID per attempt. Authentication does not create a durable operation receipt.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 128,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerPassRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The pass was right: the owner's session was opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The pass was used or has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a server YO3 Revival runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "JSON required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/panel/api/v1/sign-out": {
       "post": {
         "tags": [
@@ -7712,6 +7839,7 @@
           "reauthentication_required",
           "invalid_code",
           "mfa_enrollment_required",
+          "owner_pass_required",
           "method_not_allowed",
           "payload_too_large",
           "unsupported_media_type",
@@ -10117,6 +10245,22 @@
           }
         }
       },
+      "OwnerPassRequest": {
+        "type": "object",
+        "required": [
+          "pass"
+        ],
+        "properties": {
+          "pass": {
+            "type": "string",
+            "description": "The pass YO3 Revival opened the dashboard with: good once, for a minute.",
+            "writeOnly": true,
+            "maxLength": 64,
+            "minLength": 64
+          }
+        },
+        "additionalProperties": false
+      },
       "Phase": {
         "type": "string",
         "description": "Where an event is in time, for the staff (the game sees only its `status` number).",
@@ -11510,6 +11654,13 @@
           "mfa_required": {
             "type": "boolean",
             "description": "The server requires an authenticator of every staff account (the default policy)."
+          },
+          "owner": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The owner of a server YO3 Revival runs on this PC: an admin without a staff account, so without a password or an\nauthenticator. Left out for staff."
           },
           "recovery_codes_remaining": {
             "type": "integer",

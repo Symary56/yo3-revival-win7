@@ -52,6 +52,7 @@ fn apply_file(a: &mut Args, matches: &clap::ArgMatches) -> anyhow::Result<Option
     if let Some(v) = file.dashboard_socket && unset("dashboard_socket") { a.dashboard_socket = Some(v) }
     if let Some(v) = file.dashboard_origin && unset("dashboard_origin") { a.dashboard_origin = Some(v) }
     if let Some(v) = file.staff_mfa && unset("staff_mfa") { a.staff_mfa = v }
+    if let Some(v) = file.dashboard_files && unset("dashboard_files") { a.dashboard_files = Some(v) }
     if let Some(v) = file.dashboard_public_backups && unset("dashboard_public_backups") { a.dashboard_public_backups = v }
     if let Some(v) = file.advertise && unset("advertise") { a.advertise = Some(v) }
     if let Some(v) = file.game_dir && unset("game_dir") { a.game_dir = Some(v) }
@@ -427,6 +428,7 @@ async fn run(mut a: Args) -> anyhow::Result<()> {
         http_port: a.http_port,
         dashboard_port: a.dashboard_port, dashboard_socket: a.dashboard_socket, dashboard_origin: a.dashboard_origin,
         staff_mfa: a.staff_mfa, dashboard_public_backups: a.dashboard_public_backups,
+        dashboard_files: a.dashboard_files.or_else(yo3_server::dashboard_files::beside_program),
         game_dir: a.game_dir.unwrap_or_else(yo3_data::default_game_dir),
         allow_missing_game_data: false,
         log_dir: a.log_dir,

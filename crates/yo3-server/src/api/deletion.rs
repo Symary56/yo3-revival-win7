@@ -48,6 +48,9 @@ impl Api {
             Input::Named(Op::DeleteAccount{who})=>d.user_of(who).ok_or_else(||MutationError::new(MutationErrorCode::NotFound,"The account no longer exists."))?,
             _=>unreachable!(),
         };
+        if matches!(actor,Actor::Owner{user_id} if user_id==user) {
+            return Err(invalid("This is your own account. To start again, use Reset in YO3 Revival's Settings, Singleplayer."))
+        }
         if d.login_by_id(user).is_some_and(|l|l.role==Role::Admin) && d.entries().filter(|(_,_,a)|d.login_by_id(a.user_id).is_some_and(|l|l.role==Role::Admin)).count()==1 {
             return Err(invalid("Create another administrator before deleting the last administrator account."))
         }

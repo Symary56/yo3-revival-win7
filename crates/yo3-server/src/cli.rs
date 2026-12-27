@@ -54,6 +54,9 @@ pub struct Args {
     /// Off by default: a backup holds every account's data.
     #[arg(long, global = true)]
     pub dashboard_public_backups: bool,
+    /// The dashboard's built pages, served on --dashboard-port (else the `dashboard` folder beside this program, if any).
+    #[arg(long, global = true)]
+    pub dashboard_files: Option<PathBuf>,
     /// Game install (for the patch index and the client's own data files).
     #[arg(long)]
     pub game_dir: Option<PathBuf>,

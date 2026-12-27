@@ -53,6 +53,7 @@ storage. Select the complete installation with `--game-dir` and retry; keep exis
 | `--log-dir`                 | Logs, default `logs/`                                                                                |
 | `--http-port`               | Internal loopback HTTP/admin listener, default `8080`; Desktop uses an automatically assigned port   |
 | `--dashboard-port`          | Opt-in staff API on loopback TCP; disabled when omitted, `0` assigns a free port. Separate from host commands |
+| `--dashboard-files`         | The dashboard's built pages, served on `--dashboard-port`; else the `dashboard` folder beside the server, if any. TOML: `dashboard_files`. [Your own server](dashboard.md#your-own-server) |
 | `--dashboard-socket`        | Unix staff API socket mounted by nginx; mutually exclusive with `--dashboard-port`. TOML: `dashboard_socket` |
 | `--dashboard-origin`        | Exact web origin for the Unix socket, e.g. `https://play.example.com`; required with the socket. No paths or public plain HTTP. [Proxy setup](docker.md) |
 | `--staff-mfa`               | `required` (default): staff need an authenticator; `optional` while staff enroll (those enrolled still need their code). TOML: `staff_mfa`. [Staff MFA](dashboard.md#staff-mfa-and-recovery) |

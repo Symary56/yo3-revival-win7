@@ -332,7 +332,7 @@ export const AccountList = zod.object({
 export type AccountList = zod.input<typeof AccountList>;
 export type AccountListOutput = zod.output<typeof AccountList>;
 
-export const ApiErrorCode = zod.enum(['invalid_request', 'unauthenticated', 'forbidden', 'invalid_origin', 'csrf_invalid', 'rate_limited', 'not_found', 'already_exists', 'request_conflict', 'persistence_failed', 'reauthentication_required', 'invalid_code', 'mfa_enrollment_required', 'method_not_allowed', 'payload_too_large', 'unsupported_media_type', 'internal_error']);
+export const ApiErrorCode = zod.enum(['invalid_request', 'unauthenticated', 'forbidden', 'invalid_origin', 'csrf_invalid', 'rate_limited', 'not_found', 'already_exists', 'request_conflict', 'persistence_failed', 'reauthentication_required', 'invalid_code', 'mfa_enrollment_required', 'owner_pass_required', 'method_not_allowed', 'payload_too_large', 'unsupported_media_type', 'internal_error']);
 
 export type ApiErrorCode = zod.input<typeof ApiErrorCode>;
 export type ApiErrorCodeOutput = zod.output<typeof ApiErrorCode>;
@@ -1383,6 +1383,7 @@ export const StaffSession = zod.object({
   "mfa_enabled": zod.boolean().describe('The account has an active authenticator (TOTP).'),
   "mfa_recent_until": zod.iso.datetime({"offset":true}).nullish().describe('When the authenticator\'s recent check ends; none: sensitive operations ask for a code first.'),
   "mfa_required": zod.boolean().describe('The server requires an authenticator of every staff account (the default policy).'),
+  "owner": zod.boolean().nullish().describe('The owner of a server YO3 Revival runs on this PC: an admin without a staff account, so without a password or an\nauthenticator. Left out for staff.'),
   "recovery_codes_remaining": zod.int().min(staffSessionRecoveryCodesRemainingMin).max(staffSessionRecoveryCodesRemainingMax).describe('Unused recovery codes left.'),
   "role": Role,
   "user": zod.string(),
@@ -1551,6 +1552,18 @@ export const OnlinePlayer = zod.object({
 
 export type OnlinePlayer = zod.input<typeof OnlinePlayer>;
 export type OnlinePlayerOutput = zod.output<typeof OnlinePlayer>;
+
+export const ownerPassRequestPassMin = 64;
+export const ownerPassRequestPassMax = 64;
+
+
+
+export const OwnerPassRequest = zod.object({
+  "pass": zod.string().min(ownerPassRequestPassMin).max(ownerPassRequestPassMax).describe('The pass YO3 Revival opened the dashboard with: good once, for a minute.')
+});
+
+export type OwnerPassRequest = zod.input<typeof OwnerPassRequest>;
+export type OwnerPassRequestOutput = zod.output<typeof OwnerPassRequest>;
 
 export const problemReportRowBytesMin = 0;
 
@@ -3573,6 +3586,38 @@ export const VerifyStaffCode415Response = ApiError
 export const VerifyStaffCode429Response = ApiError
 
 export const VerifyStaffCode500Response = ApiError
+
+
+export const signInOwnerHeaderIdempotencyKeyMin = 16;
+export const signInOwnerHeaderIdempotencyKeyMax = 128;
+
+
+export const signInOwnerHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const SignInOwnerHeader = zod.object({
+  "Idempotency-Key": zod.string().min(signInOwnerHeaderIdempotencyKeyMin).max(signInOwnerHeaderIdempotencyKeyMax).regex(signInOwnerHeaderIdempotencyKeyRegExp).describe('One ID per attempt. Authentication does not create a durable operation receipt.')
+})
+
+export const SignInOwnerBody = OwnerPassRequest
+
+export const SignInOwner200Response = StaffSession
+
+export const SignInOwner400Response = ApiError
+
+export const SignInOwner401Response = ApiError
+
+export const SignInOwner403Response = ApiError
+
+export const SignInOwner404Response = ApiError
+
+export const SignInOwner405Response = ApiError
+
+export const SignInOwner413Response = ApiError
+
+export const SignInOwner415Response = ApiError
+
+export const SignInOwner500Response = ApiError
 
 
 export const signOutStaffHeaderIdempotencyKeyMin = 16;

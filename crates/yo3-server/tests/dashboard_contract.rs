@@ -16,6 +16,7 @@ fn committed_openapi_matches_the_router_without_starting_a_server() {
         ("/panel/api/v1/session", "get", "getStaffSession"),
         ("/panel/api/v1/sign-in", "post", "signInStaff"),
         ("/panel/api/v1/sign-in/code", "post", "verifyStaffCode"),
+        ("/panel/api/v1/sign-in/owner", "post", "signInOwner"),
         ("/panel/api/v1/sign-out", "post", "signOutStaff"),
         ("/panel/api/v1/sign-out-everywhere", "post", "signOutEverywhere"),
         ("/panel/api/v1/mfa/enrollment", "post", "startMfaEnrollment"),
@@ -68,7 +69,7 @@ fn committed_openapi_matches_the_router_without_starting_a_server() {
         ("/panel/api/v1/provider/test", "post", "testProvider"),
         ("/panel/api/v1/npcs", "get", "listNpcs"),
     ];
-    assert_eq!(paths.len(), 49);
+    assert_eq!(paths.len(), 50);
     for (path, method, id) in expected {
         let op = &generated["paths"][path][method];
         assert_eq!(op["operationId"], id);

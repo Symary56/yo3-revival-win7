@@ -144,7 +144,13 @@ export function ConnectedShell({
             <ShieldCheck size={20} />
             <div>
               <strong>{session.user}</strong>
-              <span>{session.role === 'admin' ? 'Administrator' : 'Moderator'}</span>
+              <span>
+                {session.owner
+                  ? 'This PC’s server'
+                  : session.role === 'admin'
+                    ? 'Administrator'
+                    : 'Moderator'}
+              </span>
             </div>
           </div>
         </div>

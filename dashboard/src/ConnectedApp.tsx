@@ -16,6 +16,8 @@ import { CodeStep, EnrollmentGate, SecurityPanel, StepUpDialog } from './Connect
 import { STEP_UP_EVENT, useAcceptSession } from './mfa-session'
 import { ApiHttpError, setCsrfToken } from './api/transport'
 import { ConnectedShell } from './ConnectedShell'
+import { OwnerClosed, OwnerEntry } from './OwnerEntry'
+import { openedWith } from './owner-pass'
 import { AppearanceSettings, ThemeToggle } from './ThemeControls'
 const AccountWorkspace = lazy(() => import('./ConnectedAccounts'))
 const ConnectedServer = lazy(() =>
@@ -145,10 +147,14 @@ function SignIn() {
 function Workspace() {
   const { pathname } = useLocation()
   const integration = import.meta.env.DEV && pathname === '/connected'
-  const session = useGetStaffSession({ query: { refetchInterval: 60000 } })
+  const [pass, setPass] = useState(openedWith)
+  const [passError, setPassError] = useState<string>()
+  const session = useGetStaffSession({ query: { refetchInterval: 60000, enabled: !pass } })
   useEffect(() => {
     setCsrfToken(session.data?.csrf_token)
   }, [session.data?.csrf_token])
+  const ownServer =
+    session.error instanceof ApiHttpError && session.error.data.code === 'owner_pass_required'
   const signedOut = session.error instanceof ApiHttpError && session.error.status === 401
   const entry = !session.data || Boolean(session.error) || session.data.limited
   useEffect(() => {
@@ -218,7 +224,7 @@ function Workspace() {
               {pathname === '/settings' && (
                 <>
                   <AppearanceSettings />
-                  <SecurityPanel session={user} />
+                  {!user.owner && <SecurityPanel session={user} />}
                   <ConnectedSettings key="registry" session={user} view="registry" />
                 </>
               )}
@@ -261,11 +267,21 @@ function Workspace() {
             Local integration view · Real server data. Use the production build for hosting.
           </p>
         )}
-        {session.isPending ? (
+        {pass ? (
+          <OwnerEntry
+            pass={pass}
+            onDone={(error) => {
+              setPassError(error)
+              setPass(undefined)
+            }}
+          />
+        ) : session.isPending ? (
           <p role="status" className="panel auth-card connected-state">
             <LoaderCircle size={18} className="spin" />
             Connecting to your server…
           </p>
+        ) : ownServer ? (
+          <OwnerClosed message={passError ?? errorText(session.error)} />
         ) : signedOut ? (
           <SignIn />
         ) : session.error ? (
