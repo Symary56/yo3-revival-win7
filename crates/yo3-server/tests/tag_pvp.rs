@@ -652,7 +652,18 @@ fn a_team_surrenders_together_and_someone_with_a_computer_alone() {
         assert_eq!(four.table.is_over(), !agree, "line-up {mask:04b}");
         if agree {
             assert!(!after.is_empty() && four.table.waiting() == Some(0), "the turn goes on");
-            surrender(&mut four, 1);
+            // Their partner is asked in a window (a chat line was missed: a player's report, 2026-12-27), once however
+            // often they are told.
+            let asked = |four: &mut Four| commands(&four.sent(1)).iter().filter(|(id, p)| *id == DIALOG && p[0] == YES_NO).count();
+            assert_eq!(asked(&mut four), 1);
+            surrender(&mut four, 0);
+            assert_eq!(asked(&mut four), 0, "their window is still open");
+            // No: the duel goes on, and they may be asked again.
+            four.says(1, ClientRequest::DialogResult(0));
+            assert!(!four.table.is_over());
+            surrender(&mut four, 0);
+            assert_eq!(asked(&mut four), 1);
+            four.says(1, ClientRequest::DialogResult(1));
         }
         assert!(four.table.is_over());
         for s in people_of(mask) { assert_eq!(ends(four.all(s)), [if s < 2 { 2 } else { 1 }], "line-up {mask:04b}, seat {s}"); }

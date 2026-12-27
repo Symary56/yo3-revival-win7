@@ -99,6 +99,7 @@ impl Table {
     pub(super) fn order(&mut self, t: usize, choice: u32) {
         if self.ordered || self.over { return }
         self.ordered = true;
+        for s in &mut self.seats { (s.gives_up, s.asked_to_surrender) = (false, false); }
         self.order_by = None;
         // A replayed duel (--duel-replay) keeps its turn order, whatever the janken said.
         let first = self.replay_first().unwrap_or(if choice == SECOND { 1 - t } else { t });

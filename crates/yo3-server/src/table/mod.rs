@@ -131,6 +131,8 @@ struct Seat {
     brain: usize,
     /// They surrendered, which waits for a partner still here to do the same.
     gives_up: bool,
+    /// Their game shows whether they surrender too, as their partner wants: their next dialog result answers it.
+    asked_to_surrender: bool,
     /// This person's view of the duel, once it opened, and the duel check's model of their client (`--duel-check`).
     view: Option<Translator>,
     check: Option<crate::duelcheck::ClientModel>,
@@ -240,7 +242,7 @@ impl Table {
                 TagSeat::Computer { .. } => Who::Computer,
                 TagSeat::Nobody => Who::Nobody,
             };
-            Seat { who, deck: Deck::default(), dealt: Deck::default(), entry: DuelEntry::default(), outbox: None, brain: i, gives_up: false, view: None, check: None }
+            Seat { who, deck: Deck::default(), dealt: Deck::default(), entry: DuelEntry::default(), outbox: None, brain: i, gives_up: false, asked_to_surrender: false, view: None, check: None }
         });
         Table {
             world, hub, duel_id, rules, plan, seats, brains,
@@ -532,6 +534,10 @@ impl Table {
     fn answer(&mut self, seat: usize, request: ClientRequest) {
         // Only the duelist asked now may answer: another's client has no window open, whatever it sends. Its stop request
         // is for the next chain chance, whoever is asked now.
+        if let ClientRequest::DialogResult(button) = request && std::mem::take(&mut self.seats[seat].asked_to_surrender) {
+            if !self.over && self.ordered { self.surrender_too(seat, button == 1); }
+            return;
+        }
         let asked = self.waiting_on.as_ref().is_some_and(|(s, _)| *s == seat);
         if self.over || !(asked || request == ClientRequest::Stop) { return }
         let prompt = self.seats[seat].view.as_mut().and_then(|t| t.request(request));

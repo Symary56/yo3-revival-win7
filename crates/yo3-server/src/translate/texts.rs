@@ -575,6 +575,19 @@ pub(super) fn chain_to_words(lang: u32) -> &'static str {
     }
 }
 
+/// The question to a tag duel's partner when the other (`%s`) wants to surrender.
+pub(super) fn partner_surrenders_words(lang: u32) -> &'static str {
+    match lang {
+        0 => "%sがサレンダーを希望しています。サレンダーしますか？",
+        2 => "%s möchte aufgeben. Gibst du auch auf?",
+        3 => "%s veut abandonner. Abandonnez-vous aussi ?",
+        4 => "%s vuole arrendersi. Ti arrendi anche tu?",
+        5 => "%s quiere rendirse. ¿Te rindes también?",
+        6 => "%s님이 항복을 원합니다. 함께 항복하시겠습니까?",
+        _ => "%s wants to surrender. Do you surrender too?",
+    }
+}
+
 /// The card name declaration's message: the asking card's name for `%s` (`entry::CARD_NAME`), or without one.
 pub(super) fn declare_name_words(lang: u32, by: bool) -> &'static str {
     match (lang, by) {

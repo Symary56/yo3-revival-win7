@@ -74,11 +74,14 @@ impl Table {
     /// 0, command 2 {result, 12}), once a partner who is here surrenders too. The engine is left where it was.
     pub(super) fn surrender(&mut self, seat: usize) {
         self.seats[seat].gives_up = true;
-        if self.here(seat ^ 1) && !self.seats[seat ^ 1].gives_up {
+        let partner = seat ^ 1;
+        if self.here(partner) && !self.seats[partner].gives_up {
             let name = self.plan.seats[seat].name();
-            let ask = format!("{name} wants to surrender. To agree, surrender too on your turn (click your Deck).");
-            self.tell(seat, &chat_note("Server", "Your partner has to surrender too: the duel goes on until they do."));
-            self.tell(seat ^ 1, &chat_note("Server", &ask));
+            self.tell(seat, &chat_note("Server", "Your partner is asked to surrender too: the duel goes on until they agree."));
+            // Asked in a window of their own, once: they have none open, as the engine waits on `seat`.
+            if !std::mem::replace(&mut self.seats[partner].asked_to_surrender, true) && let Some(view) = self.seats[partner].view.as_mut() {
+                self.out[partner].extend(view.partner_surrenders(name));
+            }
             if let (Some((_, prompt)), Some(view)) = (&self.waiting_on, self.seats[seat].view.as_mut()) { self.out[seat].extend(view.play_on(prompt)); }
             return;
         }
@@ -88,6 +91,14 @@ impl Table {
         }
         for m in crate::translate::surrender_commands(loses == self.watched()) { self.tell_spectators(&m); }
         self.duel_over(Some(1 - loses));
+    }
+
+    /// The answer to "your partner wants to surrender": Yes ends the duel, No is told to the partner, who may ask again.
+    pub(super) fn surrender_too(&mut self, seat: usize, yes: bool) {
+        if yes { return self.surrender(seat) }
+        self.seats[seat ^ 1].gives_up = false;
+        let line = format!("{} wants to play on.", self.plan.seats[seat].name());
+        self.tell(seat ^ 1, &chat_note("Server", &line));
     }
 
     /// Everyone's screen ends the duel, won by team `won` for a `reason` of the client's.

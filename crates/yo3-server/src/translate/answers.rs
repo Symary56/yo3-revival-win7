@@ -355,6 +355,17 @@ impl Translator {
         Prompt::Client(out)
     }
 
+    /// A tag duel's partner wants to surrender: whether this player does too (Yes/No), in a window of its own while the
+    /// engine waits on the partner. The table takes the answer, not this view.
+    pub fn partner_surrenders(&mut self, name: &str) -> Vec<Message> {
+        let mut out = vec![];
+        let words = partner_surrenders_words(self.lang).replace("%s", name);
+        let text = self.text(&mut out, &words);
+        out.extend(message(&[entry::TEXT | text]));
+        out.push(Cmd::Dialog { kind: dialog::YES_NO, message: dialog::FROM_ENTRIES, param: 0 }.message());
+        out
+    }
+
     /// The answer to the Surrender dialog: Yes ends the duel for the player ([`Translator::conceded`], the table or the
     /// NPC duel sends the end), anything else gives the prompt back.
     pub(super) fn surrender_answer(&mut self, yes: bool) -> Option<Prompt> {
