@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, ScrollText } from 'lucide-react'
 import { Button, Field, Panel } from './components/ui'
 import { SelectControl, SelectOption } from './components/form-controls'
 import {
@@ -43,74 +43,79 @@ export function ConnectedBanlist({ account }: { account: AccountDetail }) {
   return (
     <div role="region" aria-label="Banlist">
       <Panel
+        icon={ScrollText}
         title="Banlist"
         description="The banlist the game checks decks against for Auto Duel and computer duels."
       >
-        <p>
-          <strong>{account.banlist.name}</strong>{' '}
-          <span className="muted">
-            {account.banlist.chosen ? '(chosen by the player or staff)' : "(the server's default)"}
-          </span>
-        </p>
-        <Field
-          id="account-banlist"
-          label="Banlist for next login"
-          hint="Players choose their own with /banlist in the game's chat. A change applies at the player's next login."
-        >
-          <SelectControl
+        <div className="panel-body">
+          <p>
+            <strong>{account.banlist.name}</strong>{' '}
+            <span className="muted">
+              {account.banlist.chosen
+                ? '(chosen by the player or staff)'
+                : "(the server's default)"}
+            </span>
+          </p>
+          <Field
             id="account-banlist"
-            value={value}
-            onValueChange={(next) => {
-              setPicked(next)
-              setNotice('')
-            }}
-            disabled={save.isPending || !choices.data}
+            label="Banlist for next login"
+            hint="Players choose their own with /banlist in the game's chat. A change applies at the player's next login."
           >
-            <SelectOption value={SERVER_DEFAULT}>
-              {choices.data
-                ? `Server default (${choices.data.server_default.name})`
-                : 'Server default'}
-            </SelectOption>
-            {choices.data?.choices.map((choice) => (
-              <SelectOption key={choice.id} value={String(choice.id)}>
-                {choice.name}
+            <SelectControl
+              id="account-banlist"
+              value={value}
+              onValueChange={(next) => {
+                setPicked(next)
+                setNotice('')
+              }}
+              disabled={save.isPending || !choices.data}
+            >
+              <SelectOption value={SERVER_DEFAULT}>
+                {choices.data
+                  ? `Server default (${choices.data.server_default.name})`
+                  : 'Server default'}
               </SelectOption>
-            ))}
-          </SelectControl>
-        </Field>
-        {choices.isPending && <p role="status">Loading banlists…</p>}
-        {choices.error && (
-          <div role="alert" className="connected-error">
-            {errorText(choices.error)}
-            <Button onClick={() => void choices.refetch()}>Retry banlists</Button>
-          </div>
-        )}
-        {save.error && (
-          <p role="alert" className="connected-error">
-            {errorText(save.error)}
-          </p>
-        )}
-        {notice && (
-          <p className="inline-notice notice-success" role="status">
-            {notice}
-          </p>
-        )}
-        <Button
-          variant="primary"
-          disabled={save.isPending || picked === null || picked === current}
-          onClick={() =>
-            save.mutate({
-              data: {
-                user_id: account.user_id,
-                banlist: value === SERVER_DEFAULT ? null : Number(value),
-              },
-              headers: { 'Idempotency-Key': requestId },
-            })
-          }
-        >
-          {save.isPending && <LoaderCircle size={16} className="animate-spin" />}
-          Apply banlist
-        </Button>
+              {choices.data?.choices.map((choice) => (
+                <SelectOption key={choice.id} value={String(choice.id)}>
+                  {choice.name}
+                </SelectOption>
+              ))}
+            </SelectControl>
+          </Field>
+          {choices.isPending && <p role="status">Loading banlists…</p>}
+          {choices.error && (
+            <div role="alert" className="connected-error">
+              {errorText(choices.error)}
+              <Button onClick={() => void choices.refetch()}>Retry banlists</Button>
+            </div>
+          )}
+          {save.error && (
+            <p role="alert" className="connected-error">
+              {errorText(save.error)}
+            </p>
+          )}
+          {notice && (
+            <p className="inline-notice notice-success" role="status">
+              {notice}
+            </p>
+          )}
+          <Button
+            variant="primary"
+            disabled={save.isPending || picked === null || picked === current}
+            onClick={() =>
+              save.mutate({
+                data: {
+                  user_id: account.user_id,
+                  banlist: value === SERVER_DEFAULT ? null : Number(value),
+                },
+                headers: { 'Idempotency-Key': requestId },
+              })
+            }
+          >
+            {save.isPending && <LoaderCircle size={16} className="animate-spin" />}
+            Apply banlist
+          </Button>
+        </div>
       </Panel>
     </div>
   )

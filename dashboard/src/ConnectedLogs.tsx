@@ -1,7 +1,8 @@
 import { SelectControl, SelectOption } from './components/form-controls'
 import { useState } from 'react'
-import { Copy, LoaderCircle, RefreshCw } from 'lucide-react'
-import { Button, Field, Panel } from './components/ui'
+import { Link } from 'react-router-dom'
+import { Copy, LoaderCircle, Terminal, TriangleAlert } from 'lucide-react'
+import { Button, Field, Panel, Refresh } from './components/ui'
 import { useGetServerLogs } from './api/generated/http/client'
 import { ApiHttpError } from './api/transport'
 export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
@@ -23,30 +24,35 @@ export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
       setCopyState('Could not copy logs. Select the text below and copy it manually.')
     }
   }
+  const refresh = (
+    <Refresh
+      label="Refresh server logs"
+      checkedAt={logs.data?.checked_at}
+      busy={logs.isFetching}
+      onClick={() => void logs.refetch()}
+    />
+  )
   return (
     <section aria-label={summary ? 'Recent problems' : 'Server logs'}>
       <Panel
         className="connected-panel"
-        title={summary ? 'Recent problems' : 'Server logs'}
-        description="Recent lines from this process, newest first. Verbose recordings stay in the server’s diagnostic files."
+        icon={summary ? TriangleAlert : undefined}
+        title={summary ? 'Recent problems' : undefined}
+        description={summary ? 'The newest warnings and errors in the server’s log.' : undefined}
         action={
-          <div className="action-group">
-            <Button disabled={!logs.data?.lines.length} onClick={() => void copy()}>
-              <Copy size={15} /> Copy visible logs
-            </Button>
-            <Button
-              aria-label="Refresh server logs"
-              disabled={logs.isFetching}
-              onClick={() => void logs.refetch()}
-            >
-              <RefreshCw size={15} /> Refresh
-            </Button>
-          </div>
+          summary && (
+            <div className="action-group">
+              <Link className="button button-secondary" to="/logs">
+                <Terminal size={15} /> All logs
+              </Link>
+              {refresh}
+            </div>
+          )
         }
       >
         {!summary && (
           <div className="table-toolbar">
-            <label className="profile-role-confirm">
+            <label className="toolbar-check">
               <input
                 type="checkbox"
                 checked={problems}
@@ -54,7 +60,7 @@ export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
               />{' '}
               Warnings and errors only
             </label>
-            <label className="profile-role-confirm">
+            <label className="toolbar-check">
               <input
                 type="checkbox"
                 checked={automatic}
@@ -62,7 +68,7 @@ export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
               />{' '}
               Refresh every 5 seconds
             </label>
-            <Field id="logs-limit" label="Maximum lines">
+            <Field id="logs-limit" label="Lines">
               <SelectControl
                 id="logs-limit"
                 value={limit}
@@ -75,6 +81,12 @@ export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
                 ))}
               </SelectControl>
             </Field>
+            <div className="action-group">
+              <Button disabled={!logs.data?.lines.length} onClick={() => void copy()}>
+                <Copy size={15} /> Copy
+              </Button>
+              {refresh}
+            </div>
           </div>
         )}
         {logs.isPending && (
@@ -97,11 +109,6 @@ export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
         )}
         {logs.data && (
           <>
-            <p className="connected-state">
-              Last checked {new Date(logs.data.checked_at).toLocaleTimeString()} · Up to{' '}
-              {logs.data.retention_lines.toLocaleString()} lines retained in memory. Restarting
-              clears this view.
-            </p>
             {logs.data.lines.length ? (
               <pre
                 className="connected-log-output"
@@ -110,13 +117,18 @@ export function ConnectedLogs({ summary = false }: { summary?: boolean }) {
                 tabIndex={0}
                 aria-label="Recent server log lines"
               >
-                {logs.data.lines.map((line) => line.text).join('\n')}
+                {logs.data.lines.map((line, index) => (
+                  <span key={index} className={`log-${line.level}`}>
+                    {line.text}
+                    {'\n'}
+                  </span>
+                ))}
               </pre>
             ) : (
               !logs.error && (
                 <p className="connected-state">
                   {problems
-                    ? 'No warnings or errors in the retained logs.'
+                    ? 'No warnings or errors since the server started.'
                     : 'No log lines captured by this process yet.'}
                 </p>
               )

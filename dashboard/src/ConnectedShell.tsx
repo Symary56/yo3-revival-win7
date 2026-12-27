@@ -2,55 +2,21 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowUpRight,
-  CalendarDays,
-  Trophy,
-  DatabaseBackup,
-  ExternalLink,
-  FileWarning,
-  Bot,
-  Flag,
-  LayoutDashboard,
-  ListChecks,
-  LogOut,
-  Megaphone,
-  Menu,
-  Settings2,
-  ShieldCheck,
-  Terminal,
-  Ticket,
-  Users,
-} from 'lucide-react'
+import { LogOut, Menu, ShieldCheck } from 'lucide-react'
 import { Badge, Button, Modal } from './components/ui'
 import { useGetServerStatus, useSignOutStaff } from './api/generated/http/client'
 import type { StaffSession } from './api/generated/http/models'
 import { ApiHttpError, setCsrfToken } from './api/transport'
 import { dashboardCommit } from './build'
 import { ThemeToggle } from './ThemeControls'
-const navigation = [
-  { label: 'Overview', path: '/', icon: LayoutDashboard, group: 'Workspace' },
-  { label: 'Accounts', path: '/accounts', icon: Users, group: 'Workspace' },
-  { label: 'Invites & codes', path: '/invites', icon: Ticket, group: 'Workspace' },
-  { label: 'News & maintenance', path: '/news', icon: Megaphone, group: 'Workspace' },
-  { label: 'Moderation', path: '/moderation', icon: ShieldCheck, group: 'Manage' },
-  { label: 'Reports', path: '/reports', icon: Flag, group: 'Manage' },
-  { label: 'Events', path: '/events', icon: CalendarDays, group: 'Manage' },
-  { label: 'Championship', path: '/championship', icon: Trophy, group: 'Manage' },
-  { label: 'NPC language model', path: '/npcs', icon: Bot, group: 'Manage' },
-  { label: 'Audit log', path: '/audit', icon: ListChecks, group: 'Manage' },
-  { label: 'Server logs', path: '/logs', icon: Terminal, group: 'Manage' },
-  { label: 'Problem reports', path: '/problem-reports', icon: FileWarning, group: 'Manage' },
-  { label: 'Backups', path: '/backups', icon: DatabaseBackup, group: 'Manage' },
-  { label: 'Settings', path: '/settings', icon: Settings2, group: 'Manage' },
-]
+import { navigation } from './navigation'
 const connectedPages = Object.fromEntries(navigation.map(({ path, label }) => [path, label]))
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav aria-label="Main navigation">
-      {['Workspace', 'Manage'].map((group) => (
+      {['', 'Players', 'Duels & events', 'Server'].map((group) => (
         <div className="nav-group" key={group}>
-          <p className="nav-caption">{group}</p>
+          {group && <p className="nav-caption">{group}</p>}
           {navigation
             .filter((item) => item.group === group)
             .map(({ label, path, icon: Icon }) => (
@@ -120,26 +86,16 @@ export function ConnectedShell({
               {status.error
                 ? 'Connection interrupted'
                 : status.data
-                  ? `${status.data.online} players online`
+                  ? `${status.data.online} ${status.data.online === 1 ? 'player' : 'players'} online`
                   : 'Checking connection…'}
             </span>
           </div>
-          <Badge tone={status.error ? 'amber' : status.data ? 'green' : 'neutral'}>
-            {status.error ? 'Offline' : status.data ? 'Connected' : 'Checking'}
+          <Badge dot tone={status.error ? 'amber' : status.data ? 'green' : 'neutral'}>
+            {status.error ? 'Offline' : status.data ? 'Online' : 'Checking'}
           </Badge>
         </div>
         <Navigation />
         <div className="sidebar-bottom">
-          <a
-            className="nav-link"
-            href="https://github.com/usersina/yo3-revival"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <ExternalLink size={17} />
-            <span>Project on GitHub</span>
-            <ArrowUpRight size={14} />
-          </a>
           <div className="profile">
             <ShieldCheck size={20} />
             <div>
@@ -193,7 +149,12 @@ export function ConnectedShell({
           )}
           {children}
           <footer className="page-footer">
-            <span>YO3 Revival · Made for one more duel.</span>
+            <span>
+              YO3 Revival ·{' '}
+              <a href="https://github.com/usersina/yo3-revival" target="_blank" rel="noreferrer">
+                Project on GitHub
+              </a>
+            </span>
             <span>
               {status.data
                 ? `Server v${status.data.version.replace(/^v/, '')}`
@@ -207,7 +168,7 @@ export function ConnectedShell({
         open={menu}
         onOpenChange={setMenu}
         title="Navigation"
-        description="Your server workspace."
+        description="Every page of your server."
       >
         <div className="mobile-nav">
           <Navigation onNavigate={() => setMenu(false)} />

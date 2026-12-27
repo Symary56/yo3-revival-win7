@@ -84,7 +84,6 @@ export function ConnectedModeration({
   const [kind, setKind] = useState<ModerationRequest['kind']>('mute')
   const [reason, setReason] = useState('')
   const [duration, setDuration] = useState('')
-  const [accepted, setAccepted] = useState(false)
   const [result, setResult] = useState<ModerationResponse | null>(null)
   const [failure, setFailure] = useState('')
   const [refused, setRefused] = useState(false)
@@ -141,7 +140,6 @@ export function ConnectedModeration({
     setResult(null)
     setFailure('')
     setRefused(false)
-    setAccepted(false)
     setKind('mute')
     setReason('')
     setDuration('')
@@ -163,7 +161,6 @@ export function ConnectedModeration({
     if (clearIntent()) {
       setFailure('')
       setRefused(false)
-      setAccepted(false)
       mutation.reset()
     }
   }
@@ -172,8 +169,7 @@ export function ConnectedModeration({
     if (busy || storageError || result) return
     let variables = pending
     if (!variables) {
-      if (!target || !mayAct || !accepted || !account.data || account.error || account.isFetching)
-        return
+      if (!target || !mayAct || !account.data || account.error || account.isFetching) return
       const base = { kind: currentKind, user_id: target }
       const data =
         currentKind === 'ban' || currentKind === 'restrict'
@@ -225,7 +221,7 @@ export function ConnectedModeration({
           if (!value) close()
         }}
         title={`Moderate ${account.data?.login ?? `account #${target ?? ''}`}`}
-        description="Changes and disconnect outcomes are recorded in the audit log. Review the effect before confirming."
+        description="Recorded in the audit log with your name."
       >
         <form id="connected-moderation" onSubmit={submit} className="modal-body">
           {result ? (
@@ -283,7 +279,6 @@ export function ConnectedModeration({
                       value={currentKind}
                       onValueChange={(value) => {
                         setKind(value as ModerationRequest['kind'])
-                        setAccepted(false)
                       }}
                     >
                       {Object.entries(actions).map(([value, action]) => (
@@ -316,7 +311,6 @@ export function ConnectedModeration({
                         maxLength={200}
                         onChange={(e) => {
                           setReason(e.target.value)
-                          setAccepted(false)
                         }}
                       />
                     </Field>
@@ -336,19 +330,10 @@ export function ConnectedModeration({
                         value={shownDuration}
                         onChange={(e) => {
                           setDuration(e.target.value)
-                          setAccepted(false)
                         }}
                       />
                     </Field>
                   )}
-                  <label className="profile-role-confirm">
-                    <input
-                      type="checkbox"
-                      checked={accepted}
-                      onChange={(e) => setAccepted(e.target.checked)}
-                    />{' '}
-                    Confirm this action for this account
-                  </label>
                 </fieldset>
               )}
               {pending && (
@@ -367,7 +352,7 @@ export function ConnectedModeration({
         </form>
         <div className="modal-actions">
           <Button onClick={close} disabled={busy}>
-            {result ? 'Done' : 'Close'}
+            {result ? 'Done' : pending ? 'Close' : 'Cancel'}
           </Button>
           {result && pending && (
             <Button onClick={() => mutation.mutate(pending)} disabled={busy}>
@@ -385,11 +370,7 @@ export function ConnectedModeration({
                 Boolean(storageError) ||
                 Boolean(pending && refused) ||
                 (!pending &&
-                  (!mayAct ||
-                    !accepted ||
-                    account.isFetching ||
-                    Boolean(account.error) ||
-                    !account.data))
+                  (!mayAct || account.isFetching || Boolean(account.error) || !account.data))
               }
             >
               {busy ? (
@@ -399,7 +380,7 @@ export function ConnectedModeration({
               ) : pending ? (
                 'Retry same action'
               ) : (
-                'Apply action'
+                actions[currentKind].label
               )}
             </Button>
           )}

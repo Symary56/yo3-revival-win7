@@ -89,6 +89,5 @@ test('a failed card image has a useful fallback without changing the gift', asyn
   await expect(dialog.getByText('Original game text', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(gift.getByRole('radio').first()).toBeChecked()
-  await gift.getByLabel('Confirm this gift for the selected player').check()
   await expect(gift.getByRole('button', { name: 'Give gift', exact: true })).toBeEnabled()
 })

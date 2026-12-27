@@ -5,9 +5,18 @@ import { Link } from 'react-router-dom'
 import { AccountDetails } from './AccountDetails'
 import { ConnectedBanlist } from './ConnectedBanlist'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Gift, LoaderCircle, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Gift,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import { z } from 'zod'
-import { Badge, Button, Field, Modal, PageHeading } from './components/ui'
+import { Badge, Button, Field, Modal, PageHeading, Refresh } from './components/ui'
 import {
   getGetAccountQueryKey,
   getGetStaffSessionQueryKey,
@@ -229,15 +238,15 @@ export function ConnectedAccountDialog({
           </Link>
           <PageHeading
             title={data?.login ?? `Account #${userId ?? ''}`}
-            description={`Account #${userId ?? ''} · ${data ? `Checked ${new Date(data.checked_at).toLocaleString()}` : 'Players, access and rewards'}`}
+            icon={UserRound}
+            description={`Account #${userId ?? ''}`}
             action={
-              <Button
+              <Refresh
+                label="Refresh account"
+                checkedAt={data?.checked_at}
+                busy={account.isFetching || edit.isPending}
                 onClick={() => void account.refetch()}
-                disabled={account.isFetching || edit.isPending}
-              >
-                <RefreshCw size={15} />
-                Refresh account
-              </Button>
+              />
             }
           />
           {account.isPending && (
@@ -312,7 +321,7 @@ export function ConnectedAccountDialog({
         }
         description={
           page
-            ? `Account #${userId} · ${data?.login ?? 'Game account'}. Saved changes are audited.`
+            ? `Account #${userId} · ${data?.login ?? 'Game account'}`
             : 'Players, account access and recent activity.'
         }
         wide
@@ -780,9 +789,7 @@ export function ConnectedAccountDialog({
             </Button>
           )}
           {(pending || mode) && (
-            <span className="muted">
-              {pending ? 'Request saved for safe retry' : 'Saved changes are audited'}
-            </span>
+            <span className="muted">{pending && 'Request saved for safe retry'}</span>
           )}
           <div className="action-group">
             {mode && !pending && (

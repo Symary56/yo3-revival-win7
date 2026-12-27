@@ -65,7 +65,7 @@ test('phone navigation closes after selection and real pages fit a narrow viewpo
     if (path === '/backups') {
       const box = await page
         .getByText(
-          'Checked snapshots on this server. Copy them off the host to protect against losing the machine.',
+          'Snapshots on this server. Keep a copy elsewhere too, in case the machine is lost.',
           { exact: true },
         )
         .boundingBox()

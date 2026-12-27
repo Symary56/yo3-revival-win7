@@ -114,11 +114,9 @@ test('card gifts identify artworks, link to official card details and validate c
   )
   await expect(details).toHaveAttribute('target', '_blank')
   await expect(dialog).toContainText('Artwork 2')
-  await dialog.getByLabel('Confirm this gift for the selected player').check()
   await dialog.getByLabel('Copies', { exact: true }).fill('0')
   await expect(dialog.getByRole('button', { name: 'Give gift', exact: true })).toBeDisabled()
   await dialog.getByLabel('Copies', { exact: true }).fill('2')
-  await dialog.getByLabel('Confirm this gift for the selected player').check()
   await expect(dialog.getByRole('button', { name: 'Give gift', exact: true })).toBeEnabled()
   await insideViewport(dialog.getByRole('button', { name: 'Give gift', exact: true }), 390, 650)
   await dialog.getByLabel('Find a gift', { exact: true }).fill('no such card')
@@ -232,7 +230,7 @@ test('backup download confirmation uses the same inset and persistent actions as
   await expect(dialog.getByRole('button', { name: 'Download backup', exact: true })).toBeEnabled()
 })
 
-test('maintenance and moderation forms separate fields and confirmations consistently', async ({
+test('maintenance and moderation forms separate their fields and keep the action in view', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 650 })
@@ -243,9 +241,7 @@ test('maintenance and moderation forms separate fields and confirmations consist
   const minutes = await dialog.getByLabel('Starts in (minutes)').boundingBox()
   const messageField = await dialog.getByLabel('Message to players').locator('..').boundingBox()
   expect(messageField!.y - minutes!.y - minutes!.height).toBeGreaterThanOrEqual(12)
-  const message = await dialog.getByLabel('Message to players').boundingBox()
-  const confirmation = await dialog.getByLabel('Confirm this change').locator('..').boundingBox()
-  expect(confirmation!.y - message!.y - message!.height).toBeGreaterThanOrEqual(12)
+  await insideViewport(dialog.getByRole('button', { name: 'Schedule', exact: true }), 390, 650)
   await page.getByRole('button', { name: 'Close dialog', exact: true }).click()
   await page.goto('/accounts')
   await page.getByRole('link', { name: 'View account TestPlayer', exact: true }).click()
@@ -256,5 +252,5 @@ test('maintenance and moderation forms separate fields and confirmations consist
     .locator('..')
     .boundingBox()
   expect(duration!.y - reason!.y - reason!.height).toBeGreaterThanOrEqual(12)
-  await insideViewport(dialog.getByRole('button', { name: 'Apply action', exact: true }), 390, 650)
+  await insideViewport(dialog.getByRole('button', { name: 'Mute chat', exact: true }), 390, 650)
 })

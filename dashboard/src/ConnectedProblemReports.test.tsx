@@ -39,7 +39,7 @@ test('lists reports, filters by account and opens one with its logs', async () =
   const user = userEvent.setup()
   expect(await screen.findByText('the game lost the server')).toBeVisible()
   await user.type(screen.getByLabelText('Account'), 'Yugi')
-  await user.click(screen.getByRole('button', { name: 'Show' }))
+  await user.click(screen.getByRole('button', { name: 'Search' }))
   await waitFor(() =>
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('who=Yugi'))).toBe(true),
   )

@@ -2,9 +2,9 @@ import { Input } from './components/form-controls'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Clipboard, LoaderCircle, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Clipboard, LoaderCircle, Plus, Trash2, Gift } from 'lucide-react'
 import { z } from 'zod'
-import { Button, Field, Modal, Panel, ReadOnlyNote } from './components/ui'
+import { Button, Field, Modal, Panel, ReadOnlyNote, Refresh, When } from './components/ui'
 import {
   getGetStaffSessionQueryKey,
   getListBpCodesQueryKey,
@@ -162,18 +162,29 @@ export function ConnectedCodes({ session }: { session: StaffSession }) {
   return (
     <section aria-label="BOOSTERPASS codes" className="connected-codes">
       <Panel
+        icon={Gift}
         title="BOOSTERPASS codes"
         description="Players enter these in the game's BOOSTERPASS menu. Each account can claim a code once."
         action={
-          <Button
-            variant="primary"
-            onClick={() => open('create')}
-            disabled={!canStart}
-            title={!admin ? 'Administrators only' : undefined}
-          >
-            <Plus size={16} />
-            Create BP code
-          </Button>
+          <div className="action-group">
+            <Button
+              variant="primary"
+              onClick={() => open('create')}
+              disabled={!canStart}
+              title={!admin ? 'Administrators only' : undefined}
+            >
+              <Plus size={16} />
+              Create BP code
+            </Button>
+            <Refresh
+              label="Refresh codes"
+              checkedAt={
+                codes.dataUpdatedAt ? new Date(codes.dataUpdatedAt).toISOString() : undefined
+              }
+              busy={codes.isFetching}
+              onClick={() => void codes.refetch()}
+            />
+          </div>
         }
       >
         {!admin && <ReadOnlyNote>Only administrators can create or remove codes.</ReadOnlyNote>}
@@ -198,15 +209,6 @@ export function ConnectedCodes({ session }: { session: StaffSession }) {
             </Button>
           </div>
         )}
-        <div className="table-toolbar">
-          <span className="muted">
-            {codes.data ? `${codes.data.codes.length} codes` : 'Code list'}
-          </span>
-          <Button onClick={() => void codes.refetch()} disabled={codes.isFetching}>
-            <RefreshCw size={15} />
-            Refresh codes
-          </Button>
-        </div>
         {codes.isPending && (
           <p role="status" className="connected-state">
             <LoaderCircle size={17} className="animate-spin" />
@@ -275,14 +277,19 @@ export function ConnectedCodes({ session }: { session: StaffSession }) {
                     <td data-label="Claims">
                       {code.claims.length ? (
                         <details>
-                          <summary>{code.claims.length} claims</summary>
+                          <summary>
+                            {code.claims.length} {code.claims.length === 1 ? 'claim' : 'claims'}
+                          </summary>
                           <ul>
                             {code.claims.map((claim) => (
                               <li key={claim.user_id}>
                                 {claim.players.join(', ') || `Account #${claim.user_id}`}
-                                {claim.at
-                                  ? ` · ${new Date(claim.at).toLocaleString()}`
-                                  : ' · Time unavailable'}
+                                {claim.at && (
+                                  <>
+                                    {' · '}
+                                    <When at={claim.at} />
+                                  </>
+                                )}
                               </li>
                             ))}
                           </ul>
@@ -328,7 +335,7 @@ export function ConnectedCodes({ session }: { session: StaffSession }) {
         description={
           dialog === 'remove'
             ? `${stored.intent?.data.code ?? selected} will no longer be redeemable. Already claimed BP stays with the players.`
-            : 'Create a reward code for players. Saved with an audit entry.'
+            : 'Players enter it in the game for BP.'
         }
       >
         <form id="connected-code" onSubmit={submit} className="modal-body">
@@ -395,12 +402,10 @@ export function ConnectedCodes({ session }: { session: StaffSession }) {
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">
-            {stored.intent ? 'Request saved for safe retry' : 'Administrators only'}
-          </span>
+          {stored.intent && <span className="muted">Request saved for safe retry</span>}
           <div className="action-group">
             <Button disabled={busy} onClick={() => setDialog(null)}>
-              Close
+              {stored.intent ? 'Close' : 'Cancel'}
             </Button>
             <Button
               variant={dialog === 'remove' ? 'danger' : 'primary'}

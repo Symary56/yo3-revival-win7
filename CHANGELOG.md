@@ -18,6 +18,8 @@ Older entries describe their release at the time. For current setup, use the [RE
 - **Manage your server from your browser.** A new link in Singleplayer opens your own server's page, already signed in: give cards and
   BP, make codes and events, look after backups and change any setting. Only your PC can open it, even while your server is
   open to friends.
+- **A nicer dashboard.** Settings are changed right where they are, with plain names and explanations; the menu is grouped, every
+  page has its icon, and fewer steps ask you to confirm twice. It works better on a phone too.
 - **For hosts:** the bundles now include the dashboard's pages, so `dashboard_port` in `server.toml` and an SSH tunnel are enough
   to use it without nginx.
 

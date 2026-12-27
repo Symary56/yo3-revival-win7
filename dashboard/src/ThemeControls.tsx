@@ -1,5 +1,5 @@
 import { SelectControl, SelectOption } from './components/form-controls'
-import { Moon, Sun } from 'lucide-react'
+import { Moon, Sun, Palette } from 'lucide-react'
 import { Button, Field, Panel } from './components/ui'
 import { useTheme } from './theme'
 
@@ -24,6 +24,7 @@ export function AppearanceSettings() {
   const { preference, setPreference } = useTheme()
   return (
     <Panel
+      icon={Palette}
       title="Appearance"
       description="Choose the dashboard’s appearance on this browser."
       className="appearance-panel"

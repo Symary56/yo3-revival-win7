@@ -51,7 +51,7 @@ class DeploymentConfig(unittest.TestCase):
         """Each page in the dashboard's navigation loads from its own address behind nginx (a reload of Events or
         Championship gave 404 when the page list missed them)."""
         import re
-        nav = (ROOT / 'dashboard/src/ConnectedShell.tsx').read_text()
+        nav = (ROOT / 'dashboard/src/navigation.ts').read_text()
         conf = (ROOT / 'deploy/nginx/dashboard.conf.template').read_text()
         pages = [re.compile(m.strip('"')) for m in re.findall(r'location ~ (\S+) \{', conf) if not m.strip('"').startswith('^/panel')]
         paths = re.findall(r"path: '(/[^']*)'", nav)

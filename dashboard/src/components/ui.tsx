@@ -7,14 +7,17 @@ import {
   CheckCircle2,
   Clipboard,
   Info,
+  RefreshCw,
   Search,
   SearchX,
   TriangleAlert,
   X,
 } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { useRef } from 'react'
 import { usePreview } from '../preview'
+import { shortTime } from '../time'
 
 export function Button({
   variant = 'secondary',
@@ -22,6 +25,46 @@ export function Button({
   ...props
 }: ComponentProps<'button'> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' }) {
   return <button type="button" className={`button button-${variant} ${className}`} {...props} />
+}
+
+/** Every list's reload button: an icon, with the time of the last check as its tooltip. */
+export function Refresh({
+  label,
+  checkedAt,
+  busy,
+  onClick,
+}: {
+  label: string
+  checkedAt?: string
+  busy: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      className="icon-button refresh-button"
+      aria-label={label}
+      title={
+        checkedAt ? `${label}, last checked ${new Date(checkedAt).toLocaleTimeString()}` : label
+      }
+      disabled={busy}
+      onClick={onClick}
+    >
+      <RefreshCw size={16} className={busy ? 'spin' : undefined} />
+    </Button>
+  )
+}
+
+export function When({ at }: { at: string | number }) {
+  const date = new Date(at)
+  return (
+    <time className="nowrap" dateTime={date.toISOString()} title={date.toLocaleString()}>
+      {shortTime(at)}
+    </time>
+  )
+}
+
+export function Switch({ className = '', ...props }: Omit<ComponentProps<'input'>, 'type'>) {
+  return <input type="checkbox" role="switch" className={`switch ${className}`} {...props} />
 }
 
 export function Badge({
@@ -45,16 +88,25 @@ export function PageHeading({
   title,
   description,
   action,
+  icon: Icon,
 }: {
   title: string
+  icon?: LucideIcon
   description: string
   action?: ReactNode
 }) {
   return (
     <div className="page-heading">
-      <div>
-        <h1>{title}</h1>
-        <p>{description}</p>
+      <div className="page-heading-text">
+        {Icon && (
+          <span className="page-icon" aria-hidden="true">
+            <Icon size={22} strokeWidth={1.8} />
+          </span>
+        )}
+        <div>
+          <h1>{title}</h1>
+          <p>{description}</p>
+        </div>
       </div>
       {action && <div className="page-actions">{action}</div>}
     </div>
@@ -67,8 +119,10 @@ export function Panel({
   action,
   children,
   className = '',
+  icon: Icon,
 }: {
   title?: string
+  icon?: LucideIcon
   description?: string
   action?: ReactNode
   children: ReactNode
@@ -79,7 +133,10 @@ export function Panel({
       {title && (
         <div className="panel-heading">
           <div>
-            <h2>{title}</h2>
+            <h2>
+              {Icon && <Icon size={17} strokeWidth={1.9} aria-hidden="true" />}
+              {title}
+            </h2>
             {description && <p>{description}</p>}
           </div>
           {action}

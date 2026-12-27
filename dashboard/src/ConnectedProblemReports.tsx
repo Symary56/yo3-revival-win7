@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Download, LoaderCircle, RefreshCw } from 'lucide-react'
-import { Input } from './components/form-controls'
-import { Badge, Button, Field, Modal, Panel } from './components/ui'
+import { Download, LoaderCircle, ArrowLeft, FileWarning } from 'lucide-react'
+import { Badge, Button, Panel, Refresh, When, SearchField } from './components/ui'
 import { useGetProblemReport, useListProblemReports } from './api/generated/http/client'
 import type { ProblemReportRow } from './api/generated/http/models'
 import { ApiHttpError } from './api/transport'
@@ -64,33 +63,44 @@ export function ConnectedProblemReports() {
     setFilter(who.trim())
   }
 
+  if (open)
+    return (
+      <section aria-label={`Problem report ${open.id}`} className="connected-reports">
+        <button type="button" className="account-back" onClick={() => setOpen(null)}>
+          <ArrowLeft size={16} />
+          Back to problem reports
+        </button>
+        <Panel
+          icon={FileWarning}
+          title={`Problem report ${open.id}`}
+          description="Passwords and keys are scrubbed before the launcher sends a log."
+        >
+          <div className="report-body">
+            <Report id={open.id} />
+          </div>
+        </Panel>
+      </section>
+    )
   return (
     <section aria-label="Problem reports" className="connected-reports">
-      <Panel
-        title="Problem reports"
-        description="Logs players' launchers sent when a game broke, or with Report a problem. Players quote the ID on GitHub."
-      >
+      <Panel>
         <form className="table-toolbar" onSubmit={apply}>
-          <Field id="problem-who" label="Account">
-            <Input
-              id="problem-who"
-              value={who}
-              placeholder="User ID or player name"
-              onChange={(event) => setWho(event.target.value)}
-            />
-          </Field>
-          <Button type="submit">Show</Button>
-          <span className="muted">
-            {reports.data ? `checked ${new Date(reports.data.checked_at).toLocaleString()}` : ''}
-          </span>
-          <Button
-            type="button"
+          <SearchField
+            label="Account"
+            placeholder="User ID or player name…"
+            value={who}
+            onChange={(value) => {
+              setWho(value)
+              if (!value) setFilter('')
+            }}
+          />
+          <Button type="submit">Search</Button>
+          <Refresh
+            label="Refresh problem reports"
+            checkedAt={reports.data?.checked_at}
+            busy={reports.isFetching}
             onClick={() => void reports.refetch()}
-            disabled={reports.isFetching}
-          >
-            <RefreshCw size={15} />
-            Refresh
-          </Button>
+          />
         </form>
         {reports.isPending && (
           <p role="status" className="connected-state">
@@ -123,40 +133,36 @@ export function ConnectedProblemReports() {
                 </thead>
                 <tbody>
                   {reports.data.reports.map((r) => (
-                    <tr key={r.id}>
-                      <td data-label="Time">{when(r.at)}</td>
+                    <tr key={r.id} className="linked-row">
+                      <td data-label="Time">
+                        <When at={r.at * 1000} />
+                      </td>
                       <td data-label="Account">{r.account}</td>
                       <td data-label="Kind">
                         <Badge tone="neutral">{r.kind}</Badge>
                       </td>
                       <td data-label="Summary">{r.summary}</td>
                       <td className="row-heading numeric" data-label="ID">
-                        <Button aria-label={`Open report ${r.id}`} onClick={() => setOpen(r)}>
-                          {r.id}
-                        </Button>
+                        <button
+                          type="button"
+                          className="row-link"
+                          aria-label={`Open report ${r.id}`}
+                          onClick={() => setOpen(r)}
+                        >
+                          <code>{r.id}</code>
+                        </button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {reports.data.reports.length === 0 && (
+                <p className="connected-state">No problem reports.</p>
+              )}
             </div>
-            {reports.data.reports.length === 0 && (
-              <p className="connected-state">No problem reports.</p>
-            )}
           </>
         )}
       </Panel>
-      <Modal
-        open={open !== null}
-        onOpenChange={(value) => {
-          if (!value) setOpen(null)
-        }}
-        title={open ? `Problem report ${open.id}` : 'Problem report'}
-        description="Read only. Players' passwords and keys are scrubbed before the launcher sends a log."
-        wide
-      >
-        {open && <Report id={open.id} />}
-      </Modal>
     </section>
   )
 }

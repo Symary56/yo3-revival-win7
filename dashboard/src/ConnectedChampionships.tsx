@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, Plus, RefreshCw } from 'lucide-react'
-import { Badge, Button, Field, Modal, Panel } from './components/ui'
+import { LoaderCircle, Plus, Pencil } from 'lucide-react'
+import { Badge, Button, Field, Modal, Panel, Refresh, When } from './components/ui'
 import { Input } from './components/form-controls'
 import {
   getListChampionshipsQueryKey,
@@ -136,10 +136,7 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
 
   return (
     <section aria-label="Championship" className="connected-events">
-      <Panel
-        title="Championship"
-        description="The map's Tournament tile. Players enter by opening its lobby while entries are open; at the start time the server draws up to 16 of them and plays a single-day knockout Final, with byes filling the empty seats. Prizes are BP, sent by D-Mail."
-      >
+      <Panel>
         {notice && (
           <p className="inline-notice notice-success" role="status">
             {notice}
@@ -147,14 +144,15 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
         )}
         <div className="table-toolbar">
           <span className="muted">
-            {list.data
-              ? `${list.data.championships.length} Championships · checked ${new Date(list.data.checked_at).toLocaleString()}`
-              : 'Championship list'}
+            {list.data &&
+              `${list.data.championships.length} ${list.data.championships.length === 1 ? 'Championship' : 'Championships'}`}
           </span>
-          <Button onClick={() => void list.refetch()} disabled={list.isFetching}>
-            <RefreshCw size={15} />
-            Refresh Championships
-          </Button>
+          <Refresh
+            label="Refresh Championships"
+            checkedAt={list.data?.checked_at}
+            busy={list.isFetching}
+            onClick={() => void list.refetch()}
+          />
           <Button variant="primary" disabled={!admin} onClick={() => begin(blank())}>
             <Plus size={15} />
             Schedule Championship
@@ -193,13 +191,6 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {list.data.championships.length === 0 && (
-                    <tr>
-                      <td className="connected-state" colSpan={8}>
-                        No Championship yet. Schedule one and the map's Tournament tile lists it.
-                      </td>
-                    </tr>
-                  )}
                   {list.data.championships.map((c) => (
                     <tr key={c.championship_id}>
                       <td className="row-heading" data-label="Championship">
@@ -209,19 +200,14 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
                         </span>
                       </td>
                       <td data-label="Entries">
-                        <time dateTime={c.entry_open}>
-                          {new Date(c.entry_open).toLocaleString()}
-                        </time>
+                        <When at={c.entry_open} />
                         <span className="block muted">
-                          to{' '}
-                          <time dateTime={c.entry_close}>
-                            {new Date(c.entry_close).toLocaleString()}
-                          </time>
+                          to <When at={c.entry_close} />
                           {c.min_duels > 0 && ` · ${c.min_duels}+ duels`}
                         </span>
                       </td>
                       <td data-label="Starts">
-                        <time dateTime={c.start}>{new Date(c.start).toLocaleString()}</time>
+                        <When at={c.start} />
                       </td>
                       <td data-label="Status">
                         <Badge tone={tone[c.state]}>{stateLabel[c.state]}</Badge>
@@ -237,7 +223,7 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
                             ? 'No winner'
                             : 'Not played yet'}
                       </td>
-                      <td data-label="Actions">
+                      <td className="row-actions">
                         {c.state === 'scheduled' ? (
                           <div className="action-group">
                             <Button
@@ -245,10 +231,12 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
                               aria-label={`Edit Championship ${c.championship_id}`}
                               onClick={() => begin(fromChampionship(c))}
                             >
-                              Edit
+                              <Pencil size={14} /> Edit
                             </Button>
                             <Button
                               disabled={!admin}
+                              variant="ghost"
+                              className="danger-text"
                               aria-label={`Cancel Championship ${c.championship_id}`}
                               onClick={() => {
                                 setCancelling(c)
@@ -261,13 +249,18 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
                             </Button>
                           </div>
                         ) : (
-                          'Closed'
+                          <span className="muted">Closed</span>
                         )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {list.data.championships.length === 0 && (
+                <p className="connected-state">
+                  No Championship yet. Schedule one and the map’s Tournament tile lists it.
+                </p>
+              )}
             </div>
           </>
         )}
@@ -280,8 +273,9 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
         }}
         title={form?.id === null ? 'Schedule Championship' : 'Edit Championship'}
         description="Times are in your browser's time zone. Entries open, close and the draw all fall within one day. Fewer than two entrants cancels it."
+        wide
       >
-        <form id="championship-form" onSubmit={submit} className="modal-body">
+        <form id="championship-form" onSubmit={submit} className="modal-body form-columns">
           <Field id="championship-name" label="Name" hint="Shown to the staff and in D-Mails.">
             <Input
               id="championship-name"
@@ -380,10 +374,9 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">Admins only</span>
           <div className="action-group">
             <Button disabled={saving} onClick={() => setForm(null)}>
-              Close
+              Cancel
             </Button>
             <Button
               variant="primary"
@@ -416,13 +409,12 @@ export function ConnectedChampionships({ session }: { session: StaffSession }) {
           </div>
         )}
         <div className="modal-actions">
-          <span className="muted">Admins only</span>
           <div className="action-group">
             <Button disabled={cancel.isPending} onClick={() => setCancelling(null)}>
               Keep Championship
             </Button>
             <Button
-              variant="primary"
+              variant="danger"
               disabled={!admin || cancel.isPending}
               onClick={() =>
                 cancelling &&

@@ -1,4 +1,3 @@
-import { chooseOption } from '../e2e/select'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
@@ -124,7 +123,7 @@ test('moderator restrictions and expired sessions are enforced by the released s
   expect(ApiError.parse(await denied.json()).code).toBe('forbidden')
   await page.goto('/settings')
   await expect(page.getByText('Only administrators can change server settings.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Edit', exact: true }).first()).toBeDisabled()
+  await expect(page.getByLabel('Server headline', { exact: true })).toBeDisabled()
   await page.context().clearCookies()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Sign in to your server' })).toBeVisible()
@@ -145,7 +144,7 @@ test('an open form survives an update notice and a missing lazy asset has a relo
   await expect(page.getByText('An update is available.')).toBeVisible()
   await expect(dialog.getByLabel('BP amount')).toHaveValue('77')
   await page.screenshot({ path: '../logs/dashboard-update-notice.png' })
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   // Earlier pages may have preloaded the module already. Start a document with that real asset unavailable.
   await page.route('**/assets/ConnectedInvites-*.js', (route) => route.abort())
   await page.goto('/invites')
@@ -184,7 +183,9 @@ test('a saved dark theme and grouped settings work under the production security
     'data-value',
     'dark',
   )
-  await chooseOption(page.getByLabel('Setting group', { exact: true }), 'Duels')
+  await page
+    .getByRole('searchbox', { name: 'Find a setting', exact: true })
+    .fill('Starting Life Points')
   await expect(page.getByTestId('setting-start-lp')).toBeVisible()
   await expect(page.getByTestId('setting-server-name')).toHaveCount(0)
   await page.reload()

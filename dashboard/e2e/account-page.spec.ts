@@ -102,7 +102,6 @@ test('every account action keeps its target and returns to the full page', async
     ['Add player', 'Add player'],
     ['Rename TestPlayer', 'Rename player'],
     ['Moderate account', 'Moderate TestPlayer'],
-    ['Reveal key', 'Reveal account key'],
     ['Reset password', 'Reset password'],
   ]) {
     await page.getByRole('button', { name: button, exact: true }).click()
@@ -114,6 +113,8 @@ test('every account action keeps its target and returns to the full page', async
       page.getByRole('heading', { name: 'TestPlayer', level: 1, exact: true }),
     ).toBeVisible()
   }
+  // It signs in with a password and has no key, so there is none to reveal.
+  await expect(page.getByRole('button', { name: 'Reveal key', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Delete account…', exact: true }).click()
   const deletion = page.getByRole('dialog', { name: /^Delete account #/ })
   await expect(deletion).toContainText('TestPlayer')

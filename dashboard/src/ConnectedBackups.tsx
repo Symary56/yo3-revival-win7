@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { DatabaseBackup, Download, LoaderCircle, RefreshCw } from 'lucide-react'
+import { DatabaseBackup, Download, LoaderCircle } from 'lucide-react'
 import { z } from 'zod'
-import { Button, Modal, Panel } from './components/ui'
+import { Button, Modal, Panel, Refresh, When } from './components/ui'
 import { useCreateBackup, useDownloadBackup, useListBackups } from './api/generated/http/client'
 import type {
   CreateBackupMutationVariables,
@@ -33,6 +33,10 @@ function errorText(error: unknown) {
   return error instanceof ApiHttpError
     ? error.message
     : 'The response was lost. Retry the same request when the server is reachable.'
+}
+const size = (bytes: number | string) => {
+  const n = Number(bytes)
+  return n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`
 }
 export function ConnectedBackups({ session }: { session: StaffSession }) {
   const list = useListBackups()
@@ -125,19 +129,15 @@ export function ConnectedBackups({ session }: { session: StaffSession }) {
     <section aria-label="Database backups">
       <Panel
         className="connected-panel"
-        title="Database backups"
-        description="Checked snapshots on this server. Copy them off the host to protect against losing the machine."
+        title="Snapshots"
         action={
           <div className="action-group">
-            <Button
-              aria-label="Refresh backups"
-              disabled={list.isFetching}
-              onClick={() => void list.refetch()}
-            >
-              <RefreshCw size={15} /> Refresh
-            </Button>
             {session.role === 'admin' && (
-              <Button onClick={createNow} disabled={create.isPending || Boolean(storageError)}>
+              <Button
+                variant="primary"
+                onClick={createNow}
+                disabled={create.isPending || Boolean(storageError)}
+              >
                 <DatabaseBackup size={15} />{' '}
                 {create.isPending
                   ? 'Creating backup…'
@@ -146,8 +146,15 @@ export function ConnectedBackups({ session }: { session: StaffSession }) {
                     : 'Create backup'}
               </Button>
             )}
+            <Refresh
+              label="Refresh backups"
+              checkedAt={list.data?.checked_at}
+              busy={list.isFetching}
+              onClick={() => void list.refetch()}
+            />
           </div>
         }
+        description="Restoring one is done on the host, with the server stopped."
       >
         {list.isPending && (
           <p role="status" className="connected-state">
@@ -238,10 +245,6 @@ export function ConnectedBackups({ session }: { session: StaffSession }) {
         )}
         {list.data && (
           <>
-            <p className="connected-state">
-              Last checked {new Date(list.data.checked_at).toLocaleTimeString()}. Restore is an
-              offline host command with the server stopped.
-            </p>
             {list.data.backups.length ? (
               <div
                 className="table-scroll"
@@ -255,7 +258,11 @@ export function ConnectedBackups({ session }: { session: StaffSession }) {
                       <th>Snapshot</th>
                       <th>Created</th>
                       <th>Size</th>
-                      {session.role === 'admin' && list.data.downloads_allowed && <th>Download</th>}
+                      {session.role === 'admin' && list.data.downloads_allowed && (
+                        <th>
+                          <span className="sr-only">Actions</span>
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -264,10 +271,8 @@ export function ConnectedBackups({ session }: { session: StaffSession }) {
                         <td className="row-heading" data-label="Snapshot">
                           <code>{row.name}</code>
                         </td>
-                        <td data-label="Created">
-                          {row.at ? new Date(row.at).toLocaleString() : 'Unknown'}
-                        </td>
-                        <td data-label="Size">{row.bytes} bytes</td>
+                        <td data-label="Created">{row.at ? <When at={row.at} /> : 'Unknown'}</td>
+                        <td data-label="Size">{size(row.bytes)}</td>
                         {session.role === 'admin' && list.data.downloads_allowed && (
                           <td className="row-actions">
                             <Button

@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, CircleAlert, Info, LoaderCircle, RefreshCw, X } from 'lucide-react'
-import { Badge, Button, Field, Modal, Panel, ReadOnlyNote } from './components/ui'
+import {
+  Check,
+  CircleAlert,
+  Info,
+  LoaderCircle,
+  X,
+  BrainCircuit,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
+import { Badge, Button, Field, Modal, Panel, ReadOnlyNote, Refresh, Switch } from './components/ui'
 import { Input, SelectControl, SelectOption } from './components/form-controls'
 import {
   getGetProviderQueryKey,
@@ -375,12 +384,15 @@ function ProviderDialog({
           </>
         ) : (
           <>
-            {provider.configured ? (
-              <Button variant="danger" disabled={busy} onClick={() => setConfirmRemove(true)}>
-                Remove…
+            {provider.configured && (
+              <Button
+                variant="ghost"
+                className="danger-text"
+                disabled={busy}
+                onClick={() => setConfirmRemove(true)}
+              >
+                <Trash2 size={15} /> Remove…
               </Button>
-            ) : (
-              <span className="muted">Admins only</span>
             )}
             <div className="action-group">
               <Button disabled={busy} onClick={onClose}>
@@ -518,7 +530,6 @@ function NpcPicker({
         )}
       </form>
       <div className="modal-actions">
-        <span className="muted">Admins only</span>
         <div className="action-group">
           <Button disabled={saving} onClick={onClose}>
             Cancel
@@ -611,7 +622,6 @@ function LimitsDialog({
         )}
       </form>
       <div className="modal-actions">
-        <span className="muted">Admins only</span>
         <div className="action-group">
           <Button disabled={saving} onClick={onClose}>
             Cancel
@@ -683,17 +693,11 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
         </p>
       )}
       <Panel
+        icon={BrainCircuit}
         title="Language model"
         description="An AI model NPCs can play and talk with: one running on the server’s machine (Ollama, LM Studio) or an online service that works like OpenAI’s. The duel bot and the NPCs’ usual lines take over whenever it is slow or fails."
         action={
           <div className="action-group">
-            <Button
-              aria-label="Refresh language model"
-              onClick={() => void provider.refetch()}
-              disabled={provider.isFetching}
-            >
-              <RefreshCw size={16} className={provider.isFetching ? 'spin' : undefined} />
-            </Button>
             <Button
               variant="primary"
               disabled={!p}
@@ -704,6 +708,11 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
             >
               {configured ? 'Change…' : 'Set up…'}
             </Button>
+            <Refresh
+              label="Refresh language model"
+              busy={provider.isFetching}
+              onClick={() => void provider.refetch()}
+            />
           </div>
         }
       >
@@ -770,6 +779,7 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
 
       {configured && (
         <Panel
+          icon={SlidersHorizontal}
           title="How NPCs use it"
           description={`These apply from the next duel.${soon}`}
           className="npc-settings"
@@ -794,7 +804,7 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
             <>
               <div className="setting-row" data-testid="setting-npc-llm-play">
                 <div>
-                  <strong>How NPCs play</strong>
+                  <label htmlFor="npc-llm-play">How NPCs play</label>
                   <p>
                     Guided by the model, it picks among the moves the duel bot rates best; with the
                     model’s own choice, among every legal move; playing as the character, it decides
@@ -802,7 +812,7 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
                     The duel bot plays a move whenever the model is slow or fails.
                   </p>
                 </div>
-                <Field id="npc-llm-play" label="How NPCs play">
+                <div className="setting-control">
                   <SelectControl
                     id="npc-llm-play"
                     value={play.value}
@@ -815,33 +825,32 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
                       </SelectOption>
                     ))}
                   </SelectControl>
-                </Field>
+                </div>
               </div>
               <div className="setting-row" data-testid="setting-npc-llm-chat">
                 <div>
-                  <strong>NPCs talk with it</strong>
+                  <label htmlFor="npc-llm-chat">NPCs talk with the model</label>
                   <p>
                     NPCs speak in the duel’s chat in their own words and in character, and with
                     their usual lines when the model is slow or fails. Players see a note from
                     Server in the duel’s chat naming the NPC and the model’s host.
                   </p>
                 </div>
-                <label className="profile-role-confirm">
-                  <input
-                    type="checkbox"
+                <div className="setting-control">
+                  <Switch
+                    id="npc-llm-chat"
                     checked={chat.value === 'on'}
                     disabled={busy}
                     onChange={(e) => quick('npc-llm-chat', e.target.checked ? 'on' : 'off')}
                   />
-                  NPCs talk with the model
-                </label>
+                </div>
               </div>
               <div className="setting-row" data-testid="setting-npc-llm-npcs">
                 <div>
                   <strong>Which NPCs</strong>
                   <p>The NPCs the model plays and talks for; the others stay as they are.</p>
                 </div>
-                <div className="setting-value">
+                <div className="setting-control">
                   <span data-testid="chosen-npcs">{chosenLine(which.value)}</span>
                   <Button
                     disabled={busy || !npcs.data}
@@ -863,7 +872,7 @@ export function ConnectedNpcs({ session }: { session: StaffSession }) {
                     duel may ask for, and how much its choice counts against the duel bot’s.
                   </p>
                 </div>
-                <div className="setting-value">
+                <div className="setting-control">
                   <span data-testid="limits-line">
                     {find(rows, 'npc-llm-seconds')?.value} s a move,{' '}
                     {find(rows, 'npc-llm-turn-seconds')?.value} s a turn,{' '}

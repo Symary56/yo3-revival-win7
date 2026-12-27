@@ -3,8 +3,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
-import { Badge, Button, Field, Modal, Panel } from './components/ui'
+import { LoaderCircle, Check } from 'lucide-react'
+import { Badge, Button, Field, Modal, Panel, Refresh, When } from './components/ui'
 import { SelectControl, SelectOption } from './components/form-controls'
 import {
   getListReportsQueryKey,
@@ -72,10 +72,7 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
 
   return (
     <section aria-label="Player reports" className="connected-reports">
-      <Panel
-        title="Player reports"
-        description="Players send these with /report in the game's chat. The reported player is never told."
-      >
+      <Panel>
         {notice && (
           <p className="inline-notice notice-success" role="status">
             {notice}
@@ -94,15 +91,13 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
               <SelectOption value="all">All</SelectOption>
             </SelectControl>
           </Field>
-          <span className="muted">
-            {reports.data
-              ? `${reports.data.open} open · checked ${new Date(reports.data.checked_at).toLocaleString()}`
-              : 'Report list'}
-          </span>
-          <Button onClick={() => void reports.refetch()} disabled={reports.isFetching}>
-            <RefreshCw size={15} />
-            Refresh reports
-          </Button>
+          <span className="muted">{reports.data && `${reports.data.open} open`}</span>
+          <Refresh
+            label="Refresh reports"
+            checkedAt={reports.data?.checked_at}
+            busy={reports.isFetching}
+            onClick={() => void reports.refetch()}
+          />
         </div>
         {reports.isPending && (
           <p role="status" className="connected-state">
@@ -127,7 +122,6 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
                     <th scope="col">About</th>
                     <th scope="col">Reason</th>
                     <th scope="col">Status</th>
-                    <th scope="col">Handled by</th>
                     <th scope="col">Actions</th>
                   </tr>
                 </thead>
@@ -138,7 +132,7 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
                         #{r.id}
                       </td>
                       <td data-label="Sent">
-                        <time dateTime={r.at}>{new Date(r.at).toLocaleString()}</time>
+                        <When at={r.at} />
                       </td>
                       <td data-label="Reporter">
                         <Player name={r.reporter} user={r.reporter_user_id} />
@@ -156,18 +150,10 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
                       </td>
                       <td data-label="Status">
                         <Badge tone={tone[r.status]}>{label[r.status]}</Badge>
+                        {r.handled_by && <span className="block muted">by {r.handled_by}</span>}
+                        {r.note && <span className="block muted">{r.note}</span>}
                       </td>
-                      <td data-label="Handled by">
-                        {r.handled_by ? (
-                          <>
-                            {r.handled_by}
-                            {r.note && <span className="block muted">{r.note}</span>}
-                          </>
-                        ) : (
-                          'Nobody yet'
-                        )}
-                      </td>
-                      <td data-label="Actions">
+                      <td className="row-actions">
                         {r.status === 'open' ? (
                           <div className="action-group">
                             <Button
@@ -175,10 +161,11 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
                               aria-label={`Handle report ${r.id}`}
                               onClick={() => begin(r, 'handled')}
                             >
-                              Handle
+                              <Check size={14} /> Handle
                             </Button>
                             <Button
                               disabled={!allowed}
+                              variant="ghost"
                               aria-label={`Dismiss report ${r.id}`}
                               onClick={() => begin(r, 'dismissed')}
                             >
@@ -186,19 +173,19 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
                             </Button>
                           </div>
                         ) : (
-                          'Closed'
+                          <span className="muted">Closed</span>
                         )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {reports.data.reports.length === 0 && (
+                <p className="connected-state">
+                  {filter === 'open' ? 'No open reports.' : 'No reports in this list.'}
+                </p>
+              )}
             </div>
-            {reports.data.reports.length === 0 && (
-              <p className="connected-state">
-                {filter === 'open' ? 'No open reports.' : 'No reports in this list.'}
-              </p>
-            )}
           </>
         )}
       </Panel>
@@ -231,10 +218,9 @@ export function ConnectedReports({ session }: { session: StaffSession }) {
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">Admins and moderators</span>
           <div className="action-group">
             <Button disabled={handle.isPending} onClick={() => setTarget(null)}>
-              Close
+              Cancel
             </Button>
             <Button
               variant="primary"

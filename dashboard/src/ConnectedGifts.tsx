@@ -56,7 +56,6 @@ export function ConnectedGifts({
   const [preview, setPreview] = useState<CardChoice | null>(null)
   const [copies, setCopies] = useState('1')
   const [includeCards, setIncludeCards] = useState(false)
-  const [accepted, setAccepted] = useState(false)
   const [result, setResult] = useState<GiftResult | null>(null)
   const [failure, setFailure] = useState('')
   const [refused, setRefused] = useState(false)
@@ -128,7 +127,6 @@ export function ConnectedGifts({
     if (!variables) {
       if (
         !playerId ||
-        !accepted ||
         !validCopies ||
         !options?.some((o) => String(o.id) === choice) ||
         catalogueBusy ||
@@ -161,7 +159,6 @@ export function ConnectedGifts({
     if (mutation.isPending) return
     setResult(null)
     mutation.reset()
-    setAccepted(false)
     onChange(null)
     if (!pending || result) {
       setFailure('')
@@ -193,7 +190,6 @@ export function ConnectedGifts({
       setPending(null)
       setFailure('')
       setRefused(false)
-      setAccepted(false)
     } catch {
       setStorageError('Could not clear this request. No new gift will be sent.')
     }
@@ -275,7 +271,6 @@ export function ConnectedGifts({
                   onValueChange={(value) => {
                     setKind(value as GiftRequest['kind'])
                     setChoice('')
-                    setAccepted(false)
                   }}
                 >
                   <SelectOption value="cards">Cards</SelectOption>
@@ -298,7 +293,6 @@ export function ConnectedGifts({
                   onChange={(e) => {
                     setQuery(e.target.value)
                     setChoice('')
-                    setAccepted(false)
                   }}
                   autoComplete="off"
                 />
@@ -330,7 +324,6 @@ export function ConnectedGifts({
                             aria-label={`${card.name} · Artwork ${card.art} · Konami ${card.konami_id}`}
                             onChange={() => {
                               setChoice(String(card.row))
-                              setAccepted(false)
                             }}
                           />
                           <CardThumbnail key={card.thumbnail_url} url={card.thumbnail_url} />
@@ -369,7 +362,6 @@ export function ConnectedGifts({
                     disabled={catalogueBusy || !options?.length}
                     onValueChange={(value) => {
                       setChoice(value)
-                      setAccepted(false)
                     }}
                   >
                     <SelectOption value="">Choose a gift…</SelectOption>
@@ -427,7 +419,6 @@ export function ConnectedGifts({
                     value={copies}
                     onChange={(e) => {
                       setCopies(e.target.value)
-                      setAccepted(false)
                     }}
                   />
                 </Field>
@@ -439,7 +430,6 @@ export function ConnectedGifts({
                     checked={includeCards}
                     onChange={(e) => {
                       setIncludeCards(e.target.checked)
-                      setAccepted(false)
                     }}
                   />{' '}
                   Include the recipe’s cards
@@ -458,19 +448,8 @@ export function ConnectedGifts({
           )}
         </form>
         <div className="modal-actions gift-actions">
-          {!result && !pending && (
-            <label className="profile-role-confirm">
-              <input
-                type="checkbox"
-                form="connected-gift"
-                checked={accepted}
-                onChange={(e) => setAccepted(e.target.checked)}
-              />{' '}
-              Confirm this gift for the selected player
-            </label>
-          )}
           <Button onClick={close} disabled={mutation.isPending}>
-            {result ? 'Done' : 'Close'}
+            {result ? 'Done' : pending ? 'Close' : 'Cancel'}
           </Button>
           {pending && refused && <Button onClick={edit}>Edit request</Button>}
           {!result && (
@@ -482,8 +461,7 @@ export function ConnectedGifts({
                 mutation.isPending ||
                 !!storageError ||
                 refused ||
-                (!pending &&
-                  (!accepted || !choice || !validCopies || catalogueBusy || !!choices.error))
+                (!pending && (!choice || !validCopies || catalogueBusy || !!choices.error))
               }
             >
               {mutation.isPending && <LoaderCircle size={15} className="animate-spin" />}

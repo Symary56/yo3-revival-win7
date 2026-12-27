@@ -92,28 +92,37 @@ test('settings group real metadata, retain unknown settings and offer useful fil
     'Duels',
     'Capacity & traffic',
     'Sign-in protection',
-    'Maintenance',
-    'Audit & other',
+    'Cards',
+    'House rules',
+    'Shop & BP',
+    'Records & other',
   ])
     await expect(page.getByRole('heading', { name: new RegExp(`^${name}`) })).toBeVisible()
-  await expect(page.getByTestId('setting-future-setting')).toContainText('Future value')
-  await chooseOption(page.getByLabel('Setting group', { exact: true }), 'Duels')
-  await expect(page.getByTestId('setting-start-lp')).toBeVisible()
+  await expect(
+    page.getByTestId('setting-future-setting').getByLabel('future-setting', { exact: true }),
+  ).toHaveValue('Future value')
+  // Every setting the server has is named here: only the made-up one shows under its key.
+  const keys = await page
+    .locator('.setting-row label')
+    .evaluateAll((all) => all.map((l) => l.textContent).filter((t) => /^[a-z-]+$/.test(t ?? '')))
+  expect(keys).toEqual(['future-setting'])
+  // What few servers tune stays closed, and what has its own page isn't here twice.
+  await expect(page.getByTestId('setting-max-players')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Capacity & traffic/ }).click()
+  await expect(page.getByTestId('setting-max-players')).toBeVisible()
+  await expect(page.getByTestId('setting-maintenance-at')).toHaveCount(0)
+  await page.getByRole('searchbox', { name: 'Find a setting', exact: true }).fill('address-burst')
+  await expect(page.getByTestId('setting-address-burst')).toBeVisible()
   await expect(page.getByTestId('setting-server-name')).toHaveCount(0)
   await page.getByRole('searchbox', { name: 'Find a setting', exact: true }).fill('not-a-setting')
   await expect(page.getByText('No matching settings.', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click()
   await expect(page.getByTestId('setting-future-setting')).toBeVisible()
-  await page.getByLabel('Custom values only', { exact: true }).check()
+  await page.getByLabel('Changed only', { exact: true }).check()
   await expect(page.getByTestId('setting-future-setting')).toBeVisible()
-  await expect(page.getByText('Default value', { exact: true })).toHaveCount(0)
-  await page.getByLabel('Custom values only', { exact: true }).uncheck()
-  await page
-    .getByTestId('setting-start-lp')
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click()
-  await expect(page.getByRole('dialog')).toContainText('start-lp')
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click()
+  await expect(page.getByTestId('setting-start-lp')).toHaveCount(0)
+  await page.getByLabel('Changed only', { exact: true }).uncheck()
+  await expect(page.getByTestId('setting-start-lp')).toBeVisible()
 })
 
 test('dark workspaces, errors and action dialogs stay legible and fit phones', async ({ page }) => {
@@ -163,21 +172,18 @@ test('dark workspaces, errors and action dialogs stay legible and fit phones', a
       ).toEqual([])
     }
   }
-  await page
-    .getByTestId('setting-start-lp')
-    .getByRole('button', { name: 'Edit', exact: true })
-    .click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.getByRole('dialog').getByLabel('Value', { exact: true }).fill('4000')
+  const lifePoints = page.getByLabel('Starting Life Points', { exact: true })
+  await lifePoints.fill('4000')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect(page.getByRole('dialog').getByLabel('Value', { exact: true })).toHaveValue('4000')
+  await expect(lifePoints).toHaveValue('4000')
   await page.emulateMedia({ colorScheme: 'dark' })
-  await expect(page.getByRole('button', { name: 'Save change', exact: true })).toBeInViewport()
+  await expect(
+    page.getByTestId('setting-start-lp').getByRole('button', { name: 'Save', exact: true }),
+  ).toBeVisible()
   expect(
     (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()).violations,
   ).toEqual([])
-  await page.getByRole('button', { name: 'Close dialog', exact: true }).click()
   await page.route('**/panel/api/v1/settings', (route) =>
     route.fulfill({
       status: 503,

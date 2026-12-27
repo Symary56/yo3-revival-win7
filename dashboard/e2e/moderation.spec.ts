@@ -35,9 +35,7 @@ test.describe.serial('Connected moderation', () => {
     await chooseOption(dialog.getByLabel('Action', { exact: true }), 'mute')
     await dialog.getByLabel('Reason', { exact: true }).fill('Browser moderation check')
     await dialog.getByLabel('Duration (minutes)').fill('30')
-    await expect(dialog.getByRole('button', { name: 'Apply action', exact: true })).toBeDisabled()
-    await dialog.getByLabel('Confirm this action for this account').check()
-    await dialog.getByRole('button', { name: 'Apply action', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Mute chat', exact: true }).click()
     await expect(
       dialog.getByRole('button', { name: 'Retry same action', exact: true }),
     ).toBeVisible()
@@ -52,8 +50,7 @@ test.describe.serial('Connected moderation', () => {
     await page.unroute('**/panel/api/v1/moderation')
     await moderate(page)
     await chooseOption(dialog.getByLabel('Action', { exact: true }), 'unmute')
-    await dialog.getByLabel('Confirm this action for this account').check()
-    await dialog.getByRole('button', { name: 'Apply action', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Lift mute', exact: true }).click()
     await expect(dialog.getByRole('status')).toContainText('Saved unmute')
   })
   test('invalid durations can be corrected and uncertain disconnect outcomes never suggest a fresh retry', async ({
@@ -64,8 +61,7 @@ test.describe.serial('Connected moderation', () => {
     const dialog = page.getByRole('dialog')
     await chooseOption(dialog.getByLabel('Action', { exact: true }), 'ban')
     await dialog.getByLabel('Duration (days)').fill('4294967295')
-    await dialog.getByLabel('Confirm this action for this account').check()
-    await dialog.getByRole('button', { name: 'Apply action', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Ban account', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText('duration is too long')
     await dialog.getByRole('button', { name: 'Edit request', exact: true }).click()
     await dialog.getByLabel('Duration (days)').fill('1')
@@ -79,8 +75,7 @@ test.describe.serial('Connected moderation', () => {
       }
       return route.fulfill({ response })
     })
-    await dialog.getByLabel('Confirm this action for this account').check()
-    await dialog.getByRole('button', { name: 'Apply action', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Ban account', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText(
       'account change is saved, but the disconnect outcome is unknown',
     )
@@ -94,8 +89,7 @@ test.describe.serial('Connected moderation', () => {
     await page.unroute('**/panel/api/v1/moderation')
     await moderate(page)
     await chooseOption(dialog.getByLabel('Action', { exact: true }), 'lift')
-    await dialog.getByLabel('Confirm this action for this account').check()
-    await dialog.getByRole('button', { name: 'Apply action', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Lift ban or restriction', exact: true }).click()
     await expect(dialog.getByRole('status')).toContainText('Saved lift')
   })
 
@@ -127,8 +121,7 @@ test.describe.serial('Connected moderation', () => {
     const dialog = page.getByRole('dialog')
     await chooseOption(dialog.getByLabel('Action', { exact: true }), 'sign_out')
     await expect(dialog).toContainText('This is your account.')
-    await dialog.getByLabel('Confirm this action for this account').check()
-    await dialog.getByRole('button', { name: 'Apply action', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Sign out everywhere', exact: true }).click()
     await expect(
       dialog.getByRole('button', { name: 'Retry same action', exact: true }),
     ).toBeVisible()

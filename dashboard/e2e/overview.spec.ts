@@ -89,7 +89,7 @@ test('moderation lists real saved standing and mute badges, with working filters
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await chooseOption(page.getByLabel('Standing', { exact: true }), 'banned')
     const row = page.getByRole('row').filter({ hasText: 'TestOverview' })
-    await expect(row).toContainText('banned')
+    await expect(row).toContainText('Banned')
     await expect(row).toContainText('Muted')
     await expect(page.getByRole('row').filter({ hasText: 'TestPlayer' })).toHaveCount(0)
     await chooseOption(page.getByLabel('Standing', { exact: true }), 'muted')

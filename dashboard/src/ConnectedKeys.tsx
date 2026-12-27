@@ -239,7 +239,7 @@ export function ConnectedKeys({
         </form>
         <div className="modal-actions">
           <Button onClick={close} disabled={mutation.isPending}>
-            {result ? 'Done' : 'Close'}
+            {result ? 'Done' : pending ? 'Close' : 'Cancel'}
           </Button>
           {!result && refused && (
             <Button

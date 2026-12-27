@@ -325,7 +325,7 @@ export function ConnectedCredentials({
             <Field
               id="account-new-user"
               label="User ID"
-              hint="3–16 letters or digits. Case does not matter."
+              hint="3–16 letters or digits. Case does not matter. The setup code works once, for 24 hours."
             >
               <Input
                 id="account-new-user"
@@ -344,7 +344,7 @@ export function ConnectedCredentials({
               </p>
               <p>
                 Issuing a reset code replaces any previous setup/reset code. Existing sign-ins stay
-                active until the player uses it.
+                active until the player uses it. The code works once, for 24 hours.
               </p>
               <label className="profile-role-confirm">
                 <input
@@ -368,12 +368,10 @@ export function ConnectedCredentials({
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">
-            {saved ? 'Code retained only in this tab' : 'One use · 24 hours'}
-          </span>
+          {saved && <span className="muted">Code retained only in this tab</span>}
           <div className="action-group">
             <Button onClick={close} disabled={issue.isPending}>
-              Close
+              {saved ? 'Close' : 'Cancel'}
             </Button>
             {refused && (
               <Button

@@ -1,6 +1,18 @@
-import { Coins, Gift, KeyRound, Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import {
+  Coins,
+  Gift,
+  KeyRound,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  Eye,
+  UserRound,
+  Users,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Badge, Button, Panel, ReadOnlyNote } from './components/ui'
+import { shortTime } from './time'
 import type { AccountDetail, AccountEditRequest, StaffSession } from './api/generated/http/models'
 
 type Edit = (mode: AccountEditRequest['kind'], playerId?: number, name?: string) => void
@@ -60,7 +72,7 @@ export function AccountDetails({
           <Badge
             tone={standing === 'banned' ? 'red' : standing === 'restricted' ? 'amber' : 'green'}
           >
-            {standing}
+            {standing[0].toUpperCase() + standing.slice(1)}
           </Badge>
           <p>
             {data.muted ? 'Chat muted' : 'Chat unrestricted'} ·{' '}
@@ -81,6 +93,7 @@ export function AccountDetails({
         <div className="account-primary">
           <section aria-label="Players" className="account-players">
             <Panel
+              icon={Users}
               title="Players"
               description="Collections, decks and checked game presence."
               action={
@@ -140,7 +153,7 @@ export function AccountDetails({
                       </div>
                       <div>
                         <dt>Title</dt>
-                        <dd>#{player.title_id}</dd>
+                        <dd>{player.title_id ? `#${player.title_id}` : 'None'}</dd>
                       </div>
                     </dl>
                     <div className="account-player-actions">
@@ -177,6 +190,7 @@ export function AccountDetails({
           </section>
           <section aria-label="Moderation">
             <Panel
+              icon={ShieldCheck}
               title="Moderation"
               description="Manage game access, chat restrictions and active sessions."
             >
@@ -185,13 +199,13 @@ export function AccountDetails({
                   <div>
                     <dt>Game access</dt>
                     <dd>
-                      {standing}
+                      {standing[0].toUpperCase() + standing.slice(1)}
                       {data.standing && data.standing.kind !== 'active' && (
                         <>
                           <p>{data.standing.reason}</p>
                           <small className="muted">
                             {data.standing.until
-                              ? `Until ${new Date(data.standing.until).toLocaleString()}`
+                              ? `Until ${shortTime(data.standing.until)}`
                               : 'Until lifted'}
                           </small>
                         </>
@@ -206,7 +220,7 @@ export function AccountDetails({
                           {data.muted.reason || 'Muted'}
                           <small className="block muted">
                             {data.muted.until
-                              ? `Until ${new Date(data.muted.until).toLocaleString()}`
+                              ? `Until ${shortTime(data.muted.until)}`
                               : 'Until lifted'}
                           </small>
                         </>
@@ -223,10 +237,15 @@ export function AccountDetails({
               </div>
             </Panel>
           </section>
+          {extra}
         </div>
         <div className="account-side">
           <section aria-label="Account access">
-            <Panel title="Account access" description="Staff permissions and sign-in credentials.">
+            <Panel
+              icon={KeyRound}
+              title="Account access"
+              description="Staff permissions and sign-in credentials."
+            >
               <div className="account-control-list">
                 <div>
                   <div>
@@ -272,10 +291,12 @@ export function AccountDetails({
                     <strong>Game key</strong>
                     <p>{data.has_key ? 'Key assigned' : 'No key assigned'}</p>
                   </div>
-                  <Button disabled={!admin || !canStart} onClick={onRevealKey}>
-                    <KeyRound size={15} />
-                    Reveal key
-                  </Button>
+                  {data.has_key && (
+                    <Button disabled={!admin || !canStart} onClick={onRevealKey}>
+                      <Eye size={15} />
+                      Reveal key
+                    </Button>
+                  )}
                 </div>
                 <div>
                   <div>
@@ -325,7 +346,7 @@ export function AccountDetails({
             </Panel>
           </section>
           <section aria-label="Profile">
-            <Panel title="Profile">
+            <Panel icon={UserRound} title="Profile">
               <div className="account-control-list">
                 <div>
                   <div>
@@ -339,7 +360,6 @@ export function AccountDetails({
               </div>
             </Panel>
           </section>
-          {extra}
         </div>
       </div>
       {admin && (

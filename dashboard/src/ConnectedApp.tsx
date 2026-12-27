@@ -16,6 +16,7 @@ import { CodeStep, EnrollmentGate, SecurityPanel, StepUpDialog } from './Connect
 import { STEP_UP_EVENT, useAcceptSession } from './mfa-session'
 import { ApiHttpError, setCsrfToken } from './api/transport'
 import { ConnectedShell } from './ConnectedShell'
+import { navigation } from './navigation'
 import { OwnerClosed, OwnerEntry } from './OwnerEntry'
 import { openedWith } from './owner-pass'
 import { AppearanceSettings, ThemeToggle } from './ThemeControls'
@@ -162,30 +163,7 @@ function Workspace() {
   }, [entry])
   if (session.data && !session.error && !session.data.limited && !integration) {
     const user = session.data
-    const headings: Record<string, [string, string]> = {
-      '/': ['Overview', 'Checked status from your running server.'],
-      '/invites': ['Invites & codes', 'Manage registration invites and BOOSTERPASS rewards.'],
-      '/news': ['News & maintenance', 'Publish game announcements and plan maintenance.'],
-      '/reports': ['Reports', 'Player reports sent with /report in the game’s chat.'],
-      '/events': ['Events', 'Schedule the Stadium’s official events and see who is winning.'],
-      '/championship': [
-        'Championship',
-        'Schedule the map’s Championship and see who entered and who won.',
-      ],
-      '/npcs': [
-        'NPC language model',
-        'Let an AI model play and talk for the NPCs, and choose which NPCs and how far.',
-      ],
-      '/audit': ['Audit log', 'Persisted administrative changes and saved outcomes.'],
-      '/logs': ['Server logs', 'Recent output from this server process.'],
-      '/problem-reports': [
-        'Problem reports',
-        'Logs players’ launchers sent when a game broke, or with Report a problem.',
-      ],
-      '/backups': ['Backups', 'Create snapshots and keep a private copy off the host.'],
-      '/settings': ['Settings', 'Dashboard appearance and your server’s configuration.'],
-    }
-    const heading = headings[pathname]
+    const heading = navigation.find((page) => page.path === pathname)
     const accountPath = /^\/accounts\/([^/]+)\/?$/.exec(pathname)
     return (
       <ConnectedShell session={user}>
@@ -203,11 +181,15 @@ function Workspace() {
               session={user}
               full={false}
               accountId={accountPath?.[1]}
-              title={pathname === '/moderation' ? 'Moderation' : 'Accounts'}
+              moderation={pathname === '/moderation'}
             />
           ) : heading ? (
             <>
-              <PageHeading title={heading[0]} description={heading[1]} />
+              <PageHeading
+                icon={heading.icon}
+                title={heading.label}
+                description={heading.description}
+              />
               {pathname === '/' && (
                 <>
                   <ConnectedServer session={user} />
@@ -223,9 +205,9 @@ function Workspace() {
               {pathname === '/news' && <ConnectedSettings key="news" session={user} view="news" />}
               {pathname === '/settings' && (
                 <>
+                  <ConnectedSettings key="registry" session={user} view="registry" />
                   <AppearanceSettings />
                   {!user.owner && <SecurityPanel session={user} />}
-                  <ConnectedSettings key="registry" session={user} view="registry" />
                 </>
               )}
               {pathname === '/reports' && <ConnectedReports session={user} />}

@@ -75,6 +75,6 @@ if (out / "dashboard").is_dir():
        "[licenses/desktop/](licenses/desktop/). Sources: https://github.com/jpt/barlow , https://github.com/iced-rs/iced/tree/0.14.0 .\n\n"
        if edition == "desktop" else "") +
     "| Crate | Version | License | Included notices |\n|---|---|---|---|\n" + "\n".join(rows) + "\n"
-    + ("\n## The dashboard's pages\n\nThe Barlow fonts (SIL OFL 1.1) and shadcn/ui (MIT) have their notices in `dashboard/fonts/` and `dashboard/licenses/`.\n\n"
+    + ("\n## The dashboard's pages\n\nThe Barlow and Liberation Mono fonts (SIL OFL 1.1) and shadcn/ui (MIT) have their notices in `dashboard/fonts/` and `dashboard/licenses/`.\n\n"
        "| Package | Version | License | Included notices |\n|---|---|---|---|\n" + "\n".join(pages) + "\n" if pages else ""))
 print(f"Collected Rust notices for {len(rows)} dependencies ({target}).")

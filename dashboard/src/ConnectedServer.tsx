@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
+import { LoaderCircle, Activity, DatabaseBackup, IdCard, Power, Swords, Users } from 'lucide-react'
 import { z } from 'zod'
-import { Badge, Button, Modal, Panel } from './components/ui'
+import { Badge, Button, Modal, Panel, Refresh, When } from './components/ui'
 import {
   getGetStaffSessionQueryKey,
   useGetServerStatus,
@@ -14,15 +15,40 @@ import type { StopServerMutationVariables } from './api/generated/http/client'
 import type { StaffSession, StopResponse } from './api/generated/http/models'
 import { StopRequest, StopServerHeader } from './api/generated/validation/schemas'
 import { ApiHttpError } from './api/transport'
+import { duration } from './time'
 const pendingSchema = z.object({ data: StopRequest, headers: StopServerHeader })
 function memoryLabel(raw: string | null | undefined) {
-  if (raw == null) return 'Not available'
+  if (raw == null) return 'Unknown'
   try {
     const bytes = BigInt(raw)
     return `${bytes / 1048576n}.${((bytes % 1048576n) * 10n) / 1048576n} MiB`
   } catch {
-    return 'Not available'
+    return 'Unknown'
   }
+}
+function Stat({
+  icon: Icon,
+  label,
+  value,
+  note,
+}: {
+  icon: LucideIcon
+  label: string
+  value: ReactNode
+  note?: string
+}) {
+  return (
+    <div className="stat">
+      <span className="stat-icon" aria-hidden="true">
+        <Icon size={18} strokeWidth={1.8} />
+      </span>
+      <div>
+        <span className="stat-label">{label}</span>
+        <strong>{value}</strong>
+        {note && <small className="muted">{note}</small>}
+      </div>
+    </div>
+  )
 }
 export function ConnectedServer({ session }: { session: StaffSession }) {
   const client = useQueryClient()
@@ -122,17 +148,16 @@ export function ConnectedServer({ session }: { session: StaffSession }) {
     <section aria-label="Live server">
       <Panel
         className="connected-panel"
-        title="Live server"
-        description="Checked from the running process. Presence and duels reset on restart."
+        icon={Activity}
+        title="Right now"
+        description="Updates every 10 seconds."
         action={
-          <Button
-            aria-label="Refresh server status"
+          <Refresh
+            label="Refresh server status"
+            checkedAt={status.data?.checked_at}
+            busy={status.isFetching}
             onClick={() => void status.refetch()}
-            disabled={status.isFetching}
-          >
-            <RefreshCw size={15} />
-            <span>Refresh</span>
-          </Button>
+          />
         }
       >
         {status.isPending && (
@@ -148,56 +173,49 @@ export function ConnectedServer({ session }: { session: StaffSession }) {
         )}
         {status.data && (
           <>
-            <dl className="profile-facts">
+            <div className="stat-grid">
+              <Stat icon={Users} label="Players online" value={status.data.online} />
+              <Stat icon={Swords} label="Duels running" value={status.data.duels} />
+              <Stat
+                icon={IdCard}
+                label="Accounts"
+                value={status.data.accounts}
+                note={`${status.data.players} ${status.data.players === 1 ? 'player' : 'players'}`}
+              />
+              <Stat
+                icon={DatabaseBackup}
+                label="Latest backup"
+                value={
+                  status.data.backup.kind === 'available' ? (
+                    <When at={status.data.backup.at} />
+                  ) : status.data.backup.kind === 'none' ? (
+                    <Badge tone="amber">None yet</Badge>
+                  ) : (
+                    <Badge tone="red">Unavailable</Badge>
+                  )
+                }
+              />
+            </div>
+            <dl className="fact-line">
               <div>
                 <dt>Version</dt>
                 <dd>{status.data.version}</dd>
               </div>
               <div>
-                <dt>Online players</dt>
-                <dd>{status.data.online}</dd>
-              </div>
-              <div>
-                <dt>Running duels</dt>
-                <dd>{status.data.duels}</dd>
-              </div>
-              <div>
-                <dt>Saved accounts / players</dt>
-                <dd>
-                  {status.data.accounts} / {status.data.players}
-                </dd>
-              </div>
-              <div>
-                <dt>Uptime</dt>
+                <dt>Running for</dt>
                 <dd>
                   {status.data.uptime_seconds == null
-                    ? 'Not available'
-                    : `${Math.floor(status.data.uptime_seconds / 60)} min`}
+                    ? 'Unknown'
+                    : duration(status.data.uptime_seconds)}
                 </dd>
-              </div>
-              <div>
-                <dt>Rules engines</dt>
-                <dd>{status.data.engines}</dd>
               </div>
               <div>
                 <dt>Server memory</dt>
                 <dd>{memoryLabel(status.data.memory_bytes)}</dd>
               </div>
               <div>
-                <dt>Latest backup</dt>
-                <dd>
-                  {status.data.backup.kind === 'available' ? (
-                    new Date(status.data.backup.at).toLocaleString()
-                  ) : status.data.backup.kind === 'none' ? (
-                    <Badge tone="amber">None yet</Badge>
-                  ) : (
-                    <Badge tone="red">Unavailable</Badge>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Last checked</dt>
-                <dd>{new Date(status.data.checked_at).toLocaleTimeString()}</dd>
+                <dt>Rules engines</dt>
+                <dd>{status.data.engines}</dd>
               </div>
             </dl>
             {status.data.backup.kind === 'unavailable' && (
@@ -260,7 +278,11 @@ export function ConnectedServer({ session }: { session: StaffSession }) {
                           )}
                         </td>
                         <td data-label="Activity">
-                          {player.duelling ? 'Duelling' : 'In the game'}
+                          {player.duelling ? (
+                            <Badge tone="blue">Duelling</Badge>
+                          ) : (
+                            <span className="muted">In the game</span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -278,24 +300,29 @@ export function ConnectedServer({ session }: { session: StaffSession }) {
           </p>
         )}
         {session.role === 'admin' && (
-          <Button
-            variant="danger"
-            disabled={
-              !pending &&
-              (!status.data?.can_stop ||
-                status.isFetching ||
-                Boolean(status.error) ||
-                Boolean(storageError))
-            }
-            title={
-              status.data && !status.data.can_stop
-                ? 'This API does not own a server process.'
-                : undefined
-            }
-            onClick={() => setOpen(true)}
-          >
-            {pending ? 'Resume stop request' : 'Stop server…'}
-          </Button>
+          <div className="stop-row">
+            <p className="muted">Stopping saves everything and disconnects every game.</p>
+            <Button
+              variant="ghost"
+              className="danger-text"
+              disabled={
+                !pending &&
+                (!status.data?.can_stop ||
+                  status.isFetching ||
+                  Boolean(status.error) ||
+                  Boolean(storageError))
+              }
+              title={
+                status.data && !status.data.can_stop
+                  ? 'This API does not own a server process.'
+                  : undefined
+              }
+              onClick={() => setOpen(true)}
+            >
+              <Power size={16} />
+              {pending ? 'Resume stop request' : 'Stop server…'}
+            </Button>
+          </div>
         )}
         <Modal
           open={open}

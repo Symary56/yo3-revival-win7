@@ -122,7 +122,8 @@ primitives and the `@/` alias configured in `components.json`, TypeScript and Vi
 `src/components/form-controls.tsx`; `components/ui.tsx` keeps the common field/modal/page wrappers. Use the shared
 controls rather than adding native dropdowns or duplicating validation. Input constraints stay with each caller;
 settings get theirs from the generated server metadata. Keep the existing semantic palette in `styles.css` and
-`preferences.css` when updating primitives. Generated API files remain separate and untouched.
+`preferences.css` when updating primitives; `workspace.css`, loaded last, holds the pages' shared layout. Icons come from
+`lucide-react`; `src/navigation.ts` names the pages and `src/setting-names.ts` the settings. Generated API files remain separate and untouched.
 
 `src/data.ts`, `src/store.tsx` and `src/pages/` belong to the development design preview.
 
@@ -133,8 +134,9 @@ React displays. Password/recovery and actual role changes invalidate staff cooki
 invalidate old cookies even if the role is later restored; the form warns before self-demotion. The public access gate still needs MFA enrollment/recovery, public-origin/proxy checks and the reviewed nginx configuration. See the
 [accepted plan](../docs/dashboard.md).
 
-The [launcher mark](../crates/yo3-desktop/assets/branding/README.md) and Barlow fonts are reused from the existing app.
-The fonts’ license is included in [public/fonts/OFL.txt](public/fonts/OFL.txt), and the shadcn/ui notice in
+The [launcher mark](../crates/yo3-desktop/assets/branding/README.md) and Barlow fonts are reused from the existing app; Liberation Mono is for codes and logs.
+The fonts’ licenses are [public/fonts/OFL.txt](public/fonts/OFL.txt) and
+[public/fonts/OFL-LiberationMono.txt](public/fonts/OFL-LiberationMono.txt), and the shadcn/ui notice in
 [public/licenses/shadcn-ui.txt](public/licenses/shadcn-ui.txt). Both ship with the dashboard assets.
 The minimatch override applies a patched release to the development linter’s dependency; build, lint and interaction checks exercise it.
 

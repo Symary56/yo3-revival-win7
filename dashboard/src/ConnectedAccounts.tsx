@@ -3,9 +3,19 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Coins, Eye, LoaderCircle, LogOut, RefreshCw } from 'lucide-react'
+import { Coins, LoaderCircle, LogOut, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
-import { Badge, Button, Field, Modal, PageHeading, Panel, SearchField } from './components/ui'
+import {
+  Badge,
+  Button,
+  Field,
+  Modal,
+  PageHeading,
+  Panel,
+  SearchField,
+  Refresh,
+  When,
+} from './components/ui'
 import {
   getGetStaffSessionQueryKey,
   getGetAccountQueryKey,
@@ -19,6 +29,7 @@ import type { AccountSummary, StaffSession } from './api/generated/http/models'
 import { GiveBpHeader, GiveBpByIdRequest } from './api/generated/validation/schemas'
 import { ApiHttpError, setCsrfToken } from './api/transport'
 import { ConnectedAccountDialog } from './ConnectedAccountDialog'
+import { navigation } from './navigation'
 import { ConnectedModeration } from './ConnectedModeration'
 import { ConnectedDeletion } from './ConnectedDeletion'
 import { ConnectedSettings } from './ConnectedSettings'
@@ -37,6 +48,27 @@ import type { CredentialAction } from './ConnectedCredentials'
 
 const pendingSchema = z.object({ data: GiveBpByIdRequest, headers: GiveBpHeader })
 
+const standingLabel = {
+  active: 'Active',
+  restricted: 'Restricted',
+  banned: 'Banned',
+  key: 'Key account',
+}
+const sanction = (a: AccountSummary) =>
+  a.standing && a.standing.kind !== 'active' ? a.standing : undefined
+const sanctioned = (a: AccountSummary) => Boolean(sanction(a) || a.muted)
+const reasons = (a: AccountSummary) =>
+  [sanction(a)?.reason, a.muted?.reason].filter(Boolean).join(' · ')
+function until(a: AccountSummary) {
+  const ends = [sanction(a), a.muted].filter((x) => x != null)
+  if (!ends.length) return '—'
+  return ends.map((x, i) => (
+    <span className="block" key={i}>
+      {x.until ? <When at={x.until} /> : 'Until lifted'}
+    </span>
+  ))
+}
+
 function errorText(error: unknown) {
   return error instanceof ApiHttpError
     ? error.message
@@ -46,17 +78,18 @@ function errorText(error: unknown) {
 export default function ConnectedAccounts({
   session,
   full = true,
-  title = 'Accounts',
+  moderation = false,
   accountId,
 }: {
   session: StaffSession
   full?: boolean
-  title?: string
+  /** The Moderation page: the same accounts, those with a sanction first. */
+  moderation?: boolean
   accountId?: string
 }) {
   const client = useQueryClient()
   const [query, setQuery] = useState('')
-  const [standingFilter, setStandingFilter] = useState('all')
+  const [standingFilter, setStandingFilter] = useState(moderation ? 'sanctioned' : 'all')
   const [deletionId, setDeletionId] = useState<number | null>(null)
   const [moderationId, setModerationId] = useState<number | null>(null)
   const navigate = useNavigate()
@@ -79,7 +112,7 @@ export default function ConnectedAccounts({
   const [giftTarget, setGiftTarget] = useState<GiftTarget | null>(null)
   const [keyAction, setKeyAction] = useState<KeyAction | null>(null)
   const [credentialAction, setCredentialAction] = useState<CredentialAction | null>(null)
-  const [selected, setSelected] = useState<AccountSummary | null>(null)
+  const [selected, setSelected] = useState<{ user_id: number } | null>(null)
   const [amount, setAmount] = useState('500')
   const [notice, setNotice] = useState('')
   const storageKey = `yo3:pending-grant:${session.user_id}`
@@ -179,14 +212,14 @@ export default function ConnectedAccounts({
       <ConnectedModeration session={session} userId={moderationId} onChange={setModerationId} />
       <ConnectedGifts session={session} target={giftTarget} onChange={setGiftTarget} />
       <ConnectedKeys
-        showCreate={!accountPage}
+        showCreate={!accountPage && !moderation}
         session={session}
         action={keyAction}
         onChange={setKeyAction}
       />
       <ConnectedCredentials
         key={`${session.user_id}:${credentialAction?.kind ?? 'closed'}:${credentialAction?.kind === 'reset_password' ? credentialAction.user_id : ''}`}
-        showCreate={!accountPage}
+        showCreate={!accountPage && !moderation}
         session={session}
         action={credentialAction}
         onChange={setCredentialAction}
@@ -205,14 +238,28 @@ export default function ConnectedAccounts({
         .toLowerCase()
         .includes(query.trim().toLowerCase()) &&
       (standingFilter === 'all' ||
-        (standingFilter === 'muted' ? a.muted != null : a.standing?.kind === standingFilter)),
+        (standingFilter === 'sanctioned'
+          ? sanctioned(a)
+          : standingFilter === 'muted'
+            ? a.muted != null
+            : a.standing?.kind === standingFilter)),
   )
+  const filtering = Boolean(query) || standingFilter !== 'all'
+  const page = navigation.find((item) => item.path === (moderation ? '/moderation' : '/accounts'))!
+  function giveBp(account: { user_id: number }) {
+    setSelected(account)
+    setAmount('500')
+    setNotice('')
+    grant.reset()
+    setOpen(true)
+  }
   return (
     <>
       {!accountPage && (
         <PageHeading
-          title={title}
-          description="Find players, manage access and send rewards."
+          icon={page.icon}
+          title={page.label}
+          description={page.description}
           action={
             full && (
               <Button
@@ -276,6 +323,7 @@ export default function ConnectedAccounts({
                 value={standingFilter}
                 onValueChange={(value) => setStandingFilter(value)}
               >
+                {moderation && <SelectOption value="sanctioned">Any sanction</SelectOption>}
                 <SelectOption value="all">All accounts</SelectOption>
                 <SelectOption value="banned">Banned</SelectOption>
                 <SelectOption value="restricted">Restricted</SelectOption>
@@ -284,9 +332,16 @@ export default function ConnectedAccounts({
             </Field>
             <div className="action-group">
               {actionControls}
-              <Button onClick={() => void accounts.refetch()} disabled={accounts.isFetching}>
-                <RefreshCw size={15} /> Refresh
-              </Button>
+              <Refresh
+                label="Refresh"
+                checkedAt={
+                  accounts.dataUpdatedAt
+                    ? new Date(accounts.dataUpdatedAt).toISOString()
+                    : undefined
+                }
+                busy={accounts.isFetching}
+                onClick={() => void accounts.refetch()}
+              />
             </div>
           </div>
           {accounts.isPending && (
@@ -306,11 +361,15 @@ export default function ConnectedAccounts({
                   <tr>
                     <th scope="col">Account</th>
                     <th scope="col">Players</th>
-                    <th scope="col">Role</th>
+                    {!moderation && <th scope="col">Role</th>}
                     <th scope="col">Standing</th>
-                    <th scope="col" className="numeric">
-                      Balance
-                    </th>
+                    {moderation ? (
+                      <th scope="col">Until</th>
+                    ) : (
+                      <th scope="col" className="numeric">
+                        Balance
+                      </th>
+                    )}
                     <th scope="col">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -320,54 +379,81 @@ export default function ConnectedAccounts({
                   {filtered.map((account) => {
                     const name = account.login ?? `#${account.user_id}`
                     return (
-                      <tr key={account.user_id}>
+                      <tr key={account.user_id} className="linked-row">
                         <td className="row-heading">
-                          <strong>{name}</strong>
-                          <small className="block muted">#{account.user_id}</small>
+                          {full ? (
+                            <button
+                              type="button"
+                              className="row-link"
+                              aria-label={`View account ${name}`}
+                              onClick={() => setDetailId(account.user_id)}
+                            >
+                              {name}
+                            </button>
+                          ) : (
+                            <Link
+                              className="row-link"
+                              aria-label={`View account ${name}`}
+                              to={`/accounts/${account.user_id}`}
+                            >
+                              {name}
+                            </Link>
+                          )}
+                          <small className="muted">#{account.user_id}</small>
                         </td>
                         <td data-label="Players">
-                          {account.players.map((p) => p.name).join(', ') || 'No players yet'}
+                          {account.players.map((p) => p.name).join(', ') || (
+                            <span className="muted">No players yet</span>
+                          )}
                         </td>
-                        <td data-label="Role">{account.role}</td>
+                        {!moderation && (
+                          <td data-label="Role">
+                            {account.role === 'player' ? (
+                              'Player'
+                            ) : (
+                              <Badge tone="blue">
+                                {account.role === 'admin' ? 'Administrator' : 'Moderator'}
+                              </Badge>
+                            )}
+                          </td>
+                        )}
                         <td data-label="Standing">
-                          <Badge
-                            tone={
-                              !account.standing
-                                ? 'neutral'
-                                : account.standing.kind === 'banned'
+                          <span className="badge-row">
+                            <Badge
+                              tone={
+                                account.standing?.kind === 'banned'
                                   ? 'red'
                                   : account.standing?.kind === 'restricted'
                                     ? 'amber'
-                                    : 'green'
-                            }
-                          >
-                            {account.standing?.kind ?? 'Key account'}
-                          </Badge>
-                          {account.muted && <Badge tone="violet">Muted</Badge>}
+                                    : account.standing
+                                      ? 'green'
+                                      : 'neutral'
+                              }
+                            >
+                              {standingLabel[account.standing?.kind ?? 'key']}
+                            </Badge>
+                            {account.muted && <Badge tone="violet">Muted</Badge>}
+                          </span>
+                          {moderation && reasons(account) && (
+                            <span className="block muted">{reasons(account)}</span>
+                          )}
                         </td>
-                        <td className="numeric" data-label="Balance">
-                          {account.bp.toLocaleString()} BP
-                        </td>
+                        {moderation ? (
+                          <td data-label="Until">{until(account)}</td>
+                        ) : (
+                          <td className="numeric" data-label="Balance">
+                            {account.bp.toLocaleString()} BP
+                          </td>
+                        )}
                         <td className="row-actions">
-                          <div className="action-group">
-                            {full ? (
-                              <Button
-                                aria-label={`View account ${name}`}
-                                onClick={() => setDetailId(account.user_id)}
-                              >
-                                <Eye size={15} />
-                                View
-                              </Button>
-                            ) : (
-                              <Link
-                                className="button button-secondary"
-                                aria-label={`View account ${name}`}
-                                to={`/accounts/${account.user_id}`}
-                              >
-                                <Eye size={15} />
-                                View
-                              </Link>
-                            )}
+                          {moderation ? (
+                            <Button
+                              aria-label={`Moderate ${name}`}
+                              onClick={() => setModerationId(account.user_id)}
+                            >
+                              <ShieldCheck size={15} /> Moderate
+                            </Button>
+                          ) : (
                             <Button
                               aria-label={`Give BP to ${name}`}
                               disabled={
@@ -376,17 +462,11 @@ export default function ConnectedAccounts({
                                 Boolean(stored.error)
                               }
                               title={session.role !== 'admin' ? 'Administrators only' : undefined}
-                              onClick={() => {
-                                setSelected(account)
-                                setAmount('500')
-                                setNotice('')
-                                grant.reset()
-                                setOpen(true)
-                              }}
+                              onClick={() => giveBp(account)}
                             >
                               <Coins size={15} /> Give BP
                             </Button>
-                          </div>
+                          )}
                         </td>
                       </tr>
                     )
@@ -396,18 +476,22 @@ export default function ConnectedAccounts({
               {filtered.length === 0 && (
                 <div className="connected-empty">
                   <p>
-                    {query || standingFilter !== 'all'
-                      ? 'No accounts match your filters.'
-                      : 'No accounts yet.'}
+                    {moderation && standingFilter === 'sanctioned' && !query
+                      ? 'Nobody is banned, restricted or muted.'
+                      : filtering
+                        ? 'No accounts match your filters.'
+                        : 'No accounts yet.'}
                   </p>
-                  {(query || standingFilter !== 'all') && (
+                  {filtering && (
                     <Button
                       onClick={() => {
                         setQuery('')
                         setStandingFilter('all')
                       }}
                     >
-                      Clear filters
+                      {moderation && standingFilter === 'sanctioned' && !query
+                        ? 'Show all accounts'
+                        : 'Clear filters'}
                     </Button>
                   )}
                 </div>
@@ -433,12 +517,7 @@ export default function ConnectedAccounts({
           page={accountPage}
           grantBlocked={Boolean(stored.intent) || Boolean(stored.error)}
           onGiveBp={(account) => {
-            if (stored.intent || stored.error) return
-            setSelected(account)
-            setAmount('500')
-            setNotice('')
-            grant.reset()
-            setOpen(true)
+            if (!stored.intent && !stored.error) giveBp(account)
           }}
           session={session}
           userId={detailId}
@@ -482,7 +561,7 @@ export default function ConnectedAccounts({
           if (!grant.isPending) setOpen(value)
         }}
         title="Give BP"
-        description={`Account #${stored.intent?.data.user_id ?? selected?.user_id ?? ''}. Saved with D-Mail and an audit entry.`}
+        description={`Account #${stored.intent?.data.user_id ?? selected?.user_id ?? ''}. The player is told by D-Mail.`}
       >
         <form id="connected-grant" onSubmit={submit} className="modal-body">
           <Field id="connected-bp" label="BP amount">
@@ -510,12 +589,10 @@ export default function ConnectedAccounts({
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">
-            {stored.intent ? 'Request saved for safe retry' : 'Administrators only'}
-          </span>
+          {stored.intent && <span className="muted">Request saved for safe retry</span>}
           <div className="action-group">
             <Button disabled={grant.isPending} onClick={() => setOpen(false)}>
-              Close
+              {stored.intent ? 'Close' : 'Cancel'}
             </Button>
             <Button
               variant="primary"

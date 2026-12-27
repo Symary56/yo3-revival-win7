@@ -1,9 +1,9 @@
 import { SelectControl, SelectOption } from './components/form-controls'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { LoaderCircle, RefreshCw } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { keepPreviousData } from '@tanstack/react-query'
-import { Button, Field, Panel, SearchField } from './components/ui'
+import { Button, Field, Panel, SearchField, Refresh, When } from './components/ui'
 import { useGetAuditHistory } from './api/generated/http/client'
 import { ApiHttpError } from './api/transport'
 export function ConnectedAudit() {
@@ -22,20 +22,7 @@ export function ConnectedAudit() {
   }
   return (
     <section aria-label="Audit log">
-      <Panel
-        className="connected-panel"
-        title="Audit log"
-        description="Saved administrative changes. Newest first; old entries follow the configured retention policy."
-        action={
-          <Button
-            aria-label="Refresh audit history"
-            disabled={history.isFetching}
-            onClick={() => void history.refetch()}
-          >
-            <RefreshCw size={15} /> Refresh
-          </Button>
-        }
-      >
+      <Panel>
         <form onSubmit={filter} className="table-toolbar">
           <SearchField
             label="Search audit history"
@@ -63,6 +50,12 @@ export function ConnectedAudit() {
               ))}
             </SelectControl>
           </Field>
+          <Refresh
+            label="Refresh audit history"
+            checkedAt={history.data?.checked_at}
+            busy={history.isFetching}
+            onClick={() => void history.refetch()}
+          />
         </form>
         {history.isPending && (
           <p role="status" className="connected-state">
@@ -79,10 +72,6 @@ export function ConnectedAudit() {
         )}
         {history.data && (
           <>
-            <p className="connected-state">
-              Last checked {new Date(history.data.checked_at).toLocaleTimeString()}
-              {history.isFetching ? ' · Refreshing…' : ''}
-            </p>
             <div className="table-scroll" role="region" aria-label="Audit entries" tabIndex={0}>
               <table className="responsive-table">
                 <thead>
@@ -97,7 +86,9 @@ export function ConnectedAudit() {
                 <tbody>
                   {history.data.entries.map((entry) => (
                     <tr key={entry.id} data-audit-id={entry.id}>
-                      <td data-label="When">{new Date(entry.at).toLocaleString()}</td>
+                      <td data-label="When">
+                        <When at={entry.at} />
+                      </td>
                       <td data-label="Actor">{entry.actor}</td>
                       <td data-label="Action">{entry.operation}</td>
                       <td data-label="Target">{entry.target}</td>
@@ -123,12 +114,12 @@ export function ConnectedAudit() {
                   ))}
                 </tbody>
               </table>
+              {!history.error && !history.data.entries.length && (
+                <p className="connected-state">
+                  {search ? 'No audit entries match your search.' : 'No audit entries yet.'}
+                </p>
+              )}
             </div>
-            {!history.error && !history.data.entries.length && (
-              <p className="connected-state">
-                {search ? 'No audit entries match your search.' : 'No audit entries yet.'}
-              </p>
-            )}
             <div className="table-toolbar">
               <Button
                 disabled={!cursors.length || history.isFetching}

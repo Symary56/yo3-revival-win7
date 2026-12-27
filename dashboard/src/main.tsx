@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import DashboardRoot from './DashboardRoot'
 import './styles.css'
 import './preferences.css'
+import './workspace.css'
 import { initializeTheme } from './theme'
 
 initializeTheme()

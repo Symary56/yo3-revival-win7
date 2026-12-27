@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, Plus, RefreshCw } from 'lucide-react'
-import { Badge, Button, Field, Modal, Panel } from './components/ui'
+import { LoaderCircle, Plus, Pencil } from 'lucide-react'
+import { Badge, Button, Field, Modal, Panel, Refresh, When } from './components/ui'
 import { Input, SelectControl, SelectOption } from './components/form-controls'
 import {
   getListEventsQueryKey,
@@ -153,10 +153,7 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
 
   return (
     <section aria-label="Official events" className="connected-events">
-      <Panel
-        title="Official events"
-        description="The Stadium on the map lists these. Players enter from its lobby and Participate pairs them with another entrant. Prizes are BP, sent by D-Mail when an event ends."
-      >
+      <Panel>
         {notice && (
           <p className="inline-notice notice-success" role="status">
             {notice}
@@ -164,14 +161,15 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
         )}
         <div className="table-toolbar">
           <span className="muted">
-            {events.data
-              ? `${events.data.events.length} events · checked ${new Date(events.data.checked_at).toLocaleString()}`
-              : 'Event list'}
+            {events.data &&
+              `${events.data.events.length} ${events.data.events.length === 1 ? 'event' : 'events'}`}
           </span>
-          <Button onClick={() => void events.refetch()} disabled={events.isFetching}>
-            <RefreshCw size={15} />
-            Refresh events
-          </Button>
+          <Refresh
+            label="Refresh events"
+            checkedAt={events.data?.checked_at}
+            busy={events.isFetching}
+            onClick={() => void events.refetch()}
+          />
           <Button variant="primary" disabled={!admin} onClick={() => begin(blank())}>
             <Plus size={15} />
             Schedule event
@@ -216,9 +214,11 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
                         <span className="block muted">counts {e.counts}</span>
                       </td>
                       <td data-label="When">
-                        <time dateTime={e.start}>{new Date(e.start).toLocaleString()}</time>
-                        <span className="block muted">
-                          to <time dateTime={e.end}>{new Date(e.end).toLocaleString()}</time>
+                        <span className="block event-time">
+                          <When at={e.start} />
+                        </span>
+                        <span className="block muted event-time">
+                          to <When at={e.end} />
                         </span>
                       </td>
                       <td data-label="Status">
@@ -236,7 +236,7 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
                               .map((s) => `${s.name} ${s.best}`)
                               .join(' · ')}
                       </td>
-                      <td data-label="Actions">
+                      <td className="row-actions">
                         {e.phase === 'scheduled' || e.phase === 'running' ? (
                           <div className="action-group">
                             <Button
@@ -244,10 +244,12 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
                               aria-label={`Edit event ${e.event_id}`}
                               onClick={() => begin(fromEvent(e))}
                             >
-                              Edit
+                              <Pencil size={14} /> Edit
                             </Button>
                             <Button
                               disabled={!admin}
+                              variant="ghost"
+                              className="danger-text"
                               aria-label={`Cancel event ${e.event_id}`}
                               onClick={() => {
                                 setCancelling(e)
@@ -260,19 +262,19 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
                             </Button>
                           </div>
                         ) : (
-                          'Closed'
+                          <span className="muted">Closed</span>
                         )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {events.data.events.length === 0 && (
+                <p className="connected-state">
+                  No official events yet. Schedule one and the Stadium lists it.
+                </p>
+              )}
             </div>
-            {events.data.events.length === 0 && (
-              <p className="connected-state">
-                No official events yet. Schedule one and the Stadium lists it.
-              </p>
-            )}
           </>
         )}
       </Panel>
@@ -284,8 +286,9 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
         }}
         title={form?.id === null ? 'Schedule event' : 'Edit event'}
         description="Times are in your browser's time zone. Prizes are BP, paid when the event ends."
+        wide
       >
-        <form id="event-form" onSubmit={submit} className="modal-body">
+        <form id="event-form" onSubmit={submit} className="modal-body form-columns">
           <Field id="event-kind" label="Kind" hint={`The score counts ${counts}.`}>
             <SelectControl
               id="event-kind"
@@ -400,10 +403,9 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">Admins only</span>
           <div className="action-group">
             <Button disabled={saving} onClick={() => setForm(null)}>
-              Close
+              Cancel
             </Button>
             <Button variant="primary" type="submit" form="event-form" disabled={!admin || saving}>
               {saving && <LoaderCircle size={16} className="animate-spin" />}
@@ -431,13 +433,12 @@ export function ConnectedEvents({ session }: { session: StaffSession }) {
           </div>
         )}
         <div className="modal-actions">
-          <span className="muted">Admins only</span>
           <div className="action-group">
             <Button disabled={cancel.isPending} onClick={() => setCancelling(null)}>
               Keep event
             </Button>
             <Button
-              variant="primary"
+              variant="danger"
               disabled={!admin || cancel.isPending}
               onClick={() =>
                 cancelling &&

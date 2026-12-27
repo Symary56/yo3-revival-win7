@@ -2,9 +2,9 @@ import { Input } from './components/form-controls'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Clipboard, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
+import { Clipboard, LoaderCircle, Plus, UserPlus } from 'lucide-react'
 import { z } from 'zod'
-import { Badge, Button, Field, Modal, Panel } from './components/ui'
+import { Badge, Button, Field, Modal, Panel, Refresh, When } from './components/ui'
 import {
   getGetStaffSessionQueryKey,
   getListInvitesQueryKey,
@@ -121,23 +121,32 @@ export function ConnectedInvites({ session }: { session: StaffSession }) {
   return (
     <section aria-label="Registration invites" className="connected-invites">
       <Panel
+        icon={UserPlus}
         title="Registration invites"
-        description="Players enter these when creating an account if registration requires an invite. Admins and moderators can issue them."
+        description="Players enter these when creating an account if registration requires an invite."
         action={
-          <Button
-            variant="primary"
-            disabled={!allowed || busy || Boolean(stored.intent) || Boolean(stored.error)}
-            onClick={() => {
-              setUses('1')
-              setDays('7')
-              setNotice('')
-              setFailure('')
-              setOpen(true)
-            }}
-          >
-            <Plus size={16} />
-            Create invite
-          </Button>
+          <div className="action-group">
+            <Button
+              variant="primary"
+              disabled={!allowed || busy || Boolean(stored.intent) || Boolean(stored.error)}
+              onClick={() => {
+                setUses('1')
+                setDays('7')
+                setNotice('')
+                setFailure('')
+                setOpen(true)
+              }}
+            >
+              <Plus size={16} />
+              Create invite
+            </Button>
+            <Refresh
+              label="Refresh invites"
+              checkedAt={invites.data?.checked_at}
+              busy={invites.isFetching}
+              onClick={() => void invites.refetch()}
+            />
+          </div>
         }
       >
         {notice && (
@@ -161,17 +170,6 @@ export function ConnectedInvites({ session }: { session: StaffSession }) {
             </Button>
           </div>
         )}
-        <div className="table-toolbar">
-          <span className="muted">
-            {invites.data
-              ? `Status checked ${new Date(invites.data.checked_at).toLocaleString()}`
-              : 'Invite list'}
-          </span>
-          <Button onClick={() => void invites.refetch()} disabled={invites.isFetching}>
-            <RefreshCw size={15} />
-            Refresh invites
-          </Button>
-        </div>
         {invites.isPending && (
           <p role="status" className="connected-state">
             <LoaderCircle size={17} className="animate-spin" />
@@ -249,19 +247,16 @@ export function ConnectedInvites({ session }: { session: StaffSession }) {
                         {invite.uses == null ? 'Unlimited' : invite.uses.toLocaleString()}
                       </td>
                       <td data-label="Expires">
-                        {invite.expires_at ? (
-                          <time dateTime={invite.expires_at}>
-                            {new Date(invite.expires_at).toLocaleString()}
-                          </time>
-                        ) : (
-                          'No expiry'
-                        )}
+                        {invite.expires_at ? <When at={invite.expires_at} /> : 'No expiry'}
                       </td>
                       <td data-label="Issued by">{invite.issued_by}</td>
                       <td data-label="Used by">
                         {invite.claims.length ? (
                           <details>
-                            <summary>{invite.claims.length} accounts</summary>
+                            <summary>
+                              {invite.claims.length}{' '}
+                              {invite.claims.length === 1 ? 'account' : 'accounts'}
+                            </summary>
                             <ul>
                               {invite.claims.map((claim) => (
                                 <li key={claim.user_id}>
@@ -278,10 +273,10 @@ export function ConnectedInvites({ session }: { session: StaffSession }) {
                   ))}
                 </tbody>
               </table>
+              {invites.data.invites.length === 0 && (
+                <p className="connected-state">No registration invites yet.</p>
+              )}
             </div>
-            {invites.data.invites.length === 0 && (
-              <p className="connected-state">No registration invites yet.</p>
-            )}
           </>
         )}
       </Panel>
@@ -291,7 +286,7 @@ export function ConnectedInvites({ session }: { session: StaffSession }) {
           if (!busy) setOpen(value)
         }}
         title="Create registration invite"
-        description="Choose how many accounts can register and when the invite expires. A retry keeps the original code and expiry."
+        description="How many accounts it can create, and for how long it works."
       >
         <form id="connected-invite" onSubmit={submit} className="modal-body">
           <Field id="invite-uses" label="Sign-up limit" hint="Leave empty for unlimited sign-ups.">
@@ -334,12 +329,10 @@ export function ConnectedInvites({ session }: { session: StaffSession }) {
           )}
         </form>
         <div className="modal-actions">
-          <span className="muted">
-            {stored.intent ? 'Request saved for safe retry' : 'Admins and moderators'}
-          </span>
+          {stored.intent && <span className="muted">Request saved for safe retry</span>}
           <div className="action-group">
             <Button disabled={busy} onClick={() => setOpen(false)}>
-              Close
+              {stored.intent ? 'Close' : 'Cancel'}
             </Button>
             <Button
               variant="primary"

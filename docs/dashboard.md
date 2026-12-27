@@ -69,21 +69,33 @@ semantic light/dark palette. Dropdowns support keyboard navigation, Escape and f
 Field hints and errors are linked to their inputs. Validation appears after blur or an attempted submission, clears
 as the value is corrected, and focuses the first invalid input without sending the change.
 
-Server settings are grouped into access, duels, capacity/traffic, sign-in protection, maintenance and audit/other.
-Each group can collapse independently. Searching or filtering reveals matching groups; clearing filters restores
-which groups you had open. Search includes readable labels, internal names and help text; group and custom-value
-filters can narrow the list.
-Unknown setting names appear under **Audit & other**. The server still supplies values, bounds, choices and application
-times, and edits retain their existing confirmations, permissions and safe retries.
+**Where something is changed.** A single setting and the announcements are edited where they stand: a switch saves at
+once, anything else shows **Save** and **Cancel** once it differs, and a changed setting names its default beside
+**Reset**. A refused value stays in its field with the server's reason; an unconfirmed change offers **Retry same change**
+with the same request ID. A dialog is for a short form (an invite, a code, a gift, a moderation action), a one-time secret
+or something that cannot be undone; long forms (events, the Championship) use a wide one in two columns. A separate
+"I confirm" tick is asked only for deleting an account, a role, keys, password resets, backup downloads and stopping the
+server. An untouched dialog says **Cancel**; once a request is saved for a retry it says **Close**.
+
+Server settings are grouped by what they are for: access, duels, cards, house rules, the shop, players and fair play,
+capacity, sign-in protection and records. `src/setting-names.ts` gives each a name and one plain sentence (the browser
+test fails for a server setting it does not name, so a new one is not forgotten); a setting it does not know shows under
+**Records & other** by its own name, with the server's help text. Capacity and sign-in protection start closed. Each group
+collapses by itself; searching opens the matching ones, and **Changed only** leaves what differs from its default.
+Maintenance and announcements are only on **News & maintenance**, the `npc-llm-*` settings only on **NPC language model**.
+The server still supplies values, bounds, choices and application times.
+
+The navigation is grouped (Players, Duels & events, Server); `src/navigation.ts` holds every page's name, icon and
+description, shared by the menu and the page headings. Icons are Lucide's. In a list, the whole row opens its account or
+report. Codes and logs use a font the dashboard ships (Liberation Mono), as a system's own monospace can be anything.
 
 Navigation collapses at tablet widths. Account, invite, code, audit and backup tables switch to labelled
 rows in narrow panels, keeping actions in view.
 Searches have a clear button, account filters show the result count and an empty result offers **Clear filters**.
 Long dialogs scroll their body while keeping the heading and action buttons visible. Backup download confirmations
-use the same body inset as other dialogs. Nested settings and moderation forms keep a consistent field gap, and
-log output aligns with its panel heading.
+use the same body inset as other dialogs. Log output aligns with its panel heading.
 
-**Accounts → View** opens a full page at `/accounts/<id>`. The balance, player slots and standing appear first,
+An account's row in **Accounts** opens a full page at `/accounts/<id>`. The balance, player slots and standing appear first,
 followed by player cards with rewards and rename controls, moderation, account access and country. Admin-only
 deletion stays at the bottom. Short action dialogs keep the account underneath; closing or cancelling returns
 to that page. Successful balance and profile changes refresh the visible data. Uncertain requests retain their
@@ -96,7 +108,7 @@ lets staff choose another or go back to the server's; it applies at the player's
 
 **Problem reports** (`/problem-reports`, since v0.1.10) lists the logs players' launchers sent when a game broke, or with
 Report a problem: when, the account, the kind and its summary, by the report ID players quote on GitHub, with an
-account filter. A row opens the report: the server's own lines about the account, then the launcher's log, and
+account filter. A row opens the report in place of the list: the server's own lines about the account, then the launcher's log, and
 **Download** saves it as `<id>.txt`. Read only; moderators may. Routes `GET /panel/api/v1/problem-reports` and
 `/problem-reports/{id}` (`api/problem_reports.rs`); `dashboard_contract.rs` (`staff_read_the_logs_players_launchers_sent`)
 and `ConnectedProblemReports.test.tsx` check them.

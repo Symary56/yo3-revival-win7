@@ -76,7 +76,7 @@ test.describe.serial('Official events', () => {
     await again.getByLabel('Ends', { exact: true }).fill('2020-01-01T00:00')
     await again.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect(again.getByRole('alert')).toContainText('must end after it starts')
-    await again.getByRole('button', { name: 'Close', exact: true }).click()
+    await again.getByRole('button', { name: 'Cancel', exact: true }).click()
 
     // Cancel: it stays in the staff's list as cancelled, with no actions.
     await row(page, 'E2E Duelist Trial')

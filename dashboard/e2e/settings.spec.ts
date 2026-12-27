@@ -21,27 +21,26 @@ test.describe.serial('Connected server settings', () => {
     page,
   }) => {
     await signIn(page)
-    await page.getByText('All live settings', { exact: true }).click()
     const row = page.getByTestId('setting-headline')
-    await row.getByRole('button', { name: 'Edit', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Value', { exact: true }).fill('Browser-tested welcome')
-    await dialog.getByLabel('Confirm this change').check()
+    const value = row.getByLabel('Server headline', { exact: true })
+    await value.fill('Browser-tested welcome')
     const saved = page.waitForResponse(
       (r) => r.url().endsWith('/panel/api/v1/settings') && r.request().method() === 'POST',
     )
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
+    await row.getByRole('button', { name: 'Save', exact: true }).click()
     expect(SettingsResult.parse(await (await saved).json()).message).toContain(
       'Browser-tested welcome',
     )
-    await expect(row).toContainText('Browser-tested welcome')
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-    await row.getByRole('button', { name: 'Reset', exact: true }).click()
-    await dialog.getByLabel('Confirm this change').check()
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
-    await expect(dialog.getByRole('status')).toContainText('headline is now (none)')
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-    await expect(row.getByRole('button', { name: 'Reset', exact: true })).toBeDisabled()
+    await expect(row.getByRole('status')).toHaveText('Saved')
+    await expect(value).toHaveValue('Browser-tested welcome')
+    await expect(row).toContainText('Default: none')
+    await row.getByRole('button', { name: 'Reset Server headline', exact: true }).click()
+    await expect(value).toHaveValue('')
+    await expect(row.getByRole('button')).toHaveCount(0)
+    // Leaving a value unsaved is one click back, and a switch saves by itself.
+    await value.fill('Not this')
+    await row.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(value).toHaveValue('')
   })
 
   test('lost maintenance response retains one request through reload without moving the countdown', async ({
@@ -64,18 +63,17 @@ test.describe.serial('Connected server settings', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Starts in (minutes)').fill('60')
     await dialog.getByLabel('Message to players').fill('Browser maintenance check')
-    await dialog.getByLabel('Confirm this change').check()
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
     await expect(dialog.getByRole('button', { name: 'Retry same change' })).toBeVisible()
     await page.reload()
-    await page.getByRole('button', { name: 'Resume settings change' }).click()
-    await dialog.getByRole('button', { name: 'Retry same change' }).click()
-    await expect(dialog.getByRole('status')).toContainText('maintenance starts at')
+    await expect(page.getByRole('alert')).toContainText('maintenance was not confirmed')
+    await page.getByRole('button', { name: 'Retry same change' }).click()
+    const outcome = page.getByRole('status').filter({ hasText: 'maintenance' })
+    await expect(outcome).toContainText('maintenance starts at')
     expect(ids).toHaveLength(2)
     expect(ids[0]).toBe(ids[1])
     expect(bodies[0]).toEqual(bodies[1])
     expect(results[0]).toEqual(results[1])
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
     await page.unroute('**/panel/api/v1/settings')
     const listed = page.waitForResponse(
       (r) => r.url().endsWith('/panel/api/v1/settings') && r.request().method() === 'GET',
@@ -84,12 +82,11 @@ test.describe.serial('Connected server settings', () => {
     const state = SettingsList.parse(await (await listed).json())
     expect(state.maintenance_at).toBe((results[0] as { maintenance_at: string }).maintenance_at)
     await page.getByRole('button', { name: 'Cancel maintenance', exact: true }).click()
-    await dialog.getByLabel('Confirm this change').check()
     const cancelled = page.waitForResponse(
       (response) =>
         response.url().endsWith('/panel/api/v1/settings') && response.request().method() === 'POST',
     )
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
+    await dialog.getByRole('button', { name: 'End maintenance', exact: true }).click()
     const answer = await cancelled
     if (!answer.ok()) {
       const logs = await page.request.get('/panel/api/v1/logs?limit=20&problems=true')
@@ -98,47 +95,36 @@ test.describe.serial('Connected server settings', () => {
         .attach('server-problems', { body: await logs.body(), contentType: 'application/json' })
     }
     expect(answer.status(), await answer.text()).toBe(200)
-    await expect(dialog.getByRole('status')).toHaveText('maintenance is off')
+    await expect(outcome).toHaveText('maintenance is off')
   })
 
   test('news is edited as announcements and saved settings survive a server validation error', async ({
     page,
   }) => {
     await signIn(page)
-    await page.getByText('All live settings', { exact: true }).click()
-    await page
-      .getByTestId('setting-news')
-      .getByRole('button', { name: 'Edit', exact: true })
-      .click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByLabel('Title 1', { exact: true }).fill('Browser announcement')
-    await dialog.getByLabel('Body 1', { exact: true }).fill('The real game news list.')
-    await expect(dialog.getByRole('button', { name: 'Remove announcement 1' })).toBeDisabled()
-    await dialog.getByLabel('Confirm this change').check()
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
-    await expect(dialog.getByRole('status')).toContainText('Browser announcement')
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-    await page
-      .getByTestId('setting-min-launcher')
-      .getByRole('button', { name: 'Edit', exact: true })
-      .click()
-    await dialog.getByLabel('Value', { exact: true }).fill('invalid-version')
-    await dialog.getByLabel('Confirm this change').check()
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
-    await expect(dialog.getByRole('alert')).toContainText('version such as')
-    await dialog.getByRole('button', { name: 'Edit request', exact: true }).click()
-    await dialog.getByLabel('Value', { exact: true }).fill('')
-    await dialog.getByLabel('Confirm this change').check()
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
-    await expect(dialog.getByRole('status')).toContainText('min-launcher is now (none)')
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-    await page
-      .getByTestId('setting-news')
-      .getByRole('button', { name: 'Reset', exact: true })
-      .click()
-    await dialog.getByLabel('Confirm this change').check()
-    await dialog.getByRole('button', { name: 'Save change', exact: true }).click()
-    await expect(dialog.getByRole('status')).toContainText('news is now')
+    const news = page.getByTestId('setting-news')
+    await expect(news.getByRole('button', { name: 'Remove announcement 1' })).toBeDisabled()
+    await expect(news.getByRole('button', { name: 'Save announcements' })).toBeDisabled()
+    await news.getByLabel('Title 1', { exact: true }).fill('Browser announcement')
+    await news.getByLabel('Body 1', { exact: true }).fill('The real game news list.')
+    await news.getByRole('button', { name: 'Save announcements' }).click()
+    await expect(news.getByRole('status')).toHaveText('Announcements saved.')
+    // A refused value stays in its field with the server's reason, ready to correct.
+    const row = page.getByTestId('setting-min-launcher')
+    const version = row.getByLabel('Minimum launcher version', { exact: true })
+    await version.fill('invalid-version')
+    await row.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(row.getByRole('alert')).toContainText('version such as')
+    await expect(version).toHaveValue('invalid-version')
+    await version.fill('0.1.0')
+    await row.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(row.getByRole('status')).toHaveText('Saved')
+    await row.getByRole('button', { name: 'Reset Minimum launcher version' }).click()
+    await expect(version).toHaveValue('')
+    await news.getByRole('button', { name: 'Restore the default' }).click()
+    await expect(news.getByLabel('Title 1', { exact: true })).not.toHaveValue(
+      'Browser announcement',
+    )
   })
 
   test('unavailable settings show a recovery action and disable editing', async ({ page }) => {
@@ -169,10 +155,7 @@ test.describe.serial('Connected server settings', () => {
   test('moderators can read settings but cannot change them', async ({ page }) => {
     await signIn(page, 'TestModerator')
     await expect(page.getByText('Only administrators can change server settings.')).toBeVisible()
-    await page.getByText('All live settings', { exact: true }).click()
-    await expect(
-      page.getByTestId('setting-headline').getByRole('button', { name: 'Edit', exact: true }),
-    ).toBeDisabled()
+    await expect(page.getByLabel('Server headline', { exact: true })).toBeDisabled()
     await expect(
       page.getByRole('button', { name: 'Schedule maintenance', exact: true }),
     ).toBeDisabled()

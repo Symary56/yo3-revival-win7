@@ -71,11 +71,6 @@
   font-size: 13px;
   white-space: nowrap;
 }
-.settings-result-count {
-  color: var(--color-muted);
-  font-size: 12px;
-  margin: 12px 0 20px;
-}
 .settings-registry .settings-section {
   padding: 0;
 }
@@ -102,21 +97,6 @@
 }
 .settings-group .setting-row:first-of-type {
   border-top: 0;
-}
-.setting-key {
-  display: block;
-  font-size: 11px;
-  font-family: var(--font-mono, monospace);
-  color: var(--color-muted);
-  margin-top: 2px;
-}
-.settings-group .setting-value {
-  align-items: flex-end;
-  text-align: right;
-}
-.settings-group .setting-value code {
-  color: var(--color-ink);
-  font-size: 13px;
 }
 .settings-group .setting-applies {
   margin-top: 8px;
@@ -150,10 +130,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     padding-inline: 0;
-  }
-  .settings-group .setting-value {
-    align-items: flex-start;
-    text-align: left;
   }
 }
 
@@ -263,11 +239,6 @@ textarea[aria-invalid='true']:focus {
   align-items: center;
   gap: 10px;
   font-size: 15px;
-}
-.settings-group-count {
-  font-size: 11px;
-  color: var(--color-muted);
-  font-weight: 400;
 }
 .settings-group-description {
   display: block;

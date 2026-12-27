@@ -254,7 +254,7 @@ test('a duplicate code gives an actionable refusal and leaves the form editable'
   await expect(page.getByRole('alert')).toContainText('The code change was refused.')
   await expect(page.getByLabel('Custom code (optional)', { exact: true })).toBeEnabled()
   await expect(page.getByText('Unconfirmed code change', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await section.getByRole('button', { name: `Remove ${code}`, exact: true }).click()
   await page.getByRole('button', { name: 'Remove code', exact: true }).click()
   await expect(section.getByRole('status')).toContainText(`Code removed: ${code}`)
@@ -682,7 +682,7 @@ test('account setup errors keep the form useful and expired confirmations discar
   await expect(dialog.getByText('That User ID is already taken.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Edit request', exact: true }).click()
   await expect(dialog.getByLabel('User ID', { exact: true })).toHaveValue('TestPlayer')
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   const staff = StaffSession.parse(await (await page.request.get('/panel/api/v1/session')).json())
   await page.evaluate(
     (staffId) =>
@@ -811,7 +811,6 @@ test('player gifts retain one request across a lost response and reload, includi
     .getByRole('radio', { name: 'Blue-Eyes White Dragon · Artwork 1 · Konami 4007', exact: true })
     .check()
   await page.getByLabel('Copies', { exact: true }).fill('3')
-  await page.getByLabel('Confirm this gift for the selected player').check()
   await page.getByRole('button', { name: 'Give gift', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Could not reach')
   await page.reload()
@@ -825,7 +824,6 @@ test('player gifts retain one request across a lost response and reload, includi
     await page.getByRole('button', { name: 'Gift to TestPlayer', exact: true }).click()
     await chooseOption(page.getByLabel('Gift type'), kind)
     await chooseOption(page.getByLabel('Gift', { exact: true }), kind === 'recipe' ? '7' : '300')
-    await page.getByLabel('Confirm this gift for the selected player').check()
     await page.getByRole('button', { name: 'Give gift', exact: true }).click()
     await expect(page.getByRole('dialog')).toContainText(
       kind === 'recipe' ? 'Recipe #7 saved without its cards' : 'Title #300 saved',
@@ -868,7 +866,6 @@ test('gift permissions, search, catalogue failures and mobile confirmation remai
     .getByRole('radio', { name: 'Blue-Eyes White Dragon · Artwork 2 · Konami 4007', exact: true })
     .check()
   await page.getByLabel('Copies', { exact: true }).fill('2')
-  await page.getByLabel('Confirm this gift for the selected player').check()
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   const box = await page.getByRole('dialog').boundingBox()
   expect(box!.x).toBeGreaterThanOrEqual(0)
