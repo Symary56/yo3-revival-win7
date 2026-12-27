@@ -153,6 +153,21 @@ pub fn load(dir: &Path, built_in: &str, taken: &[String], floor: u32, cid: impl 
     out
 }
 
+/// The numbers and names of the server's own banlists in the data folder `dir` ([`BUILT_IN_NAME`] and the host's files), as
+/// its last start numbered them: for reading a stopped server's settings. Only reads.
+pub fn names(dir: &Path) -> Vec<(u32, String)> {
+    let folder = dir.join("banlists");
+    let ids: BTreeMap<String, u32> = std::fs::read(folder.join("ids.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut there = vec![BUILT_IN_NAME.to_owned()];
+    for path in std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("conf"))) {
+        let text = std::fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        there.extend(parse(&text).into_iter().map(|l| l.name.chars().take(40).collect::<String>()));
+    }
+    let mut names: Vec<_> = ids.into_iter().filter(|(name, _)| there.contains(name)).map(|(name, id)| (id, name)).collect();
+    names.sort();
+    names
+}
+
 /// The first number no host's list ever took (`banlists/ids.json`): where the players' lists start.
 pub fn numbers_taken(dir: &Path) -> u32 {
     let ids: BTreeMap<String, u32> = std::fs::read(dir.join("banlists/ids.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();

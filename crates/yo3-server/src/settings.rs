@@ -496,6 +496,9 @@ pub struct Live {
     current: RwLock<Arc<Settings>>,
     /// The values a host set (not their defaults), as saved.
     set: Mutex<Map<String, Json>>,
+    /// Saved values that can't be read now (a banlist whose file or game data isn't there, a setting of a newer version):
+    /// not used, but saved again with the rest until that setting itself is changed.
+    kept: Mutex<Map<String, Json>>,
     /// Where they are saved (none: in memory only).
     file: Option<PathBuf>,
     /// The client's banlists (id and name), to read a banlist by name; empty without the game's data.
@@ -509,10 +512,10 @@ fn with_defaults(set: &Map<String, Json>) -> Map<String, Json> {
 
 impl Live {
     /// The settings saved at `file` (none: in memory only). A saved value that no longer passes its check (an unknown
-    /// name, a banlist the game lost) is left out with a warning, so the server still starts.
+    /// name, a banlist the game lost) isn't used, with a warning, so the server still starts; it stays saved.
     pub fn open(file: Option<&Path>, banlists: Vec<(u32, String)>) -> io::Result<Live> {
         let saved = match file { Some(f) => crate::store::read(f)?, None => None };
-        let mut set = Map::new();
+        let (mut set, mut kept) = (Map::new(), Map::new());
         let mut saved = saved.and_then(|s| s.as_object().cloned()).unwrap_or_default();
         // Until v0.1.63 Destiny Draw between players was a setting of its own: a host who had it on keeps Destiny Draw.
         if saved.remove("destiny-draw-players").is_some_and(|v| v == "on") { saved.insert("destiny-draw".into(), json!("on")); }
@@ -524,15 +527,15 @@ impl Live {
             }
         }
         for (name, value) in saved {
-            let Some(setting) = find(&name) else { tracing::warn!("setting {name} is not known: ignored"); continue };
+            let Some(setting) = find(&name) else { tracing::warn!("setting {name} is not known: ignored"); kept.insert(name, value); continue };
             let input = match &value { Json::String(s) => s.clone(), other => other.to_string() };
             match parse(setting, &input, &banlists) {
                 Ok(value) => { set.insert(setting.name.to_string(), value); }
-                Err(e) => tracing::warn!("setting {name} ignored, its default is used: {e}"),
+                Err(e) => { tracing::warn!("setting {name} ignored, its default is used: {e}"); kept.insert(name, value); }
             }
         }
         let settings = Settings::from_values(with_defaults(&set), &banlists).map_err(io::Error::other)?;
-        Ok(Live { current: RwLock::new(Arc::new(settings)), set: Mutex::new(set), file: file.map(Path::to_path_buf), banlists })
+        Ok(Live { current: RwLock::new(Arc::new(settings)), set: Mutex::new(set), kept: Mutex::new(kept), file: file.map(Path::to_path_buf), banlists })
     }
 
     /// The settings now: a snapshot that a later change doesn't touch.
@@ -575,15 +578,17 @@ impl Live {
     pub(crate) fn prepare(&self, edits: &[(String, Option<String>)]) -> Result<Prepared<'_>, String> {
         let set = self.set.lock().unwrap_or_else(|e| e.into_inner());
         let before = self.now(); let mut next = set.clone();
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner()).clone();
         for (name, input) in &expand(edits) {
             let setting = find(name).ok_or_else(|| format!("no setting {name:?}; `settings` lists them"))?;
+            kept.remove(setting.name);
             match input {
                 Some(input) => { next.insert(setting.name.into(), parse(setting, input, &self.banlists)?); }
                 None => { next.remove(setting.name); }
             }
         }
         let settings = Arc::new(Settings::from_values(with_defaults(&next), &self.banlists)?);
-        Ok(Prepared { live: self, set, next, before, settings })
+        Ok(Prepared { live: self, set, next, kept, before, settings })
     }
 
     pub(crate) fn snapshot(&self) -> (Arc<Settings>, Map<String,Json>) {
@@ -618,12 +623,16 @@ impl Live {
 
 /// Holding the override lock prevents a second edit from preparing against stale settings. Publish only after COMMIT.
 pub(crate) struct Prepared<'a> {
-    live: &'a Live, set: MutexGuard<'a, Map<String, Json>>, next: Map<String, Json>,
+    live: &'a Live, set: MutexGuard<'a, Map<String, Json>>, next: Map<String, Json>, kept: Map<String, Json>,
     pub before: Arc<Settings>, pub settings: Arc<Settings>,
 }
 impl Prepared<'_> {
     pub fn persist(&self) -> io::Result<()> {
-        if let Some(file) = &self.live.file { crate::store::write(file, &Json::Object(self.next.clone()))?; }
+        if let Some(file) = &self.live.file {
+            let mut all = self.kept.clone();
+            all.extend(self.next.clone());
+            crate::store::write(file, &Json::Object(all))?;
+        }
         Ok(())
     }
     pub fn message(&self, name: &str) -> String {
@@ -636,6 +645,7 @@ impl Prepared<'_> {
     }
     pub fn publish(mut self) {
         *self.set = self.next;
+        *self.live.kept.lock().unwrap_or_else(|e| e.into_inner()) = self.kept;
         *self.live.current.write().unwrap_or_else(|e| e.into_inner()) = self.settings;
     }
 }
@@ -656,6 +666,28 @@ mod tests {
     use super::*;
 
     fn banlists() -> Vec<(u32, String)> { vec![(1, "Beta".into()), (20, "Season 16".into())] }
+
+    /// Opened without the lists or the version that know it, a saved value isn't used, but another change must not drop it.
+    #[test]
+    fn a_saved_value_that_cant_be_read_now_is_kept_through_other_changes() {
+        let dir = std::env::temp_dir().join(format!("yo3-settings-kept-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::store::initialize(&dir).unwrap();
+        let file = dir.join("settings.json");
+        let host_lists = || { let mut all = banlists(); all.push((23, "Goat Format".into())); all };
+        Live::open(Some(&file), host_lists()).unwrap().set("login-regulation", "23").unwrap();
+
+        let without = Live::open(Some(&file), banlists()).unwrap();
+        assert_eq!(without.now().login_regulation, 20, "the list isn't there: the default is used");
+        without.set("turn-seconds", "90").unwrap();
+        without.reset("headline").unwrap();
+        assert_eq!(Live::open(Some(&file), host_lists()).unwrap().now().login_regulation, 23, "the choice is still the host's");
+
+        // Changing or resetting that setting itself does replace it.
+        Live::open(Some(&file), banlists()).unwrap().reset("login-regulation").unwrap();
+        assert_eq!(Live::open(Some(&file), host_lists()).unwrap().now().login_regulation, 20);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn the_default_banlist_is_revival_season_when_the_server_has_it() {
