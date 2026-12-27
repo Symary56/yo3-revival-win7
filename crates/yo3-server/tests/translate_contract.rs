@@ -1779,6 +1779,25 @@ fn a_chain_chance_is_answered_on_the_field() {
     assert_eq!(t.finish(), Some(Prompt::Answer(json!({ "type": 8, "index": null }))));
 }
 
+/// A player's report (2026-12-27): a click on the lit Shooting Star Dragon used its "Negate attack", which nothing had
+/// said. Each lit card's effect is named under the banner's two lines, before the click.
+#[test]
+fn the_banner_names_what_each_lit_card_would_do() {
+    let mut t = with_cards();
+    t.card_names = std::sync::Arc::new([(4100, "Shooting Star Dragon".to_string()), (4101, "Mirror Force".to_string())].into());
+    let named = |mut card: serde_json::Value, text: &str, n: u32| { card["description_text"] = json!(text); card["description"] = json!(n); card };
+    let words = |out: &Prompt| server_texts(out).last().unwrap().1.clone();
+    let star = || named(card_at(0, 2, 0, 4100), "Negate attack", 1);
+    // A card whose effect has no text is only lit; the same effect twice is said once.
+    let out = on_field(&mut t, &select_chain(1, false, json!([card_at(0, 8, 2, 4101), star(), star()])));
+    assert_eq!(words(&out), "Click a lit card to activate it, or right-click to pass.\nShooting Star Dragon: Negate attack");
+    // Several, each with its own; at most four lines.
+    let many: Vec<_> = (1..=6).map(|n| named(card_at(0, 2, 0, 4100), &format!("Effect {n}"), n)).collect();
+    let out = on_field(&mut t, &select_chain(1, false, json!(many)));
+    let lines: Vec<String> = words(&out).lines().map(str::to_string).collect();
+    assert_eq!(lines[1..], ["Shooting Star Dragon: Effect 1", "Shooting Star Dragon: Effect 2", "Shooting Star Dragon: Effect 3", "… (+3)"]);
+}
+
 #[test]
 fn a_forced_chain_of_several_is_clicked_on_the_field() {
     // No question to show or hide, so it goes there at once; there is no passing it.

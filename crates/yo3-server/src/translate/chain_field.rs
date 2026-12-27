@@ -19,6 +19,10 @@ use super::*;
 /// Message option shows: ask it on the field (0 No and 1 Yes are the dialog's own buttons).
 pub(super) const SHOWN_ON_FIELD: u32 = 2;
 
+/// The most effect lines under the banner's two, and a line's length (a text slot holds 512).
+const EFFECT_LINES: usize = 4;
+const EFFECT_LINE_CHARS: usize = 90;
+
 /// What the client is doing while a chain chance is answered on the field.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum ChainStep {
@@ -70,7 +74,9 @@ impl Translator {
             Some(cid) => vec![entry::TEXT | self.text(&mut out, chain_to_words(self.lang)), entry::CARD_NAME | cid],
             None => self.chain_question(),
         };
-        let words = self.text(&mut out, chain_words(self.lang, chain.forced));
+        let mut words = chain_words(self.lang, chain.forced).to_string();
+        for line in self.chain_effects(chain) { words.push_str(&format!("\n{line}")); }
+        let words = self.text(&mut out, &words);
         entries.extend([entry::LINE_BREAK, entry::TEXT | words]);
         out.extend(message(&entries));
         // Marked, so the connection DLL leaves the pointer where it is (the game's auto focus put it on the first card,
@@ -80,6 +86,25 @@ impl Translator {
         out.push(command_data(&map, flags));
         out.push(command(cmd::INPUT, [mode::PICK, CLIENT, 0, 0]));
         out
+    }
+
+    /// What each lit card would do, a "Card: effect" line each, for the effects that have a text of their own (Shooting Star
+    /// Dragon's "Negate attack" was activated in place of its other effect, unnamed: a player's report, 2026-12-27). The
+    /// connection DLL's banner shows the lines past the second in the star box's place (`flash/chain-banner`).
+    fn chain_effects(&self, chain: &SelectChain) -> Vec<String> {
+        let mut lines: Vec<String> = vec![];
+        for effect in &chain.selects {
+            let name = effect.loc.cid.and_then(|cid| self.card_names.get(&(cid as u16)));
+            let (Some(name), Some(text)) = (name, effect.description_text.as_deref().filter(|t| !t.is_empty())) else { continue };
+            let line = shortened(&format!("{name}: {text}"), EFFECT_LINE_CHARS);
+            if !lines.contains(&line) { lines.push(line) }
+        }
+        if lines.len() > EFFECT_LINES {
+            let more = lines.len() - (EFFECT_LINES - 1);
+            lines.truncate(EFFECT_LINES - 1);
+            lines.push(format!("… (+{more})"));
+        }
+        lines
     }
 
     /// The chain question's text entries, the game's own: the chain's last link by name, else "Activate the effect of a
