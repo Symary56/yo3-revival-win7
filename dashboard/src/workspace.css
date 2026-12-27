@@ -982,6 +982,24 @@ button.news-row:hover {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.provider-request {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.provider-request summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.provider-request pre {
+  max-height: 180px;
+  margin: 6px 0;
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-hover);
+  font-size: 12px;
+}
 .provider-actions {
   display: flex;
   margin-left: auto;

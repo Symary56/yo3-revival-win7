@@ -2144,7 +2144,8 @@ export type TestRequest = zod.input<typeof TestRequest>;
 export type TestRequestOutput = zod.output<typeof TestRequest>;
 
 export const TestResult = TestReport.and(zod.object({
-  "recorded": zod.boolean().describe('The saved provider was tested and its JSON mode recorded.')
+  "recorded": zod.boolean().describe('The saved provider was tested and its JSON mode recorded.'),
+  "request": zod.string().optional().describe('The chat request the test sent, as a curl command with `YOUR_API_KEY` where the key goes: to try it by hand.')
 }));
 
 export type TestResult = zod.input<typeof TestResult>;

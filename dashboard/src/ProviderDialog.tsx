@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, CircleAlert, ExternalLink, LoaderCircle, X } from 'lucide-react'
+import { Check, CircleAlert, Clipboard, ExternalLink, LoaderCircle, X } from 'lucide-react'
 import { Button, Field, Modal } from './components/ui'
 import { Input, SelectControl, SelectOption } from './components/form-controls'
 import {
@@ -37,6 +37,22 @@ type Listing =
   | { state: 'unlisted'; why: string }
 
 /** One provider of the list, or a new one. Saving it makes NPCs use it. */
+function CopyRequest({ request }: { request: string }) {
+  const [said, setSaid] = useState('')
+  return (
+    <Button
+      onClick={() =>
+        void navigator.clipboard.writeText(request).then(
+          () => setSaid('Copied'),
+          () => setSaid('Select the text to copy it'),
+        )
+      }
+    >
+      <Clipboard size={15} /> <span aria-live="polite">{said || 'Copy'}</span>
+    </Button>
+  )
+}
+
 export function ProviderDialog({
   view,
   entry,
@@ -458,6 +474,14 @@ export function ProviderDialog({
                     {report.message}
                     {report.detail && <small className="provider-said">{report.detail}</small>}
                   </p>
+                )}
+                {report.request && (
+                  <details className="provider-request">
+                    <summary>Show the request</summary>
+                    <pre tabIndex={0}>{report.request}</pre>
+                    <CopyRequest request={report.request} />
+                    <small>Put your key where it says YOUR_API_KEY to try it in a terminal.</small>
+                  </details>
                 )}
               </>
             )}

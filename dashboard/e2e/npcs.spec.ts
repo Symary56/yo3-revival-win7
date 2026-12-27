@@ -124,6 +124,10 @@ test.describe.serial('The NPC language model', () => {
       false,
     ])
     await expect(dialog.getByTestId('test-result')).toContainText(/The model answers \(\d+\.\d s\)/)
+    // The request it sent, to try elsewhere, never with the key.
+    await dialog.getByText('Show the request', { exact: true }).click()
+    await expect(dialog.getByTestId('test-result')).toContainText('YOUR_API_KEY')
+    await expect(dialog.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
     expect(await axe(page)).toEqual([])
 
     const changed = () =>

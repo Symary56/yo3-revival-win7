@@ -327,13 +327,6 @@ pub fn saved_endpoint(dir: &Path) -> Option<Endpoint> {
     Endpoint::of(stored, token)
 }
 
-/// The saved provider `id`'s key, unsealed: for the host's own copy of a request (Desktop's Copy), never sent anywhere.
-pub fn saved_token(dir: &Path, id: &str) -> Option<Secret> {
-    let providers = load(dir).ok()?;
-    let sealed = providers.get(id)?.token.as_ref()?;
-    Some(Secret(open_token(&crate::staff_mfa::load_key_file(dir, KEY_FILE).ok()?, sealed)?))
-}
-
 /// `base` with `tail` appended to its path (`.../v1` + `models`).
 fn endpoint(base: &Url, tail: &str) -> Url {
     let mut url = base.clone();

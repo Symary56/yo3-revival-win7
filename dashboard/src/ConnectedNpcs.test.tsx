@@ -122,7 +122,7 @@ const mount = (role: 'admin' | 'moderator' = 'admin') =>
     </QueryClientProvider>,
   )
 
-test('the helpers read addresses, which NPCs and failed steps the way Desktop does', () => {
+test('the helpers read addresses, which NPCs are chosen and what a search keeps', () => {
   expect(addressOk('http://localhost:11434/v1') && addressOk(' HTTPS://x ')).toBe(true)
   expect(addressOk('ftp://x') || addressOk('http://') || addressOk('localhost:11434')).toBe(false)
   expect(chosenLine('all')).toBe('Every NPC.')
@@ -290,9 +290,12 @@ test('Test names the failing step with what to do, and shows the time of the one
     json_mode: 'json_object',
     message: 'ok',
     recorded: true,
+    request: "curl 'https://api.example/v1' -H 'authorization: Bearer YOUR_API_KEY'",
   }
   await user.click(within(dialog).getByRole('button', { name: 'Test' }))
   await waitFor(() => expect(result).toHaveTextContent('The model answers (1.5 s)'))
+  expect(within(result).getByText('Show the request')).toBeInTheDocument()
+  expect(result).toHaveTextContent('Bearer YOUR_API_KEY')
   expect(result).not.toHaveTextContent('refused')
 })
 

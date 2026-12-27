@@ -163,6 +163,9 @@ pub struct TestResult {
     pub report: model::TestReport,
     /// The saved provider was tested and its JSON mode recorded.
     pub recorded: bool,
+    /// The chat request the test sent, as a curl command with `YOUR_API_KEY` where the key goes: to try it by hand.
+    #[serde(default)]
+    pub request: String,
 }
 
 /// The NPCs' names, for the picker of the NPCs the model plays and speaks for (the game's and ours).
@@ -464,7 +467,8 @@ impl Api {
             }
         }
         self.note_detail(&by, origin, "provider-test", &host(&endpoint.base), json!({ "model": endpoint.model, "failed": report.failed, "json_mode": report.json_mode, "ms": report.ms }));
-        Ok(TestResult { report, recorded })
+        let request = model::curl(endpoint.service, &endpoint.base, &endpoint.model, endpoint.token.as_ref().map(|_| "YOUR_API_KEY"));
+        Ok(TestResult { report, recorded, request })
     }
 
     /// An audit row for a call that changes nothing kept (the model list, a test).
@@ -653,6 +657,7 @@ mod tests {
         let tested = f.api.test_provider(&TestRequest::default(), host, "server").unwrap();
         assert!(tested.report.failed.is_none() && tested.recorded, "{tested:?}");
         assert_eq!(f.api.read_provider(host).unwrap().json_mode, Some(JsonMode::JsonObject), "the saved provider's JSON mode is recorded");
+        assert!(tested.request.starts_with("curl '") && tested.request.contains("YOUR_API_KEY") && !tested.request.contains("sk-1"), "to try by hand, without the key: {}", tested.request);
         let wrong = f.api.test_provider(&TestRequest { model: Some("gpt-9".into()), ..TestRequest::default() }, host, "server").unwrap();
         assert_eq!((wrong.report.failed.as_deref(), wrong.recorded), (Some("model"), false));
         let rows = f.api.audit(20).unwrap();
