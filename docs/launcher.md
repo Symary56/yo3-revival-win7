@@ -344,7 +344,7 @@ download; the result is a toast) or **Not now**. The switch stays on whatever yo
 
 ### What is in your server's page
 
-**Unreleased.** These were in Settings → Singleplayer until v0.1.79. They are your server's, so they are now only in its
+**Since v0.1.80 (2026-12-27).** These were in Settings → Singleplayer until v0.1.79. They are your server's, so they are now only in its
 page, which **Manage your server** opens; what you had set is kept.
 
 | Option | Where it is now |
@@ -379,7 +379,7 @@ is the default. Choose **Unlimited** to play without banned or limited cards, or
 such as **Season 16**. Banlists you added to your server's `banlists/` folder are in the list too, once it has started with them.
 **Create Duel** can still pick another list for one duel. Change the setting while the game is closed; it applies from the
 next PLAY. It is your server's own setting (`login-regulation`), the same one as **Default banlist** in its
-[dashboard](dashboard.md): changed in either place, both show it (**Unreleased**; until v0.1.79 YO3 Revival put its own choice
+[dashboard](dashboard.md): changed in either place, both show it (**v0.1.80 (2026-12-27)**; until v0.1.79 YO3 Revival put its own choice
 back at each start). On a server, each player can choose their own with `banlist` in the
 game's chat ([chat commands](playing.md#chat-commands)); the host's list is the one before they choose.
 

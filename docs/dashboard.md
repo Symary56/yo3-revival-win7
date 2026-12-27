@@ -134,7 +134,7 @@ list it, but its own browser test is not written yet ([guide](guide.md#the-champ
 
 **NPC language model** (`/npcs`, v0.1.46 (2026-12-07), #126; admins only, a moderator sees a note) sets up the model NPCs will
 play and speak with (#117; NPCs speak with it in the duel's chat, #123, and play their moves with it, #121). **Language
-model** is a list (**Unreleased**; before, only the one in use): **None**, then the providers added, as many as you like
+model** is a list (**v0.1.80 (2026-12-27)**; before, only the one in use): **None**, then the providers added, as many as you like
 (#130). Picking one uses it; one that isn't ready opens instead and says what it needs. The icons edit, duplicate (key
 too, to try another model) and remove one (after a confirmation); a line says when the one in use keeps failing, with the
 service's own words. **Add** opens the dialog: the **Service** (OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter or
@@ -155,7 +155,7 @@ changes; the models list and the test are audited by the provider's host. `POST 
 `dashboard/e2e/npcs.spec.ts` (against a fake provider) check them. YO3 Revival's launcher has no form of its own: your own
 server's page is this one.
 
-**Settings → Cards → Unlock all cards** (**Unreleased**, #141; admins only) gives every player three of every card, in
+**Settings → Cards → Unlock all cards** (**v0.1.80 (2026-12-27)**, #141; admins only) gives every player three of every card, in
 every artwork: once, then only the cards an update adds. It says how many cards and players that is and asks first.
 `GET` and `POST /panel/api/v1/gifts/unlock` (`api/gifts.rs`); a retry of the same request gives nothing twice
 (`api_contract.rs`, `UnlockCards.test.tsx`). An older server without it hides the row.
