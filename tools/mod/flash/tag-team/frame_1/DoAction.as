@@ -1327,12 +1327,19 @@ function setDecks(text) {
         } else if (d != undefined && (f[0] == "m" || f[0] == "e" || f[0] == "s")) {
             // A fourth field: the copies your banlist allows (your own decks), else none limited.
             d[f[0]].push({row: Number(f[1]), fname: f[2], kin: f.length > 3 ? Number(f[3]) : 3});
+        } else if (d != undefined && f[0] == "bad") {
+            // No duel takes it (its sizes): listed with why, and OK stays with the list.
+            d.bad = f[1];
         } else if (d != undefined && f[0] == "count") {
             for (var k = 1; k < f.length; k++) {
                 d.count.push(Number(f[k]));
             }
         }
     }
+}
+// Why the deck shown can't be used, in the help line; the line is cleared for one that can.
+function sayWhy(d) {
+    GD.call("setHelpText", [d.bad == undefined ? "" : "\"" + d.title + "\" can't be used: " + d.bad]);
 }
 // The answers, by the call's name: what the game's own deck holder would give for that character's decks.
 function holderAnswer(name, params) {
@@ -1359,6 +1366,7 @@ function holderAnswer(name, params) {
     case "HolderList":
         return [params[0], params[1], holderDecks[params[1]].title];
     case "HolderIdSet":
+        sayWhy(holderDecks[params[0]]);
         return [""];
     case "PrevMainDeckGet":
         return card("m", params[0]);
@@ -1381,6 +1389,13 @@ function holderCall(name, params, scope, callBack) {
     }
     if (name == "HolderOk") {
         var sel = params[0];
+        if (sel >= 0 && holderDecks[sel].bad != undefined) {
+            GD.call("playSE", ["SE_CANCEL"]);
+            sayWhy(holderDecks[sel]);
+            // Its OK turned itself off before asking.
+            holder.okbtn.enabled = true;
+            return;
+        }
         closeDecks(sel);
         return;
     }
@@ -1512,6 +1527,12 @@ function fitDeckNames() {
                 continue;
             }
             t.wordWrap = false;
+            // A deck that can't be used is red in the list.
+            var bad = holderDecks[row.num + holder.hsb.position].bad != undefined;
+            if (bad || row.yo3Bad) {
+                row.yo3Bad = bad;
+                t.textColor = bad ? 0xFF6060 : 0xFFFFFF;
+            }
             var format = t.getTextFormat();
             while (t.textWidth > t._width - 6 && format.size > 9) {
                 format.size--;

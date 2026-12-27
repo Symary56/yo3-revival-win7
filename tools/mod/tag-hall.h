@@ -557,6 +557,7 @@ static void __attribute__((cdecl,force_align_arg_pointer)) tag_hall_banlist_card
  * +0x2D; the walk is the game's own increment 0x533730). Each deck's rows: main +0x6c, side +0x84, extra +0x9c, each a
  * std::vector<ushort> at +0xC/+0x10. Read on the game thread, never kept: the store is rebuilt when decks change. */
 #define TAG_MY_DECKS 32
+#define TAG_DECK_ROWS 90 /* more than any deck holds: past it the store isn't what we take it for */
 typedef struct { char name[65]; const unsigned short *rows[3]; unsigned count[3]; } TagMyDeck;
 static unsigned tag_my_decks(TagMyDeck *out) {
     BYTE *manager=*(BYTE **)game_address(0x82d2c8);
@@ -572,11 +573,10 @@ static unsigned tag_my_decks(TagMyDeck *out) {
         static const unsigned at[3]={0x6c,0x9c,0x84}; /* main, extra, side: the holder's m, e, s */
         for(unsigned k=0;ok && k<3;++k) {
             DWORD begin=*(DWORD *)(deck+at[k]+0xc), end=*(DWORD *)(deck+at[k]+0x10);
-            if(end<begin || (end-begin)%2 || (end-begin)/2>60) { ok=0; break; }
+            if(end<begin || (end-begin)%2 || (end-begin)/2>TAG_DECK_ROWS) { ok=0; break; }
             d->rows[k]=(const unsigned short *)begin; d->count[k]=(end-begin)/2;
         }
-        /* A deck the game could duel with: 40 to 60 main, at most 15 extra and side (its own check skips the rest). */
-        if(ok && d->count[0]>=40 && d->count[1]<=15 && d->count[2]<=15) ++n;
+        if(ok) ++n;
         if(!*(BYTE *)(*(BYTE **)(node+8)+0x2d)) {
             node=*(BYTE **)(node+8);
             while(!*(BYTE *)(*(BYTE **)node+0x2d)) node=*(BYTE **)node;
@@ -589,9 +589,20 @@ static unsigned tag_my_decks(TagMyDeck *out) {
     return n;
 }
 
+/* Why no duel takes a deck of these sizes (the game's own check, 0x51AC50: its Select Deck leaves the deck out without a
+ * word), in the server's words (deckcheck.rs `explain`), or NULL. */
+static const char *tag_deck_sizes(const unsigned count[3], char *out, size_t size) {
+    if(count[0]<40 || count[0]>60) snprintf(out,size,"The Main Deck has %u card%s: it needs 40 to 60.",count[0],count[0]==1?"":"s");
+    else if(count[1]>15) snprintf(out,size,"The Extra Deck has %u cards: at most 15.",count[1]);
+    else if(count[2]>15) snprintf(out,size,"The Side Deck has %u cards: at most 15.",count[2]);
+    else return NULL;
+    return out;
+}
+
 /* YO3TagMyDecks(banlist): your own decks for the team screen's Select Deck, in the format of YO3TagDecks (tag.rs `decks`),
  * as yo3Decks(text): the rows from the game's deck store, each row's picture, kind and the copies that banlist allows
- * from the server (/web/tag/cards), the last as a fourth field: the holder's forbidden/limited marks. */
+ * from the server (/web/tag/cards), the last as a fourth field: the holder's forbidden/limited marks. A deck no duel takes
+ * is listed too, with a `bad|WHY` line: left out, a deck one card short had simply gone (a player's report, 2026-12-27). */
 static void __attribute__((cdecl,force_align_arg_pointer)) tag_hall_my_decks(BYTE *params) {
     void *movie=*(void **)(params+0x14);
     const GfxValue *args=*(const GfxValue **)(params+0x18);
@@ -628,6 +639,8 @@ static void __attribute__((cdecl,force_align_arg_pointer)) tag_hall_my_decks(BYT
     for(unsigned i=0;i<n && len<(int)sizeof out-200;++i) {
         for(char *c=decks[i].name;*c;++c) if(*c=='|') *c=' ';
         len+=snprintf(out+len,sizeof out-len,"deck|%u|%s\n",i,decks[i].name);
+        char why[96];
+        if(tag_deck_sizes(decks[i].count,why,sizeof why)) len+=snprintf(out+len,sizeof out-len,"bad|%s\n",why);
         unsigned counts[10]={0};
         for(unsigned k=0;k<3;++k) for(unsigned j=0;j<decks[i].count[k] && len<(int)sizeof out-200;++j) {
             unsigned row=decks[i].rows[k][j];
