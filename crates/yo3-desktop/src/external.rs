@@ -12,6 +12,10 @@ pub fn open(path: &str) -> anyhow::Result<()> {
     };
     result.map_err(|e|anyhow::anyhow!("Could not open the browser or file manager. Copy this location and open it manually:\n{path}\n{e:#}"))
 }
+/// Opens a link that signs its reader in: a failure never shows or logs the link.
+pub fn open_private(link: &str) -> anyhow::Result<()> {
+    open(link).map_err(|_| anyhow::anyhow!("Couldn't open your browser. Set a default browser, then try again."))
+}
 #[cfg(not(windows))]
 fn wait_for_opener(cmd:&mut std::process::Command,limit:std::time::Duration)->anyhow::Result<()> {
     let mut child=cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()?;

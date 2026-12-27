@@ -308,7 +308,9 @@ pub fn default_root() -> PathBuf {
 #[derive(Clone)]
 pub struct Runtime { pub server: PathBuf, pub launcher: PathBuf, pub injector: PathBuf, pub dll: PathBuf, pub engine: PathBuf,
     /// The rules engine program (`yo3-engine`) beside the server; `engine` is its data directory.
-    pub engine_program: PathBuf }
+    pub engine_program: PathBuf,
+    /// The dashboard's built pages, which your own server shows (`dashboard_link`).
+    pub dashboard: PathBuf }
 impl Runtime {
     pub fn discover() -> anyhow::Result<Self> {
         let exe = std::env::current_exe()?;
@@ -319,7 +321,8 @@ impl Runtime {
             else { project.join("target/release") };
         let mods = if !development || root.join("yo3-auth.dll").is_file() { root.clone() } else { project.join("tools/mod/build") };
         let engine = if !development || root.join("engine").is_dir() { root.join("engine") } else { project.join("engine") };
-        Ok(Self { server: root.join(format!("yo3-server{}", std::env::consts::EXE_SUFFIX)),
+        let dashboard = if !development || root.join("dashboard").is_dir() { root.join("dashboard") } else { project.join("dashboard/dist") };
+        Ok(Self { dashboard, server: root.join(format!("yo3-server{}", std::env::consts::EXE_SUFFIX)),
             launcher: root.join(format!("yo3-launcher{}", std::env::consts::EXE_SUFFIX)), injector: mods.join("yo3-auth-launch.exe"), dll: mods.join("yo3-auth.dll"), engine,
             engine_program: root.join(yo3_server::engine::program_name()) })
     }
@@ -378,6 +381,8 @@ pub struct Backend { pub root: PathBuf, pub runtime: Runtime, pub diagnostics: y
     server_owner: Mutex<Option<std::process::ChildStdin>>,
     /// Your own server is open to friends (`hosting`): it listens on the network, until it stops.
     open: Mutex<bool>,
+    /// The player opened your own server's dashboard (`dashboard_link`): the server stays for it until something stops it.
+    managed: std::sync::atomic::AtomicBool,
     /// Another program's file or provider stopped the last start (#68), until the window has said so.
     held: Mutex<Option<foreign::Held>>,
     /// The player chose Continue anyway: the next start goes past what it found (#68).
@@ -393,6 +398,12 @@ pub struct Backend { pub root: PathBuf, pub runtime: Runtime, pub diagnostics: y
     extras: Mutex<Vec<games::Extra>>, main_label: Mutex<Option<games::GameInfo>>, next_game: std::sync::atomic::AtomicU64, extra_failures: Mutex<Vec<String>>,
     /// Where Singleplayer's account key is kept (#23): the system's credential store.
     vault: Arc<dyn multiplayer::Vault> }
+/// The dashboard's address with the owner's pass in its fragment, which a browser sends to nobody.
+fn owner_link(given: &Value) -> anyhow::Result<String> {
+    let port = given["port"].as_u64().and_then(|p| u16::try_from(p).ok()).context("Your server's page has no address.")?;
+    let pass = given["pass"].as_str().filter(|p| p.len() == 64 && p.bytes().all(|b| b.is_ascii_hexdigit())).context("Your server didn't let its page open.")?;
+    Ok(format!("http://127.0.0.1:{port}/#pass={pass}"))
+}
 impl Backend {
     pub fn new(root: PathBuf) -> anyhow::Result<Arc<Self>> { Self::with_vault(root, Arc::new(multiplayer::SystemVault)) }
     /// A backend keeping Singleplayer's key in `vault` (tests use one in memory).
@@ -403,7 +414,7 @@ impl Backend {
         // This install's id for the servers' linked-account rules (#64), and the Wine prefixes a crash left behind.
         multiplayer::init_device_id(&root);
         Self::clean_stale_prefixes(&root);
-        Ok(Arc::new(Self { root, runtime: Runtime::discover()?, diagnostics, server_session: Mutex::new(None), game: Mutex::new(None), game_errors: Mutex::new(None), game_ready: Mutex::new(None), server: Mutex::new(None), server_owner: Mutex::new(None), open: Mutex::new(false), held: Mutex::new(None), accept_foreign: Default::default(), clean_game: Default::default(), start_cancelled: Default::default(), added_progress: Default::default(),
+        Ok(Arc::new(Self { root, runtime: Runtime::discover()?, diagnostics, server_session: Mutex::new(None), game: Mutex::new(None), game_errors: Mutex::new(None), game_ready: Mutex::new(None), server: Mutex::new(None), server_owner: Mutex::new(None), managed: Default::default(), open: Mutex::new(false), held: Mutex::new(None), accept_foreign: Default::default(), clean_game: Default::default(), start_cancelled: Default::default(), added_progress: Default::default(),
             extras: Default::default(), main_label: Default::default(), next_game: Default::default(), extra_failures: Default::default(), vault }))
     }
     /// The store Singleplayer's key is kept in.
@@ -626,6 +637,9 @@ impl Backend {
         *self.server_session.lock().unwrap() = None;
         // Your own server: it stops itself once this launcher has gone and nobody plays (#29).
         cmd.arg("--owned").stdin(Stdio::piped());
+        // Its dashboard, on this PC only, whoever the game listens to (`dashboard_link`).
+        cmd.args(["--dashboard-port", "0"]).arg("--dashboard-files").arg(&self.runtime.dashboard);
+        self.managed.store(false, std::sync::atomic::Ordering::SeqCst);
         let (mut child,errors)=process::spawn(&mut cmd,&self.diagnostics,"Server")?;
         *self.server_owner.lock().unwrap() = child.stdin.take();
         *owned = Some(child);
@@ -686,10 +700,21 @@ impl Backend {
         Ok(cmd)
     }
     /// Stops your server once nobody plays here (a grace period after the game, a cancelled Play), unless it is open
-    /// to friends: then it keeps running for them.
+    /// to friends or its dashboard was opened: then it keeps running for them.
     pub fn stop_idle_server(&self, settings: &Settings) -> anyhow::Result<()> {
-        if self.open_to_friends() { return Ok(()) }
+        if self.open_to_friends() || self.managed.load(std::sync::atomic::Ordering::SeqCst) { return Ok(()) }
         self.stop_server_if_running(settings)
+    }
+    /// Manage your server (#139): starts it unless it runs, and gives the link that opens its dashboard signed in as its
+    /// owner, once (`yo3_server::owner_door`). It then keeps running for the dashboard until YO3 Revival closes.
+    pub fn dashboard_link(&self, settings: &Settings) -> anyhow::Result<String> {
+        if self.live(settings).is_none() { self.start_server(settings)?; }
+        let live = self.live(settings).context("Your server isn't running.")?;
+        // Before the pass, so a game closing meanwhile leaves the server to the dashboard.
+        self.managed.store(true, std::sync::atomic::Ordering::SeqCst);
+        let link = api::call(&live, &Op::OwnerPass).map_err(anyhow::Error::msg).and_then(|given| owner_link(&given));
+        if link.is_err() { self.managed.store(false, std::sync::atomic::Ordering::SeqCst); }
+        link
     }
     /// Stops your server when it runs. A server that stops itself between the look and the stop (an owned server ends once
     /// its launcher's game is gone, as after Cancel) is what was asked for, not a failure.
@@ -702,6 +727,7 @@ impl Backend {
         let live=self.live(settings).context("Start your server first.")?;
         // A stopped server is no longer open to friends: it starts on this PC only, unless opened again.
         *self.open.lock().unwrap() = false;
+        self.managed.store(false, std::sync::atomic::Ordering::SeqCst);
         // Keep the captured endpoint: another app can replace the profile's live file during shutdown.
         let reply=api::stop(&live).map_err(anyhow::Error::msg)?;
         // The management response acknowledges the request before ports and data files are released.
@@ -1352,6 +1378,23 @@ mod tests {
         assert!(released,"a shutdown acknowledgement must not enable Start while the owned server is still stopping");
     }
     #[test]
+    fn a_managed_server_outlives_the_game_until_it_is_stopped() {
+        let root=std::env::temp_dir().join(format!("yo3-server-managed-{}",std::process::id()));
+        let backend=Backend::new(root.clone()).unwrap(); let settings=Settings::default();
+        let listener=std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        admin::write_live(&backend.data_dir(&settings),listener.local_addr().unwrap().port()).unwrap();
+        backend.managed.store(true,std::sync::atomic::Ordering::SeqCst);
+        // Nothing answers the listener: a stop would fail.
+        backend.stop_idle_server(&settings).unwrap();
+        drop(listener);drop(backend);std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn the_dashboards_link_is_on_this_pc_with_the_pass_in_its_fragment() {
+        let pass="ab".repeat(32);
+        assert_eq!(owner_link(&serde_json::json!({"pass":pass,"port":7480})).unwrap(),format!("http://127.0.0.1:7480/#pass={pass}"));
+        for bad in [serde_json::json!({"pass":"x y","port":7480}),serde_json::json!({"pass":pass,"port":70000}),serde_json::json!({})] {assert!(owner_link(&bad).is_err())}
+    }
+    #[test]
     fn stopping_a_server_that_is_already_gone_is_not_an_error() {
         // Windows 11 (2026-11-20): Cancel killed the game, the owned server saw its launcher's game gone and stopped itself,
         // and Cancel's own stop then failed with "Start your server first.", shown as a red notice.
@@ -1596,7 +1639,7 @@ mod tests {
         let server=root.join("yo3-server");std::fs::write(&server,b"verified server").unwrap();
         std::fs::write(root.join("bundle.json"),serde_json::json!({"components":{"server":{"sha256":yo3_launcher::components::hash(b"verified server")},
             "engine":{"sha256":yo3_launcher::components::hash(ENGINE_FIXTURE.as_bytes())}}}).to_string()).unwrap();
-        Arc::get_mut(&mut backend).unwrap().runtime=Runtime {server,engine,launcher:root.join("yo3-launcher"),injector:root.join("yo3-auth-launch.exe"),dll:root.join("yo3-auth.dll"),engine_program};
+        Arc::get_mut(&mut backend).unwrap().runtime=Runtime {server,engine,launcher:root.join("yo3-launcher"),injector:root.join("yo3-auth-launch.exe"),dll:root.join("yo3-auth.dll"),engine_program,dashboard:root.join("dashboard")};
         backend
     }
     #[test]
@@ -1718,7 +1761,7 @@ mod tests {
         let mut backend=Backend::new(root.clone()).unwrap(); let binary=root.join("connection-helper"); let injector=root.join("injector.exe"); let dll=root.join("mod.dll");
         std::fs::write(root.join("yo3.exe"),component_fixture::game_fixture()).unwrap();
         std::fs::write(&injector,component_fixture::pe_fixture(yo3_tunnel::MOD_ABI as u32)).unwrap(); std::fs::write(&dll,component_fixture::pe_fixture(yo3_tunnel::MOD_ABI as u32)).unwrap(); std::fs::write(&binary,b"our verified helper").unwrap();
-        Arc::get_mut(&mut backend).unwrap().runtime=Runtime{server:root.join("server"),launcher:binary.clone(),injector,dll,engine:root.join("engine"),engine_program:root.join("yo3-engine")};
+        Arc::get_mut(&mut backend).unwrap().runtime=Runtime{server:root.join("server"),launcher:binary.clone(),injector,dll,engine:root.join("engine"),engine_program:root.join("yo3-engine"),dashboard:root.join("dashboard")};
         let digest=yo3_launcher::components::hash(&component_fixture::pe_fixture(yo3_tunnel::MOD_ABI as u32));
         std::fs::write(root.join("bundle.json"),serde_json::json!({"release":yo3_tunnel::BUILD_VERSION,"mod_abi":yo3_tunnel::MOD_ABI,"components":{
             "injector":{"sha256":digest},"connection_mod":{"sha256":digest},"launcher":{"sha256":yo3_launcher::components::hash(b"our verified helper")}}}).to_string()).unwrap();

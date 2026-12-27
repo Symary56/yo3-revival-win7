@@ -208,6 +208,9 @@ pub enum Message {
     /// Handled by the window: the "Open to friends" part of Your own server (`host`).
     Friends(crate::host::Message),
     ServerStopped(Result<(), String>),
+    /// Manage your server: its dashboard opens in the browser.
+    Manage,
+    Managed(Result<(), String>),
     /// The problem reports the helper sent (ID, server), read when a game started (`false`: only noted) or ended
     /// (`true`: a new one goes in the bell, so the player knows a report went and where).
     Reports(Result<Vec<(String, String)>, String>, bool),
@@ -278,6 +281,8 @@ pub struct State {
     banlists: Vec<(u32, String)>,
     notice: Option<Notice>,
     polling: bool,
+    /// Your server's dashboard is opening (its server may be starting first).
+    managing: bool,
     /// Bumped by each Play and each game exit: only the latest grace period may stop your server.
     grace: u64,
     /// Cancel was asked for while a start job was still running; its result is cleaned up when it arrives.
@@ -596,6 +601,17 @@ impl State {
                 return job(move || backend.stop_idle_server(&settings), Message::ServerStopped);
             }
             Message::ServerStopped(result) => if let Err(error) = result { self.fail(ctx, error) },
+            Message::Manage => {
+                let Some(backend) = ctx.backend.clone() else { return Task::none() };
+                if self.managing { return Task::none() }
+                let settings = ctx.settings.clone();
+                self.managing = true;
+                return job(move || crate::external::open_private(&backend.dashboard_link(&settings)?), Message::Managed);
+            }
+            Message::Managed(result) => {
+                self.managing = false;
+                if let Err(error) = result { self.fail(ctx, error) }
+            }
             Message::Banlists(list) => self.banlists = list,
             Message::News(news) => self.info_single.show(&news),
             Message::Tick => {
@@ -887,11 +903,17 @@ impl State {
         let selected = choices.iter().find(|c| c.value == ctx.settings.banlist).cloned();
         // The banlist is chosen in Settings → Singleplayer; it is read when your server starts.
         let banlist = text(selected.map_or_else(|| yo3_desktop::DEFAULT_BANLIST.to_owned(), |b| b.name)).size(15).color(color::INK).width(Fill);
+        let manage: Element<'_, Message> = if self.managing { text("Opening your server's page…").size(14).color(color::INK_SOFT).into() } else {
+            row![yo3_skin::web_link("Manage your server", Message::Manage, false),
+                yo3_skin::help_tip("Opens in your browser, already signed in: players, cards and BP to give, events, codes, backups and the \
+                    server's settings. Only this PC can open it. Your server stays on until you close YO3 Revival.")].spacing(8).align_y(Center).into()
+        };
         yo3_skin::panel(Some("Your own server"), column![
             text("Duel the NPCs, open packs and build decks. Cards you earn here stay on this PC.").size(15).color(color::INK),
             row![text("Banlist").font(BODY_BOLD).size(15).color(color::INK).width(74), banlist,
                 yo3_skin::link("Change", Message::Settings(crate::settings::Section::Singleplayer), false)].align_y(Center),
             friends,
+            manage,
             Space::new().height(Fill),
             status,
             pill(label, action, kind, Fill, 70),

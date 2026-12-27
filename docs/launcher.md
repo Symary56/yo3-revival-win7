@@ -95,6 +95,11 @@ The panel shows the [banlist](#banlist) your server uses, with **Change**. Cards
 PC. If its data can't be opened, the notice offers **Restore a backup** (your server keeps one from each of its last
 starts, newest first); Settings → Singleplayer has the backups, a reset and the data folder.
 
+**Manage your server** opens your server's page in the browser, already signed in: your players, cards and BP to give,
+events and codes, backups and every setting. It starts your server if it isn't running, and keeps it on until you close
+YO3 Revival. Only this PC can open the page, also while your server is open to friends. If the page says to open it from
+YO3 Revival, press the button again: each link works once.
+
 ## Join another server
 
 ### The Information panel

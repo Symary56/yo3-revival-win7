@@ -13,6 +13,14 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
+## Unreleased
+
+- **Manage your server from your browser.** A new link in Singleplayer opens your own server's page, already signed in: give cards and
+  BP, make codes and events, look after backups and change any setting. Only your PC can open it, even while your server is
+  open to friends.
+- **For hosts:** the bundles now include the dashboard's pages, so `dashboard_port` in `server.toml` and an SSH tunnel are enough
+  to use it without nginx.
+
 ## v0.1.78 (2026-12-26)
 
 - **Watch tag duels.** Find someone who is in one, open their Player Information and press Watch Duel, as for any duel. Both teams'

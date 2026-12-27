@@ -15,6 +15,7 @@ An archive of the game is listed on a game-preservation site; it isn't ours, and
 # singleplayer | Singleplayer
 PLAY starts your own server, then the game. The line above the button says what is happening.
 Your server stops a short while after the game closes, so a quick relaunch is fast.
+Manage your server opens your server's page in your browser: players, cards and BP to give, events, codes, backups and settings. Only this PC can open it, and your server stays on until you close YO3 Revival.
 Cards you earn in Singleplayer stay on this computer. Settings, Singleplayer has the Card pool (presets such as 2011 game and Game's era, and the switches Legacy Boosters, Future Boosters, Legacy Episodes, Future Episodes, Anime Effects), the House rules (Destiny Draw, the Revival rule, Face-up Defense summons, the banlist), backups and a reset.
 Besides the booster packs, Blister sells Special Packs (Purchase Special Packs) with their odds shown. Two of them come with a booster pack you choose.
 If your data can't be opened, the notice offers a backup from an earlier start.
