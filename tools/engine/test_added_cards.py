@@ -285,6 +285,17 @@ class AddedCards(unittest.TestCase):
         self.assertTrue(cards['Phantom Glimmer Token'].startswith('[Tuner]\r'))
         self.assertTrue(cards['Blue-Eyes Toon Ultimate Dragon'].startswith('[Toon]\r'))
 
+    def test_a_card_our_script_plays_by_a_rule_of_ours_says_so(self):
+        seal = 48179391
+        text = added.our_text(seal, 'A. Once per turn, this card cannot be destroyed by card effects. B.')
+        self.assertIn('your opponent activating another Field Spell', text)
+        self.assertTrue(text.startswith('A. ') and text.endswith(' B.'))
+        self.assertEqual(added.our_text(1, 'As printed.'), 'As printed.')
+        with self.assertRaises(SystemExit):
+            added.our_text(seal, 'A new printing.')
+        for code in added.OUR_RULES:
+            self.assertTrue(os.path.isfile(os.path.join(added.ENGINE, 'overrides', f'c{code}.lua')), code)
+
     def test_an_equip_trap_is_a_continuous_trap_to_the_client(self):
         # Fit of Rage (the manga's Equip Trap, 0x40004): the client has no such kind, so its row is a Continuous Trap's and
         # its text starts with "[Equip Trap]"; the engine plays the Equip from the database.

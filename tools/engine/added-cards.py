@@ -424,6 +424,26 @@ def card_text(desc):
     return '\r'.join(lines).rstrip('\r ')
 
 
+# Cards our own scripts (engine/overrides/) play differently from their printed text: by passcode, the sentence replaced and
+# what the card says instead.
+OUR_RULES = {
+    48179391: ('Once per turn, this card cannot be destroyed by card effects.',
+               'Once per turn, this card cannot be destroyed by card effects, or by your opponent activating another Field Spell '
+               '(both then stay on the field).'),
+    511000506: ('Both players draw 3 cards.', 'Both players draw 3 cards. (A player who cannot draw does not.)'),
+}
+
+
+def our_text(code, desc):
+    """The database's text for `code`, with our rule's sentence where a script of ours plays the card (OUR_RULES)."""
+    if code not in OUR_RULES:
+        return desc
+    printed, ours = OUR_RULES[code]
+    if desc.count(printed) != 1:
+        raise SystemExit(f'added-cards.py: {code}\'s text no longer says "{printed}": correct OUR_RULES')
+    return desc.replace(printed, ours)
+
+
 def encode(d, cid, learned):
     """A database card as the client's row words, `cid` the id the client knows it by (its Konami id or stand-in): (a, b, the
     reasons it can't be one). A Spell or Trap has no level or
@@ -741,7 +761,7 @@ def build():
         problems += [f'{line["name"]}: {w}' for w in why if sid is not None or cid <= 0x3FFF or 'bits' not in w]
         if why:
             continue
-        desc = '\r'.join(hidden_kinds(d['type']) + [card_text(d['desc'])])
+        desc = '\r'.join(hidden_kinds(d['type']) + [card_text(our_text(code, d['desc']))])
         if anime_code is not None:
             desc = f'{BOSS_TAG if anime_code in BOSS_DUEL else ANIME_TAG}\r{desc}'
         genre = 0 if token is not None else genre_of(features(d, code, anime_code is None), ctx['anime_genre' if anime_code is not None else 'genre'])

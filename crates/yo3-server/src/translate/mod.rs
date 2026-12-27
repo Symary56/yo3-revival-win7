@@ -1172,6 +1172,27 @@ mod tests {
         assert_eq!((sent(4336), sent(10327)), (Some(4336), Some(0)));
     }
 
+    #[test]
+    fn a_field_spell_leaving_shows_the_other_sides_still_face_up() {
+        // The Seal of Orichalcos beside Sogen, or the older of two Field Spells sent away by the newer one's activation:
+        // the board shows the Field Spell that stays, the plain board once there is none.
+        let stats = |cid| CardStats { cid, atk: 0, def: 0, level: 0, attribute: 0, race: 0 };
+        let (mut t, _) = Translator::new(CLIENT, [&[], &[]], HashMap::from([(1u16, stats(4339)), (2, stats(4336))]));
+        t.sides[CPU as usize].zone(zone::FIELD_SPELL).push(Card { uid: 1, row: 1 });
+        t.positions.insert((CPU, zone::FIELD_SPELL), (true, false));
+        let leaves = |t: &Translator| {
+            let from = crate::wire::Place { player: CLIENT, zone: zone::FIELD_SPELL, index: 0, face_up: true, defense: false };
+            let to = crate::wire::Place { player: CLIENT, zone: zone::GRAVE, index: 0, face_up: true, defense: false };
+            let out = t.presented(vec![], 4336, from, to, 0);
+            out.iter().find(|m| m.get("id").and_then(Value::as_u32) == Some(cmd::FIELD_CHANGE)).and_then(|m| m.get("param1").and_then(Value::as_u32))
+        };
+        assert_eq!(leaves(&t), Some(4339));
+        t.positions.insert((CPU, zone::FIELD_SPELL), (false, false));
+        assert_eq!(leaves(&t), Some(0), "a Set one shows nothing");
+        t.sides[CPU as usize].zone(zone::FIELD_SPELL).clear();
+        assert_eq!(leaves(&t), Some(0));
+    }
+
     /// Issue #99: the client takes a card's owner from its uid's parity (the hover frame: red on the opponent's cards, and
     /// on half of the player's own while the uids ran 1, 2, 3 across both decks). Each side's deck, Extra Deck, tokens and
     /// made cards take their own parity: the client's even, the opponent's odd, as in Konami's logs.

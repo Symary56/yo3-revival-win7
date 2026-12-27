@@ -1495,9 +1495,17 @@ impl Translator {
         if to.zone == zone::FIELD_SPELL && to.face_up {
             out.push(self.field_change(cid));
         } else if from.zone == zone::FIELD_SPELL && from.face_up && to.zone != zone::FIELD_SPELL {
-            out.push(command(cmd::FIELD_CHANGE, [0; 4]));
+            // The other side's Field Spell shows again, where both stand or the newer one's activation sent this one away.
+            out.push(self.face_up_field(1 - from.player).map_or(command(cmd::FIELD_CHANGE, [0; 4]), |cid| self.field_change(cid)));
         }
         out
+    }
+
+    /// A side's face-up Field Spell, by Konami id.
+    fn face_up_field(&self, player: u32) -> Option<u16> {
+        let (face_up, _) = self.positions.get(&(player, zone::FIELD_SPELL)).copied()?;
+        let row = self.sides[player as usize].zones.get(&zone::FIELD_SPELL)?.first()?.row;
+        self.cards.get(&row).filter(|_| face_up).map(|c| c.cid)
     }
 
     /// An activation's presentation before its ChainSet, as Konami's server sent it: the activation line (`0x47`; for a

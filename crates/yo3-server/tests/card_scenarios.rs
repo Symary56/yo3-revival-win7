@@ -1116,3 +1116,102 @@ fn mind_scan_shows_the_opponents_hand_and_set_cards_with_a_toon_card() {
     assert_eq!(s.seen_cards(1), (vec![], vec![]));
     clean(&s);
 }
+
+/// The Seal of Orichalcos on team 1's field; team 0, whose turn it is, holds the cards of `hand`.
+fn seal_board(hand: &[u16]) -> Option<Scenario> {
+    use yo3_server::engine::{Spawn, SpawnPlace::*};
+    let dir = engine_dir()?;
+    let mut field = vec![Spawn { team: 1, place: Spell, cid: card("The Seal of Orichalcos") }, Spawn { team: 1, place: Monster, cid: WARWOLF }];
+    field.extend(hand.iter().map(|&cid| Spawn { team: 0, place: Hand, cid }));
+    Some(Scenario::start_field(&dir, 11, 8000, [(&[WARWOLF; 40], &[]), (&[WARWOLF; 40], &[])], &field).expect("the duel starts"))
+}
+
+/// The Seal of Orichalcos, "Once per turn, this card cannot be destroyed": the opponent activating another Field Spell
+/// counts as that turn's attempt (a player's report, 2026-12-27; the owner's rule). The Seal stays with its effects beside
+/// the other one, and its protection is back the next turn.
+#[test]
+fn the_seal_of_orichalcos_survives_the_opponents_field_spell_once_a_turn() {
+    let (seal, sogen, storm) = (card("The Seal of Orichalcos"), card("Sogen"), card("Mystical Space Typhoon"));
+    let Some(mut s) = seal_board(&[sogen, storm]) else { return };
+    assert_eq!(s.attack_of(1, WARWOLF), Some(2500), "the Seal's 500: {}", s.state());
+    s.run(&[Activate(sogen)]).unwrap();
+    assert_eq!((s.count(1, "szone", seal), s.count(0, "szone", sogen)), (1, 1), "both stay: {}", s.context());
+    assert_eq!(s.attack_of(1, WARWOLF), Some(2700), "the Seal still works, and so does Sogen (200): {}", s.state());
+    // The second attempt of the turn.
+    s.prefer(&[(1, seal)]);
+    s.run(&[Activate(storm)]).unwrap();
+    assert_eq!((s.count(1, "szone", seal), s.count(1, "grave", seal)), (0, 1), "{}", s.context());
+    clean(&s);
+}
+
+#[test]
+fn the_seal_of_orichalcos_falls_to_a_field_spell_after_a_typhoon() {
+    let (seal, sogen, storm) = (card("The Seal of Orichalcos"), card("Sogen"), card("Mystical Space Typhoon"));
+    let Some(mut s) = seal_board(&[sogen, storm]) else { return };
+    s.prefer(&[(1, seal)]);
+    s.run(&[Activate(storm)]).unwrap();
+    assert_eq!(s.count(1, "szone", seal), 1, "the turn's one protection: {}", s.context());
+    s.run(&[Activate(sogen)]).unwrap();
+    assert_eq!((s.count(1, "grave", seal), s.count(0, "szone", sogen)), (1, 1), "{}", s.context());
+    clean(&s);
+}
+
+#[test]
+fn the_seal_of_orichalcos_is_protected_again_the_next_turn() {
+    use yo3_server::engine::{Spawn, SpawnPlace::*};
+    let (seal, sogen, storm) = (card("The Seal of Orichalcos"), card("Sogen"), card("Mystical Space Typhoon"));
+    let Some(dir) = engine_dir() else { return };
+    // The typhoon Set, so the hand's limit doesn't discard it before team 0's next turn.
+    let field = [Spawn { team: 1, place: Spell, cid: seal }, Spawn { team: 0, place: Hand, cid: sogen }, Spawn { team: 0, place: SpellSet, cid: storm }];
+    let mut s = Scenario::start_field(&dir, 11, 8000, [(&[WARWOLF; 40], &[]), (&[WARWOLF; 40], &[])], &field).expect("the duel starts");
+    s.prefer(&[(1, seal)]);
+    s.run(&[Activate(sogen), EndTurn, Activate(storm)]).unwrap();
+    assert_eq!(s.count(0, "grave", storm), 1, "it resolved: {}", s.context());
+    assert_eq!(s.count(1, "szone", seal), 1, "{}", s.context());
+    clean(&s);
+}
+
+/// Its own controller's next Field Spell replaces it, as any other's.
+#[test]
+fn the_seal_of_orichalcos_gives_way_to_its_controllers_next_field_spell() {
+    use yo3_server::engine::{Spawn, SpawnPlace::*};
+    let (seal, sogen) = (card("The Seal of Orichalcos"), card("Sogen"));
+    let Some(dir) = engine_dir() else { return };
+    let field = [Spawn { team: 0, place: Spell, cid: seal }, Spawn { team: 0, place: Hand, cid: sogen }];
+    let mut s = Scenario::start_field(&dir, 11, 8000, [(&[WARWOLF; 40], &[]), (&[WARWOLF; 40], &[])], &field).expect("the duel starts");
+    s.run(&[Activate(sogen)]).unwrap();
+    assert_eq!((s.count(0, "grave", seal), s.count(0, "szone", sogen)), (1, 1), "{}", s.context());
+    clean(&s);
+}
+
+/// Any other Field Spell still gives way to the opponent's: one face-up Field Spell, the 2011 rule.
+#[test]
+fn another_field_spell_still_gives_way_to_the_opponents() {
+    use yo3_server::engine::{Spawn, SpawnPlace::*};
+    let (yami, sogen) = (card("Yami"), card("Sogen"));
+    let Some(dir) = engine_dir() else { return };
+    let field = [Spawn { team: 1, place: Spell, cid: yami }, Spawn { team: 0, place: Hand, cid: sogen }];
+    let mut s = Scenario::start_field(&dir, 11, 8000, [(&[WARWOLF; 40], &[]), (&[WARWOLF; 40], &[])], &field).expect("the duel starts");
+    s.run(&[Activate(sogen)]).unwrap();
+    assert_eq!((s.count(1, "grave", yami), s.count(0, "szone", sogen)), (1, 1), "{}", s.context());
+    clean(&s);
+}
+
+/// Spell Books from the Pot (anime), "Both players draw 3 cards": playable while Orichalcos Gigas keeps the opponent from
+/// drawing (a player's report, 2026-12-27); only who can draw does.
+#[test]
+fn spell_books_from_the_pot_draws_for_whoever_can_draw() {
+    use yo3_server::engine::{Spawn, SpawnPlace::*};
+    let (books, gigas) = (card("Spell Books from the Pot"), card("Orichalcos Gigas"));
+    let Some(dir) = engine_dir() else { return };
+    for blocked in [true, false] {
+        let mut field = vec![Spawn { team: 0, place: Hand, cid: books }];
+        if blocked { field.push(Spawn { team: 1, place: Monster, cid: gigas }) }
+        let mut s = Scenario::start_anime_field(&dir, 11, 8000, [(&[WARWOLF; 40], &[]), (&[WARWOLF; 40], &[])], &field).expect("the duel starts");
+        let before = [s.count(0, "hand", WARWOLF), s.count(1, "hand", WARWOLF)];
+        s.run(&[Activate(books)]).unwrap();
+        let drawn = [s.count(0, "hand", WARWOLF) - before[0], s.count(1, "hand", WARWOLF) - before[1]];
+        assert_eq!(drawn, [3, if blocked { 0 } else { 3 }], "blocked {blocked}: {}", s.context());
+        clean(&s);
+    }
+}
