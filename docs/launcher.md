@@ -318,7 +318,8 @@ A game this can't scale just opens at its own size.
 Settings → Singleplayer's **Card pool** group holds five switches, your own server's live settings of the same names
 ([what each holds](added-cards.md#the-card-switches)). Above them, five presets set them all at once: **2011 game**
 (everything off: the game's own cards, a new server's choice), **Printed cards** (both Boosters groups: what a server
-had before the groups), **Game's era** (Legacy Boosters, Legacy Episodes and Anime Effects), **Everything**, and
+had before the groups), **Game's era** (Legacy Boosters, Legacy Episodes and Anime Effects: the decks up to 5D's
+with their newer support, so Blue-Eyes Chaos MAX Dragon too), **Everything**, and
 **Custom**. Exactly one is lit: the preset the switches match, else Custom. Any mix that matches no preset is your
 Custom mix and the launcher remembers the latest one, so after trying a preset, **Custom** puts it back (greyed out until
 you have made one). The four groups are a grid, Legacy and Future by Boosters and Episodes, with Anime Effects under it:

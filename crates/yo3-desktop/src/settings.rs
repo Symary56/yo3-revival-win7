@@ -1066,7 +1066,7 @@ impl State {
             if custom_lit { Kind::Primary } else { Kind::Secondary }, 116, 34)))).spacing(8);
         let line = preset_line(self.cards, custom.is_some());
         let head = yo3_skin::setting_tip("Presets", format!("2011 game has only the game's own cards. Printed cards adds every printed card it never had. Game's era \
-            adds the cards of Duel Monsters, GX and 5D's, printed and anime, with the anime effects. Everything turns every card and effect \
+            adds the Duel Monsters, GX and 5D's decks with their newer support, printed and anime, and the anime effects. Everything turns every card and effect \
             on. Custom puts back your own latest mix. {when}"), line, None, Some(presets.into()));
         let cell = |name: &'static str, words: &'static str| -> Element<'_, Message> {
             row![self.card_toggle(name), text(words).size(13).color(color::INK_SOFT)].spacing(10).align_y(Center).width(Fill).into()
@@ -1080,7 +1080,7 @@ impl State {
         ].spacing(10);
         let groups = yo3_skin::setting_tip("Added cards", format!("The cards the game never had. Boosters are printed cards, Episodes the ones only seen in the \
             anime. Off, a group's cards stay in your trunk and decks but are Forbidden, NPCs play other cards in their place, and its packs \
-            leave the shop. {when}"), "Legacy is the game's era, Future the series after it.", None, Some(grid.into()));
+            leave the shop. {when}"), "Legacy has the decks up to 5D's with their newer support, Future those from ZEXAL on.", None, Some(grid.into()));
         let pictures: Option<Element<'_, Message>> = (self.anime_shown() && offer(self.pictures).is_some() && self.getting.is_none()).then(|| row![
             text("Some anime cards have no picture yet.").size(13).color(color::INK_SOFT),
             yo3_skin::link("Card pictures", Message::ShowPictures, false)].spacing(8).align_y(Center).into());

@@ -13,6 +13,11 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
+## Unreleased
+
+- Settings → Singleplayer → Card pool says what **Game's era** and **Legacy** really hold: the Duel Monsters, GX and 5D's decks with
+  their newer support, not only cards printed back then.
+
 ## v0.1.80 (2026-12-27)
 
 - **Open to LAN** is the new name of Open to friends, and it is simpler: one **Network** list says where friends join from (all your
