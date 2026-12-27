@@ -20,6 +20,10 @@ Older entries describe their release at the time. For current setup, use the [RE
   open to friends.
 - **A nicer dashboard.** Settings are changed right where they are, with plain names and explanations; the menu is grouped, every
   page has its icon, and fewer steps ask you to confirm twice. It works better on a phone too.
+- **See your news as players will.** News & maintenance shows your announcements as you write them, in the launcher or in the game,
+  and the countdown players get before maintenance. Below is a history of everything you posted; open an old post to use it again.
+- **Fixed:** the game's Information list showed the news upside down, the first entry at the bottom. It now follows the launcher's
+  order, with planned maintenance on top.
 - **For hosts:** the bundles now include the dashboard's pages, so `dashboard_port` in `server.toml` and an SSH tunnel are enough
   to use it without nginx.
 

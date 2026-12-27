@@ -85,6 +85,12 @@ collapses by itself; searching opens the matching ones, and **Changed only** lea
 Maintenance and announcements are only on **News & maintenance**, the `npc-llm-*` settings only on **NPC language model**.
 The server still supplies values, bounds, choices and application times.
 
+**News & maintenance** shows the announcements beside **What players see**, which follows the draft: the launcher's
+Information panel, or the game's bell panel (plain words, a planned maintenance on top). Scheduling maintenance shows the
+game's countdown and notice. **History** lists past announcements and maintenance in a box that scrolls; a post opens as
+the launcher showed it and can be edited and posted again, unless something unsaved is in the editor. A server older than
+the dashboard has neither, and the page leaves them out.
+
 The navigation is grouped (Players, Duels & events, Server); `src/navigation.ts` holds every page's name, icon and
 description, shared by the menu and the page headings. Icons are Lucide's. In a list, the whole row opens its account or
 report. Codes and logs use a font the dashboard ships (Liberation Mono), as a system's own monospace can be anything.
@@ -287,8 +293,8 @@ more-results flags. Neither endpoint accepts moderator or host-token authority o
 `GET /panel/api/v1/settings` is readable by current staff. It returns a coherent registry snapshot, default/override
 values as editable strings, tagged input metadata, a checked-at RFC 3339 time and maintenance deadline/status.
 `POST` is admin-only and accepts tagged `set`, `reset`, `schedule_maintenance` or `cancel_maintenance` requests.
-Scheduling validates the message and absolute deadline together. Settings mutations alone accept up to 256 KiB
-so ten valid multilingual announcements fit; other routes retain their 16 KiB request limit. `--off` cannot be combined with scheduling options.
+Scheduling validates the message and absolute deadline together. Settings changes and the news preview accept up to
+256 KiB so ten valid multilingual announcements fit; other routes retain their 16 KiB request limit. `--off` cannot be combined with scheduling options.
 CLI `set`, `reset` and `maintenance` print and accept `--request-id`; existing HTML forms keep their hidden ID.
 Receipts retain the original confirmation (which can contain the setting value) and deadline. Audit pruning is a
 post-commit best-effort effect: failure is logged, does not undo the setting and does not repeat on receipt replay.
@@ -351,6 +357,13 @@ whole history. Before/after/detail are JSON formatted as text for inspection; in
 query returns an error, never a fabricated empty history. The UI distinguishes empty search, loading and stale
 results after failed refresh, and supports older/newer/newest navigation. Audit retention/deletion still applies.
 
+`GET /panel/api/v1/news/history` reads the news and maintenance changes out of the same log, newest first, as typed
+entries (the announcements as they stood, maintenance planned with its time and message, called off): `limit` (1–100) and
+the `before` cursor. It holds what `audit-keep-days` keeps. `POST /panel/api/v1/news/preview` turns a draft into what
+players would see and saves nothing: the launcher's Markdown as a flat list of pieces from the launcher's own parser
+(`yo3_tunnel::news::pieces`; raw HTML and links other than `https` are left out), and the game's plain words. Both are for
+current staff.
+
 `GET /panel/api/v1/logs` reads at most 500 captured lines from this process, optionally warnings/errors only.
 It reports the checked time and 2,000-line retention. Restarting clears these volatile logs; verbose traces stay in
 diagnostic files. Existing credential filtering runs before capture. The UI supports manual/optional five-second
@@ -393,6 +406,8 @@ The first routes connected, below; every route the server has is in the generate
 | POST | `/panel/api/v1/mfa/step-up` | A code (or recovery code) starts a five-minute window for sensitive operations |
 | POST | `/panel/api/v1/mfa/recovery-codes` | Replace all recovery codes (needs the recent check) |
 | GET | `/panel/api/v1/audit` | Staff history, bounded keyset pagination, string IDs and server-side search |
+| GET | `/panel/api/v1/news/history` | Past announcements and maintenance from the audit log, keyset pagination |
+| POST | `/panel/api/v1/news/preview` | A draft as the launcher and the game would show it; nothing saved |
 | GET | `/panel/api/v1/logs` | Staff captured logs, bounded count, problem filter and checked time |
 | GET | `/panel/api/v1/server` | Live checked version, run identity, counts and health |
 | POST | `/panel/api/v1/server/stop` | Admin-only, explicitly confirmed, run-bound graceful stop |

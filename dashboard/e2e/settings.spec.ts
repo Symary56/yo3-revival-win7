@@ -69,7 +69,7 @@ test.describe.serial('Connected server settings', () => {
     await expect(page.getByRole('alert')).toContainText('maintenance was not confirmed')
     await page.getByRole('button', { name: 'Retry same change' }).click()
     const outcome = page.getByRole('status').filter({ hasText: 'maintenance' })
-    await expect(outcome).toContainText('maintenance starts at')
+    await expect(outcome).toHaveText('Maintenance saved.')
     expect(ids).toHaveLength(2)
     expect(ids[0]).toBe(ids[1])
     expect(bodies[0]).toEqual(bodies[1])
@@ -95,7 +95,7 @@ test.describe.serial('Connected server settings', () => {
         .attach('server-problems', { body: await logs.body(), contentType: 'application/json' })
     }
     expect(answer.status(), await answer.text()).toBe(200)
-    await expect(outcome).toHaveText('maintenance is off')
+    await expect(outcome).toHaveText('Maintenance is off.')
   })
 
   test('news is edited as announcements and saved settings survive a server validation error', async ({

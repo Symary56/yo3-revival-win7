@@ -334,6 +334,355 @@ pre {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* News: the editor beside what players see, then the history. */
+.news-desk {
+  display: grid;
+  align-items: start;
+}
+.news-desk:has(> .players-view) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.players-view {
+  position: sticky;
+  top: 80px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 20px 20px 0;
+}
+.players-view > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+}
+.players-view > header > h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.segments {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--color-line-soft);
+  border-radius: 9px;
+}
+.segments > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+  border-radius: 7px;
+}
+.segments > button[aria-pressed='true'] {
+  color: var(--color-ink);
+  font-weight: 600;
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+}
+/* The launcher's own colours (yo3-skin), the same in both themes. */
+.launcher-news {
+  overflow: hidden;
+  color: #1b2130;
+  font-size: 15px;
+  background: #d9d9d9;
+  border: 1px solid #7b848f;
+  border-radius: 6px;
+}
+.launcher-news-title {
+  padding: 5px 13px;
+  color: #fff;
+  font-weight: 600;
+  font-style: italic;
+  text-transform: uppercase;
+  background: linear-gradient(#0b4a78, #04203f);
+  border-bottom: 1px solid #3f9be0;
+}
+.launcher-news-list,
+.game-news-list {
+  max-height: 440px;
+  overflow: auto;
+}
+.launcher-news-list {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+}
+.launcher-news article {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+  background: rgb(255 255 255 / 70%);
+  border: 1px solid rgb(123 132 143 / 45%);
+  border-radius: 4px;
+}
+.launcher-news article > h3 {
+  margin: 0 0 -2px;
+  padding-left: 8px;
+  color: #26306a;
+  font-size: 16px;
+  line-height: 1.1;
+  border-left: 3px solid #26306a;
+}
+.launcher-news h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.launcher-news :is(p, ul, ol, blockquote, pre) {
+  margin: 0;
+}
+.launcher-news ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+.launcher-news ol {
+  padding-left: 22px;
+  list-style: decimal;
+}
+.launcher-news blockquote {
+  padding-left: 10px;
+  border-left: 3px solid #7b848f;
+}
+.launcher-news a {
+  color: #1f4fb4;
+}
+.launcher-news :is(code, pre) {
+  padding: 1px 3px;
+  font-size: 13px;
+  background: rgb(27 33 48 / 8%);
+  border-radius: 3px;
+}
+.launcher-news pre {
+  padding: 6px;
+  white-space: pre-wrap;
+}
+.launcher-news td {
+  padding: 3px 12px 3px 0;
+}
+.launcher-news .news-head-row {
+  font-weight: 600;
+}
+.news-progress {
+  display: grid;
+  gap: 6px;
+}
+.news-progress > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.news-progress > div > span > strong {
+  color: #26306a;
+}
+.news-progress .news-bar {
+  position: relative;
+  flex: 1;
+  height: 20px;
+  overflow: hidden;
+  background: #1b2357;
+  border-radius: 4px;
+}
+.news-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#6fa8ff, #2f62c9);
+}
+.news-bar > b {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.news-progress.funded > div > span > strong {
+  color: #9a6408;
+}
+.news-progress.funded .news-bar > span {
+  background: linear-gradient(#ffe9a3, #e3a92b);
+}
+.news-progress.funded .news-bar > b {
+  color: #3d2600;
+}
+.launcher-news .news-progress a {
+  padding: 5px 16px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  background: linear-gradient(#4a63b5, #1b2357);
+  border-radius: 99px;
+}
+/* The game's bell panel and its maintenance notice. */
+.game-news {
+  width: min(100%, 250px);
+  overflow: hidden;
+  color: #fff;
+  font:
+    15px/20px 'Liberation Sans',
+    Arial,
+    sans-serif;
+  background: #03060d;
+  border: 2px solid #8d949e;
+  border-radius: 3px;
+}
+.game-news-title {
+  display: flex;
+  justify-content: flex-end;
+  padding: 3px 60px 3px 9px;
+  color: #a86b00;
+  background: linear-gradient(#dfe3e8, #8d949e);
+}
+.game-news article {
+  padding: 0 3px;
+  overflow-wrap: anywhere;
+}
+.game-news article + article {
+  margin-top: 20px;
+}
+.game-news h3,
+.game-news p {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+.game-news p {
+  white-space: pre-wrap;
+}
+.notice-preview {
+  display: grid;
+  gap: 8px;
+}
+.notice-preview > p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.game-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #1b2130;
+  font:
+    15px/20px 'Liberation Sans',
+    Arial,
+    sans-serif;
+}
+.game-notice > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 74px;
+  align-content: start;
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+  background: linear-gradient(#fafafa, #d4d4d4);
+  border: 1px solid #8d949e;
+  border-top: 8px solid #0b2f50;
+  border-radius: 4px;
+}
+.game-notice strong {
+  font-weight: 400;
+}
+.game-wrench {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  width: 48px;
+  padding: 4px 0 3px;
+  color: #7fd6f5;
+  font-size: 13px;
+  line-height: 16px;
+  background: #1d3464;
+  border: 2px solid #8d949e;
+  border-radius: 4px;
+}
+.news-history {
+  max-height: 480px;
+  overflow: auto;
+  border-top: 1px solid var(--color-line-soft);
+}
+.news-history > ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.news-history li {
+  border-bottom: 1px solid var(--color-line-soft);
+}
+.news-history > .button {
+  display: flex;
+  margin: 10px auto;
+}
+.news-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 20px;
+  color: inherit;
+  text-align: left;
+}
+button.news-row:hover {
+  background: var(--color-line-soft);
+}
+.news-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--color-primary);
+  background: var(--color-line-soft);
+  border-radius: 8px;
+}
+.news-row-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.news-row-text > small {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.news-row-chevron {
+  flex: none;
+  color: var(--color-muted);
+  transition: rotate 0.15s;
+}
+[aria-expanded='true'] > .news-row-chevron {
+  rotate: 180deg;
+}
+.news-past {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px 20px 16px 62px;
+}
+.news-past .launcher-news-list {
+  max-height: none;
+}
+.news-past > .launcher-news {
+  width: min(100%, 620px);
+}
+@media (max-width: 1100px) {
+  .news-desk:has(> .players-view) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .players-view {
+    position: static;
+    padding-left: 20px;
+  }
+}
 .announcements {
   display: grid;
   gap: 16px;
@@ -517,6 +866,9 @@ pre {
   }
   .panel-body,
   .announcements,
+  .players-view,
+  .news-row,
+  .news-past,
   .report-body,
   .fact-line,
   .stat-grid,

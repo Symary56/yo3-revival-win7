@@ -410,6 +410,8 @@ Customize, and its Confirm hit the same refusal and explanation.
 Revival's default info list contains the welcome entry only; the deck-onboarding notice has been removed.
 The optional engine-unavailable warning is appended using the same record shape. The entries are the `news` live
 setting, and a change is pushed to everyone online.
+The bell panel draws the last entry it is given at the top, so `front::information` sends them in reverse: maintenance
+first on screen, then the news in the launcher's order. **Status: confirmed**, live (two entries and a maintenance).
 
 **Pushing it, and the maintenance countdown** (R3, #26). The global dispatcher's `0x21FC` case (`0x4F4E01`) keeps the
 message in the user data and walks its items through `0x4F4700` whatever screen is open, so the server can push it at
@@ -3626,6 +3628,13 @@ that never committed. Schema 5 preserves disconnect effects while adding nullabl
 both kinds interrupted without replay. No game wire fields change. Evidence: `stop_admin_contract.rs`,
 `shutdown_contract.rs`, `dashboard_contract.rs`, `dashboard/e2e/server.spec.ts`.
 
+
+### News preview and history (Unreleased)
+
+Our own management protocol, not a client wire change: `GET /panel/api/v1/news/history` projects the audit log's news and
+maintenance rows; `POST /panel/api/v1/news/preview` answers a draft as the launcher's Markdown pieces and the words
+`front::information` would send (`0x21FC`). Staff only; the preview saves nothing. Evidence: `news_contract.rs`,
+`dashboard_contract.rs`, `dashboard/e2e/news.spec.ts`.
 
 ### Staff audit history and captured server logs (v0.1.0)
 

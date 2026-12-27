@@ -22,18 +22,22 @@ import {
   SearchField,
 } from './components/ui'
 import {
+  getGetNewsHistoryQueryKey,
   getGetStaffSessionQueryKey,
   getListSettingsQueryKey,
   useChangeSettings,
   useListSettings,
 } from './api/generated/http/client'
 import type { ChangeSettingsMutationVariables } from './api/generated/http/client'
-import type { SettingsRequest, StaffSession } from './api/generated/http/models'
+import type { NewsEntry, SettingsRequest, StaffSession } from './api/generated/http/models'
 import {
   ChangeSettingsHeader,
   SettingsRequest as RequestSchema,
 } from './api/generated/validation/schemas'
 import { ApiHttpError } from './api/transport'
+import { NewsHistory } from './NewsHistory'
+import { readNews } from './news'
+import { MaintenanceNotice, PlayersView } from './NewsPreview'
 import { AnnouncementsEditor, SettingEditor } from './SettingEditors'
 import type { SaveSetting } from './SettingEditors'
 import { elsewhere, sections, wordsFor } from './setting-names'
@@ -78,6 +82,7 @@ export function ConnectedSettings({
   const [maintenance, setMaintenance] = useState<'schedule' | 'cancel' | null>(null)
   const [minutes, setMinutes] = useState('30')
   const [notice, setNotice] = useState('')
+  const [newsDraft, setNewsDraft] = useState<NewsEntry[] | null>(null)
   const [query, setQuery] = useState('')
   const [changedOnly, setChangedOnly] = useState(false)
   const [openGroups, setOpenGroups] = useState(
@@ -102,6 +107,7 @@ export function ConnectedSettings({
         setStorageError('The change was saved, but this browser could not clear its retry request.')
       }
       setOutcome({ for: target, message: saved.message })
+      void client.invalidateQueries({ queryKey: getGetNewsHistoryQueryKey() })
       await client.invalidateQueries({ queryKey: getListSettingsQueryKey() })
       return true
     } catch (error) {
@@ -268,7 +274,7 @@ export function ConnectedSettings({
             {problems}
             {said('maintenance')?.message && (
               <p role="status" className="inline-notice notice-success">
-                {said('maintenance')?.message}
+                {current?.maintenance_at ? 'Maintenance saved.' : 'Maintenance is off.'}
               </p>
             )}
           </Panel>
@@ -277,17 +283,54 @@ export function ConnectedSettings({
               className="connected-panel"
               icon={Megaphone}
               title="Announcements"
-              description="What the game’s Information list and the launcher show. Players see a change at the game’s next request."
+              description="The news in the launcher and in the game’s Information list. Players online see a change at once."
             >
-              <AnnouncementsEditor
-                setting={news}
-                locked={locked}
-                saving={sending === 'news'}
-                message={said('news')?.message && 'Announcements saved.'}
-                failure={pending ? undefined : said('news')?.failure}
-                onSave={saver('news')}
-              />
+              <div className="news-desk">
+                <AnnouncementsEditor
+                  setting={news}
+                  locked={locked}
+                  saving={sending === 'news'}
+                  message={said('news')?.message && 'Announcements saved.'}
+                  failure={pending ? undefined : said('news')?.failure}
+                  draft={newsDraft}
+                  setDraft={setNewsDraft}
+                  onSave={saver('news')}
+                />
+                <PlayersView
+                  entries={newsDraft ?? readNews(news.value) ?? []}
+                  now={Date.parse(current?.checked_at ?? '')}
+                  maintenance={
+                    current?.maintenance_at && !current.maintenance_active
+                      ? {
+                          startsAt: current.maintenance_at,
+                          message:
+                            current.settings.find((s) => s.name === 'maintenance-message')?.value ??
+                            '',
+                        }
+                      : undefined
+                  }
+                />
+              </div>
             </Panel>
+          )}
+          {view === 'news' && current && (
+            <NewsHistory
+              reuse={
+                !locked && news
+                  ? {
+                      blocked:
+                        newsDraft !== null &&
+                        JSON.stringify(newsDraft) !== JSON.stringify(readNews(news.value)),
+                      use: (entries) => {
+                        setNewsDraft(entries)
+                        document
+                          .querySelector('[data-testid="setting-news"]')
+                          ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                      },
+                    }
+                  : undefined
+              }
+            />
           )}
         </>
       )}
@@ -420,6 +463,16 @@ export function ConnectedSettings({
                   onChange={(e) => setNotice(e.target.value)}
                 />
               </Field>
+              {Number(minutes) > 0 ? (
+                <div className="notice-preview">
+                  <p>Until then, the game shows this countdown and notice:</p>
+                  <MaintenanceNotice minutes={Number(minutes)} message={notice} />
+                </div>
+              ) : (
+                <p className="field-hint">
+                  Starting now skips the countdown. Players who try to sign in see your message.
+                </p>
+              )}
             </>
           )}
           {said('maintenance')?.failure && (

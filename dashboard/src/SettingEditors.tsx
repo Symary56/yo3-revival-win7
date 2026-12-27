@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { z } from 'zod'
 import { Input, SelectControl, SelectOption, Textarea } from './components/form-controls'
 import { Button, Field, Switch } from './components/ui'
-import type { SettingRow } from './api/generated/http/models'
+import type { NewsEntry, SettingRow } from './api/generated/http/models'
+import { readNews } from './news'
 
 /** Saves a value, or the default with `null`. Resolves to whether the server took it. */
 export type SaveSetting = (value: string | null) => Promise<boolean>
@@ -154,16 +154,6 @@ export function SettingEditor({
   )
 }
 
-const newsSchema = z.array(z.object({ title: z.string(), body: z.string() })).max(10)
-function readNews(value: string) {
-  try {
-    const news = newsSchema.safeParse(JSON.parse(value))
-    return news.success ? news.data : null
-  } catch {
-    return null
-  }
-}
-
 /** The game's Information list, edited on the page: it is long text, so no dialog. */
 export function AnnouncementsEditor({
   setting,
@@ -171,6 +161,8 @@ export function AnnouncementsEditor({
   saving,
   message,
   failure,
+  draft,
+  setDraft,
   onSave,
 }: {
   setting: SettingRow
@@ -178,10 +170,12 @@ export function AnnouncementsEditor({
   saving: boolean
   message?: string
   failure?: string
+  /** What is being written; null while nothing differs from what is saved. */
+  draft: NewsEntry[] | null
+  setDraft: (draft: NewsEntry[] | null) => void
   onSave: SaveSetting
 }) {
   const saved = readNews(setting.value)
-  const [draft, setDraft] = useState<z.infer<typeof newsSchema> | null>(null)
   const entries = draft ?? saved
   const disabled = locked || saving
   if (!entries)
@@ -239,8 +233,7 @@ export function AnnouncementsEditor({
         </fieldset>
       ))}
       <p className="field-hint">
-        Markdown works in the launcher, where a progress block is a bar; the game shows the words
-        alone. Up to 10 announcements.
+        Markdown works in the launcher; the game shows the words alone. Up to 10 announcements.
       </p>
       {failure && (
         <p role="alert" className="connected-error">
