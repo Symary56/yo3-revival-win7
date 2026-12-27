@@ -2,8 +2,8 @@
 //! no picture: the list below says which passcode to ask for per card, the [`Fetcher`] asks (Desktop's does it over HTTPS,
 //! the tests' does not touch a network), and each picture is checked, made 200x290 and written as the folder's own file.
 //!
-//! * One card at a time, [`PACE`] apart, [`TRIES`] tries each (a failed request or a picture that can't be read, waiting
-//!   longer each time); cancelling stops at the next card. A card whose face exists is
+//! * [`LANES`] cards at a time, each lane's requests [`PACE`] apart, [`TRIES`] tries each (a failed request or a picture that
+//!   can't be read, waiting longer each time); cancelling stops each lane at its next card. A card whose face exists is
 //!   skipped, so a second run only finishes the missing ones, and a face the player put there is never replaced.
 //! * A face is written whole or not at all (a temporary name, then renamed), so the game, which reads the folder at its
 //!   start, never meets a half-written picture. A card without a face, for any reason (not fetched yet, cancelled, failed,
@@ -14,14 +14,19 @@
 use super::{FACE, decode_png, id_of, write_png, prepare};
 use std::collections::BTreeSet;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-/// The wait between two requests to the picture server.
+/// How many pictures are asked for at once. EDOPro asks the same server for 8 at once with no wait (`imageDownloadThreads`,
+/// its game_config.inl); one at a time, the whole set took the better part of an hour.
+pub const LANES: usize = 3;
+/// The wait between two requests of a lane to the picture server.
 pub const PACE: Duration = Duration::from_millis(400);
-/// What the whole set weighs, said before the player clicks (177x254 JPEGs, about 25 KB each).
-pub const DOWNLOAD_SIZE: &str = "about 16 MB";
+/// What the whole set weighs, said before the player clicks (2026-12-27: 4,538 JPEGs of 177x254, about
+/// 29 KB each, and 88 field pictures, about 650 KB each; from a sample). It grows with the added cards.
+pub const DOWNLOAD_SIZE: &str = "about 200 MB";
 /// A picture larger than this is refused unread.
 pub const MAX_BYTES: usize = 2 << 20;
 /// Faces made by Desktop's download, in `card/`.
@@ -170,92 +175,124 @@ pub struct Outcome {
     pub fields: Vec<u32>,
 }
 
-/// Fetches the pictures of `entries` that have no face yet, into `dir` (see the module's rules). `progress(done, total)` is called
-/// after every card. Each picture's thumbnail is made with it, so a Play during the download has none to make.
-pub fn download(dir: &Path, entries: &[Entry], field_entries: &[FieldEntry], fetcher: &mut dyn Fetcher, pace: Duration,
-    cancel: &AtomicBool, progress: &mut dyn FnMut(u32, u32)) -> io::Result<Outcome> {
+/// One picture to get: a card's face, or a Field Spell's duel field.
+#[derive(Clone, Copy)]
+enum Job { Face(Entry), Field(FieldEntry) }
+
+/// Asks for a picture, waiting between requests: the picture or the server's "none" (Ok), or why it couldn't be had after
+/// [`TRIES`] tries: Err(network?, why). `asked`: whether this lane has asked for anything yet.
+fn ask(fetch: &mut dyn FnMut() -> Result<Fetched, String>, read: fn(&[u8]) -> Result<Vec<u8>, String>, pace: Duration, asked: &mut bool)
+    -> Result<Option<Vec<u8>>, (bool, String)> {
+    let mut last = (true, String::new());
+    for attempt in 0..TRIES {
+        if *asked { std::thread::sleep(if attempt == 0 { pace } else { pace * 5 * attempt }) }
+        *asked = true;
+        match fetch() {
+            Ok(Fetched::Missing) => return Ok(None),
+            Ok(Fetched::Jpeg(bytes)) => match read(&bytes) {
+                Ok(rgba) => return Ok(Some(rgba)),
+                Err(why) => last = (false, why),
+            },
+            Err(why) => last = (true, why),
+        }
+    }
+    Err(last)
+}
+
+/// What the lanes share: one of them at a time writes its picture and says the progress.
+struct Shared<'a> {
+    dir: &'a Path,
+    out: Outcome,
+    ours: BTreeSet<u32>,
+    /// Pictures dealt with so far, of `total`.
+    done: u32,
+    total: u32,
+    /// Cards in a row the server could not be asked about.
+    lost: u32,
+    /// A picture that could not be written: the run ends with it.
+    broken: Option<io::Error>,
+    progress: &'a mut (dyn FnMut(u32, u32) + Send),
+}
+
+impl Shared<'_> {
+    fn over(&self) -> bool { self.out.cancelled || self.out.unreachable.is_some() || self.broken.is_some() }
+
+    fn finish(&mut self, job: Job, found: Result<Option<Vec<u8>>, (bool, String)>) {
+        let id = match job { Job::Face(e) => e.cid, Job::Field(e) => e.cid };
+        let network = matches!(found, Err((true, _)));
+        self.lost = if network { self.lost + 1 } else { 0 };
+        match found {
+            Ok(Some(rgba)) => if let Err(e) = self.save(job, &rgba) { self.broken = Some(e); return },
+            Ok(None) => self.out.failed.push((id, match job { Job::Face(_) => "the server has no picture of it", Job::Field(_) => "the server has no field picture of it" }.into())),
+            Err((_, why)) => {
+                if self.lost >= GIVE_UP && self.out.unreachable.is_none() { self.out.unreachable = Some(why.clone()) }
+                self.out.failed.push((id, why));
+            }
+        }
+        self.step();
+    }
+
+    fn save(&mut self, job: Job, rgba: &[u8]) -> io::Result<()> {
+        match job {
+            Job::Face(e) => {
+                write_png(&self.dir.join("card").join(format!("{}.png", e.cid)), FACE, rgba)?;
+                super::thumbnail(self.dir, e.cid, rgba)?;
+                self.ours.insert(e.cid);
+                save_ids(&self.dir.join("card").join(DOWNLOADED), &self.ours)?;
+                self.out.saved.push(e.cid);
+            }
+            Job::Field(e) => {
+                write_png(&self.dir.join("field").join(format!("{}.png", e.cid)), FIELD, rgba)?;
+                self.out.fields.push(e.cid);
+            }
+        }
+        Ok(())
+    }
+
+    fn step(&mut self) {
+        self.done += 1;
+        (self.progress)(self.done, self.total);
+    }
+}
+
+/// Fetches the pictures of `entries` that have no face yet, then the field pictures, into `dir` (see the module's rules), one
+/// lane per fetcher. `progress(done, total)` is called after every card. Each picture's thumbnail is made with it, so a Play
+/// during the download has none to make.
+pub fn download<F: Fetcher + Send>(dir: &Path, entries: &[Entry], field_entries: &[FieldEntry], fetchers: &mut [F], pace: Duration,
+    cancel: &AtomicBool, progress: &mut (dyn FnMut(u32, u32) + Send)) -> io::Result<Outcome> {
     std::fs::create_dir_all(dir.join("card"))?;
-    let marks = dir.join("card").join(DOWNLOADED);
-    let mut ours = downloaded(dir);
-    let (mut out, total, mut asked, mut lost) = (Outcome::default(), (entries.len() + field_entries.len()) as u32, false, 0);
-    for (n, entry) in entries.iter().enumerate() {
-        if cancel.load(Ordering::SeqCst) { out.cancelled = true; break }
-        let face: PathBuf = dir.join("card").join(format!("{}.png", entry.cid));
-        if face.exists() { out.had += 1; progress(n as u32 + 1, total); continue }
-        // A picture or the server's "none" (Ok), or why it couldn't be had after TRIES tries: Err(network?, why).
-        let mut ask = |passcode: u32| -> Result<Option<Vec<u8>>, (bool, String)> {
-            let mut last = (true, String::new());
-            for attempt in 0..TRIES {
-                if asked { std::thread::sleep(if attempt == 0 { pace } else { pace * 5 * attempt }) }
-                asked = true;
-                match fetcher.fetch(passcode) {
-                    Ok(Fetched::Missing) => return Ok(None),
-                    Ok(Fetched::Jpeg(bytes)) => match face_from_jpeg(&bytes) {
-                        Ok(rgba) => return Ok(Some(rgba)),
-                        Err(why) => last = (false, why),
-                    },
-                    Err(why) => last = (true, why),
+    if !field_entries.is_empty() { std::fs::create_dir_all(dir.join("field"))? }
+    let jobs: Vec<Job> = entries.iter().map(|e| Job::Face(*e)).chain(field_entries.iter().map(|e| Job::Field(*e))).collect();
+    let next = AtomicUsize::new(0);
+    let shared = Mutex::new(Shared { dir, out: Outcome::default(), ours: downloaded(dir), done: 0, total: jobs.len() as u32, lost: 0, broken: None, progress });
+    let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
+    let lane = |fetcher: &mut F| {
+        let mut asked = false;
+        loop {
+            if lock().over() { return }
+            let Some(job) = jobs.get(next.fetch_add(1, Ordering::SeqCst)).copied() else { return };
+            if cancel.load(Ordering::SeqCst) { lock().out.cancelled = true; return }
+            let file = match job { Job::Face(e) => dir.join("card").join(format!("{}.png", e.cid)), Job::Field(e) => dir.join("field").join(format!("{}.png", e.cid)) };
+            if file.exists() {
+                let mut shared = lock();
+                shared.out.had += 1;
+                shared.step();
+                continue
+            }
+            let found = match job {
+                Job::Face(e) => {
+                    let mut face = |passcode: u32| ask(&mut || fetcher.fetch(passcode), face_from_jpeg, pace, &mut asked);
+                    let anime = if e.anime != 0 { face(e.anime) } else { Ok(None) };
+                    if matches!(anime, Ok(None)) && e.official != 0 { face(e.official) } else { anime }
                 }
-            }
-            Err(last)
-        };
-        let mut found = if entry.anime != 0 { ask(entry.anime) } else { Ok(None) };
-        if matches!(found, Ok(None)) && entry.official != 0 { found = ask(entry.official) }
-        match found {
-            Ok(Some(rgba)) => {
-                lost = 0;
-                write_png(&face, FACE, &rgba)?;
-                super::thumbnail(dir, entry.cid, &rgba)?;
-                ours.insert(entry.cid);
-                save_ids(&marks, &ours)?;
-                out.saved.push(entry.cid);
-            }
-            Ok(None) => { lost = 0; out.failed.push((entry.cid, "the server has no picture of it".into())) }
-            Err((false, why)) => { lost = 0; out.failed.push((entry.cid, why)) }
-            Err((true, why)) => {
-                lost += 1;
-                out.failed.push((entry.cid, why.clone()));
-                if lost >= GIVE_UP { out.unreachable = Some(why); progress(n as u32 + 1, total); break }
-            }
+                Job::Field(e) => ask(&mut || fetcher.fetch_field(e.passcode), field_from_png, pace, &mut asked),
+            };
+            lock().finish(job, found);
         }
-        progress(n as u32 + 1, total);
-    }
-    // The field pictures, by the same rules, once the cards are done.
-    let done = entries.len() as u32;
-    for (n, entry) in field_entries.iter().enumerate() {
-        if out.cancelled || out.unreachable.is_some() { break }
-        if cancel.load(Ordering::SeqCst) { out.cancelled = true; break }
-        std::fs::create_dir_all(dir.join("field"))?;
-        let file = dir.join("field").join(format!("{}.png", entry.cid));
-        if file.exists() { out.had += 1; progress(done + n as u32 + 1, total); continue }
-        let mut last = (true, String::new());
-        let mut found = Err(());
-        for attempt in 0..TRIES {
-            if asked { std::thread::sleep(if attempt == 0 { pace } else { pace * 5 * attempt }) }
-            asked = true;
-            match fetcher.fetch_field(entry.passcode) {
-                Ok(Fetched::Missing) => { found = Ok(None); break }
-                Ok(Fetched::Jpeg(bytes)) => match field_from_png(&bytes) {
-                    Ok(rgba) => { found = Ok(Some(rgba)); break }
-                    Err(why) => last = (false, why),
-                },
-                Err(why) => last = (true, why),
-            }
-        }
-        match found {
-            Ok(Some(rgba)) => { lost = 0; write_png(&file, FIELD, &rgba)?; out.fields.push(entry.cid) }
-            Ok(None) => { lost = 0; out.failed.push((entry.cid, "the server has no field picture of it".into())) }
-            Err(()) => {
-                let (network, why) = last;
-                out.failed.push((entry.cid, why.clone()));
-                if network {
-                    lost += 1;
-                    if lost >= GIVE_UP { out.unreachable = Some(why); progress(done + n as u32 + 1, total); break }
-                } else { lost = 0 }
-            }
-        }
-        progress(done + n as u32 + 1, total);
-    }
+    };
+    std::thread::scope(|scope| for fetcher in fetchers { scope.spawn(|| lane(fetcher)); });
+    let Shared { out, broken, .. } = shared.into_inner().unwrap_or_else(PoisonError::into_inner);
+    if let Some(e) = broken { return Err(e) }
     prepare(dir)?;
     Ok(out)
 }
@@ -264,6 +301,8 @@ pub fn download(dir: &Path, entries: &[Entry], field_entries: &[FieldEntry], fet
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    use std::slice::from_mut;
 
     /// A JPEG of a generated gradient with a red corner (never a card), `w` x `h`.
     fn gradient(w: u16, h: u16) -> Vec<u8> {
@@ -301,7 +340,7 @@ mod tests {
         dir
     }
     fn run(dir: &Path, entries: &[Entry], fake: &mut Fake) -> Outcome {
-        download(dir, entries, &[], fake, Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap()
+        download(dir, entries, &[], from_mut(fake), Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap()
     }
     fn jpeg() -> Fetched { Fetched::Jpeg(jpeg_177x254()) }
 
@@ -404,7 +443,7 @@ mod tests {
         fake.pics.insert(102, Ok(Fetched::Jpeg(jpeg_square())));
         fake.pics.insert(104, Ok(jpeg()));
         let cancel = AtomicBool::new(false);
-        let out = download(&dir, &entries, &[], &mut fake, Duration::ZERO, &cancel, &mut |done, _| if done == 4 { cancel.store(true, Ordering::SeqCst) }).unwrap();
+        let out = download(&dir, &entries, &[], from_mut(&mut fake), Duration::ZERO, &cancel, &mut |done, _| if done == 4 { cancel.store(true, Ordering::SeqCst) }).unwrap();
         assert!(out.cancelled);
         assert_eq!(out.saved, vec![1, 4]);
         assert_eq!(out.failed.iter().map(|f| f.0).collect::<Vec<_>>(), vec![2, 3]);
@@ -428,7 +467,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("mini")).unwrap();
         std::fs::write(dir.join("mini/3.png"), b"the player's own").unwrap();
         let mut seen = vec![];
-        download(&dir, &entries, &[], &mut fake, Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {
+        download(&dir, &entries, &[], from_mut(&mut fake), Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {
             let play = prepare(&dir).unwrap();
             seen.push((play.faces.len(), play.made.len()));
         }).unwrap();
@@ -469,7 +508,7 @@ mod tests {
         let mut fake = Fake::default();
         fake.fields.insert(48179391, std::fs::read(&picture).unwrap());
         let entries = [FieldEntry { cid: 10327, passcode: 48179391 }, FieldEntry { cid: 3981, passcode: 110000100 }];
-        let out = download(&dir, &[], &entries, &mut fake, Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        let out = download(&dir, &[], &entries, from_mut(&mut fake), Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
         assert_eq!(out.fields, vec![10327]);
         assert_eq!(out.failed, vec![(3981, "the server has no field picture of it".to_string())]);
         let (w, h, field) = super::super::read_png(&dir.join("field/10327.png")).unwrap();
@@ -478,9 +517,53 @@ mod tests {
         assert_eq!(&field[field.len() - 4..], &[0, 0, 0, 255]);
         // A second run asks again only for the one still missing; a PNG that isn't one is refused.
         fake.asked.clear();
-        let again = download(&dir, &[], &entries, &mut fake, Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        let again = download(&dir, &[], &entries, from_mut(&mut fake), Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
         assert_eq!((again.had, fake.asked.clone()), (1, vec![110000100]));
         assert!(field_from_png(&jpeg_177x254()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Counts the requests going on at once, over every lane.
+    struct Slow<'a> { now: &'a AtomicUsize, most: &'a AtomicUsize, asked: &'a Mutex<Vec<u32>>, down: bool }
+    impl Fetcher for Slow<'_> {
+        fn fetch(&mut self, passcode: u32) -> Result<Fetched, String> {
+            self.most.fetch_max(self.now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            self.asked.lock().unwrap().push(passcode);
+            std::thread::sleep(Duration::from_millis(20));
+            self.now.fetch_sub(1, Ordering::SeqCst);
+            if self.down { Err("no connection".into()) } else { Ok(jpeg()) }
+        }
+        fn fetch_field(&mut self, passcode: u32) -> Result<Fetched, String> { self.fetch(passcode) }
+    }
+
+    #[test]
+    fn the_lanes_get_every_card_once_and_never_more_than_theirs_at_once() {
+        let dir = scratch("lanes");
+        let entries: Vec<Entry> = (1..=30).map(|i| Entry { cid: i, anime: 100 + i, official: 0 }).collect();
+        let (now, most, asked) = (AtomicUsize::new(0), AtomicUsize::new(0), Mutex::new(vec![]));
+        let mut lanes: Vec<Slow> = (0..LANES).map(|_| Slow { now: &now, most: &most, asked: &asked, down: false }).collect();
+        let mut said = vec![];
+        let out = download(&dir, &entries, &[], &mut lanes, Duration::ZERO, &AtomicBool::new(false), &mut |d, t| said.push((d, t))).unwrap();
+        assert_eq!(most.load(Ordering::SeqCst), LANES);
+        let mut each = asked.lock().unwrap().clone();
+        each.sort();
+        assert_eq!(each, (101..=130).collect::<Vec<_>>(), "each card asked for once");
+        assert_eq!(out.saved.iter().copied().collect::<BTreeSet<_>>(), (1..=30).collect());
+        assert_eq!(downloaded(&dir), (1..=30).collect(), "the list of the launcher's own faces misses none");
+        assert_eq!(said, (1..=30).map(|n| (n, 30)).collect::<Vec<_>>(), "the numbers only go up");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_lanes_stop_together_when_the_server_is_out_of_reach() {
+        let dir = scratch("lanes-down");
+        let entries: Vec<Entry> = (1..=40).map(|i| Entry { cid: i, anime: 100 + i, official: 0 }).collect();
+        let (now, most, asked) = (AtomicUsize::new(0), AtomicUsize::new(0), Mutex::new(vec![]));
+        let mut lanes: Vec<Slow> = (0..LANES).map(|_| Slow { now: &now, most: &most, asked: &asked, down: true }).collect();
+        let out = download(&dir, &entries, &[], &mut lanes, Duration::ZERO, &AtomicBool::new(false), &mut |_, _| {}).unwrap();
+        assert_eq!(out.unreachable.as_deref(), Some("no connection"));
+        let cards: BTreeSet<u32> = asked.lock().unwrap().iter().copied().collect();
+        assert!(cards.len() < 2 * LANES + GIVE_UP as usize, "no lane carries on: {cards:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

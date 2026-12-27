@@ -250,8 +250,8 @@ pub enum Message {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dialog { Offer }
 
-/// A pictures download in progress: cards done, all cards, the way to cancel it.
-pub type Run = (u32, u32, Arc<AtomicBool>);
+/// A pictures download in progress: cards done, all cards, the way to cancel it, the speed in bytes a second.
+pub type Run = (u32, u32, Arc<AtomicBool>, Option<u64>);
 
 /// How many cards still have no picture, when there are any (the switch offers the download only then).
 /// How many cards still lack a picture, as a sentence.
@@ -270,7 +270,7 @@ pub fn begin_download(ctx: &Ctx) -> (Run, Task<Message>) {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let cancel = Arc::new(AtomicBool::new(false));
     let dir = yo3_launcher::art::folder_in(&ctx.root);
-    let run = (0, pictures::count(&dir).1 as u32, cancel.clone());
+    let run = (0, pictures::count(&dir).1 as u32, cancel.clone(), None);
     pictures::start(dir, pictures::SERVER.into(), cancel, tx);
     let task = Task::run(iced::futures::stream::unfold(Some(rx), |rx| async move {
         let mut rx = rx?;
@@ -321,7 +321,7 @@ pub struct State {
     moved: Vec<String>,
     /// Card pictures the folder has, of the cards that have one to get (`None` until counted).
     pictures: Option<(usize, usize)>,
-    /// A download in progress: cards done, all cards, the way to cancel it.
+    /// A download in progress: cards done, all cards, the way to cancel it, the speed in bytes a second.
     getting: Option<Run>,
     /// What the last download left that the bar must keep saying: its words, when it stopped on a problem.
     art_problem: Option<String>,
@@ -843,7 +843,7 @@ impl State {
                 self.art_problem = None;
                 return task;
             }
-            Message::Pictures(pictures::Event::Progress(done, total)) => if let Some(run) = &mut self.getting { run.0 = done; run.1 = total },
+            Message::Pictures(pictures::Event::Progress(done, total, speed)) => if let Some(run) = &mut self.getting { (run.0, run.1, run.3) = (done, total, speed) },
             Message::Pictures(pictures::Event::Done(result)) => {
                 self.getting = None;
                 self.art_problem = None;
@@ -861,7 +861,7 @@ impl State {
                 }
                 return self.count_pictures(ctx);
             }
-            Message::CancelPictures => if let Some((_, _, cancel)) = &self.getting { pictures::stop(cancel) },
+            Message::CancelPictures => if let Some((_, _, cancel, _)) = &self.getting { pictures::stop(cancel) },
             Message::AutoPictures(on) => return self.update(Message::Change(Change::CardPictures(on)), ctx, playing),
             Message::AddPictures => {
                 let dir = yo3_launcher::art::folder_in(&ctx.root);
@@ -1034,7 +1034,7 @@ impl State {
         let Dialog::Offer = dialog;
         let body: Element<'_, Message> = column![
             text("Anime cards are on. To see their anime artwork, YO3 Revival can get the card pictures now.").size(15).color(color::INK),
-            text(format!("The download is {} from ProjectIgnis' picture server, one card at a time, and goes on in the background. {} \
+            text(format!("The download is {} from ProjectIgnis' picture server and goes on in the background. {} \
                 A card without a picture keeps the game's artwork. To get them automatically from now on, turn on Card pictures in Settings, Game.",
                 pictures::SIZE_NOTE, missing_words(have, total))).size(14).color(color::INK_SOFT),
             Space::new().height(Fill),
@@ -1094,11 +1094,11 @@ impl State {
     /// read or written, what the last download stopped on, or how many pictures there are.
     pub(crate) fn pictures_bar(&self) -> (Bar, String) {
         let (have, total) = self.pictures.unwrap_or((0, 0));
-        if let Some((done, all, cancel)) = &self.getting {
+        if let Some((done, all, cancel, speed)) = &self.getting {
             return match (cancel.load(std::sync::atomic::Ordering::SeqCst), *done) {
                 (true, _) => (Bar::Starting, "Stopping…".into()),
                 (false, 0) => (Bar::Starting, "Starting…".into()),
-                _ => (Bar::of(*done, *all), format!("{done} of {all}")),
+                _ => (Bar::of(*done, *all), pictures::progress_words(*done, *all, *speed)),
             }
         }
         if let Some(busy) = self.art_busy { return (Bar::Starting, busy.to_owned()) }
@@ -1270,7 +1270,7 @@ mod tests {
         state.section = Section::Game;
         assert!(!state.recounts_on(Section::Game), "staying there is no reason to count");
         state.section = Section::About;
-        state.getting = Some((3, 418, Arc::new(AtomicBool::new(false))));
+        state.getting = Some((3, 418, Arc::new(AtomicBool::new(false)), None));
         assert!(!state.recounts_on(Section::Game), "a running download keeps its own count");
     }
 
@@ -1282,15 +1282,15 @@ mod tests {
         let _ = state.update(Message::PicturesCounted((12, 418)), &mut ctx, false);
         assert_eq!(state.pictures, Some((12, 418)));
         // A download in progress shows its count; a refused second click starts nothing.
-        state.getting = Some((0, 418, Arc::new(AtomicBool::new(false))));
-        let _ = state.update(Message::Pictures(pictures::Event::Progress(40, 418)), &mut ctx, false);
+        state.getting = Some((0, 418, Arc::new(AtomicBool::new(false)), None));
+        let _ = state.update(Message::Pictures(pictures::Event::Progress(40, 418, None)), &mut ctx, false);
         assert_eq!(state.getting.as_ref().map(|g| (g.0, g.1)), Some((40, 418)));
         let _ = state.update(Message::CancelPictures, &mut ctx, false);
         assert!(state.getting.as_ref().unwrap().2.load(std::sync::atomic::Ordering::SeqCst), "Cancel stops the run at its next card");
         let ended = |playing: bool, out: Outcome| {
             let mut ctx = self::tests::ctx();
             let mut state = State::new(&ctx, Section::Game);
-            state.getting = Some((1, 2, Arc::new(AtomicBool::new(false))));
+            state.getting = Some((1, 2, Arc::new(AtomicBool::new(false)), None));
             let _ = state.update(Message::Pictures(pictures::Event::Done(Ok(out))), &mut ctx, playing);
             assert!(state.getting.is_none());
             state.note.unwrap()
@@ -1330,9 +1330,9 @@ mod tests {
         state.pictures = Some((12, 418));
         assert_eq!(state.pictures_bar(), (Bar::Fraction(12.0 / 418.0), "12 of 418 pictures ready".to_owned()));
         let cancel = Arc::new(AtomicBool::new(false));
-        state.getting = Some((0, 418, cancel.clone()));
+        state.getting = Some((0, 418, cancel.clone(), None));
         assert_eq!(state.pictures_bar(), (Bar::Starting, "Starting…".to_owned()));
-        state.getting = Some((209, 418, cancel.clone()));
+        state.getting = Some((209, 418, cancel.clone(), None));
         assert_eq!(state.pictures_bar(), (Bar::Fraction(0.5), "209 of 418".to_owned()));
         cancel.store(true, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(state.pictures_bar().1, "Stopping…");
@@ -1494,7 +1494,7 @@ mod tests {
         // A download under way, or Download automatically on: no question, the pictures come anyway.
         let mut running = State::new(&ctx, Section::Singleplayer);
         running.pictures = Some((167, 418));
-        running.getting = Some((3, 418, Arc::new(AtomicBool::new(false))));
+        running.getting = Some((3, 418, Arc::new(AtomicBool::new(false)), None));
         turn_on(&mut running, &mut ctx);
         assert_eq!((running.cards.map(|c| c.anime_effects), running.dialog.clone()), (Some(true), None));
         ctx.settings.card_pictures = true;
@@ -1552,17 +1552,17 @@ mod tests {
         state.dialog = Some(Dialog::Offer);
         // A download under way: closing the offer (or Escape) leaves it running, with no dialog of its own.
         let cancel = Arc::new(AtomicBool::new(false));
-        state.getting = Some((0, 418, cancel.clone()));
+        state.getting = Some((0, 418, cancel.clone(), None));
         let _ = state.update(Message::PicturesDialogClose, &mut ctx, false);
         assert!(!cancel.load(std::sync::atomic::Ordering::SeqCst) && state.dialog.is_none(), "closing the offer never stops it");
-        let _ = state.update(Message::Pictures(pictures::Event::Progress(100, 418)), &mut ctx, false);
-        assert_eq!(state.pictures_bar().1, "100 of 418");
+        let _ = state.update(Message::Pictures(pictures::Event::Progress(100, 418, Some(85_000))), &mut ctx, false);
+        assert_eq!(state.pictures_bar().1, "100 of 418 (at 85 KB/s)");
         // Settings closes: the window keeps the run, and a new Settings shows it again where it got to.
         let run = state.take_pictures();
         assert!(state.getting.is_none() && run.as_ref().is_some_and(|r| (r.0, r.1) == (100, 418)));
         let mut again = State::new(&ctx, Section::Singleplayer);
         again.resume_pictures(run);
-        assert_eq!(again.pictures_bar().1, "100 of 418");
+        assert_eq!(again.pictures_bar().1, "100 of 418 (at 85 KB/s)");
         again.resume_pictures(None);
         assert!(again.getting.is_some(), "nothing to resume keeps what is there");
         // It ends in a toast (the note), never a dialog.

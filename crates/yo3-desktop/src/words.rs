@@ -8,7 +8,7 @@ pub fn technical(text: &str) -> Option<&'static str> {
     if text.as_bytes().windows(3).any(|w| w[0] == b'-' && w[1] == b'-' && w[2].is_ascii_alphanumeric()) { return Some("a flag name") }
     for token in text.split_whitespace() {
         let token = token.trim_matches(|c: char| matches!(c, '(' | ')' | '"' | '\'' | ',' | '.' | ';' | '`' | '«' | '»'));
-        if token.contains("://") { continue }
+        if token.contains("://") || matches!(token, "KB/s" | "MB/s") { continue } // an address, a speed
         if (token.contains('/') || token.contains('\\')) && token.chars().any(char::is_alphabetic) { return Some("a path") }
         if token.len() > 2 && token.as_bytes()[1] == b':' && token.as_bytes()[0].is_ascii_alphabetic() && matches!(token.as_bytes()[2], b'\\' | b'/') { return Some("a path") }
     }

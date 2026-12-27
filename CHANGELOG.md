@@ -17,6 +17,8 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 - Settings → Singleplayer → Card pool says what **Game's era** and **Legacy** really hold: the Duel Monsters, GX and 5D's decks with
   their newer support, not only cards printed back then.
+- **Card pictures** download three at a time, so a first download takes about a third of the time, and the bar shows the speed. The
+  launcher also says its real size now: about 200 MB, not 16.
 
 ## v0.1.80 (2026-12-27)
 

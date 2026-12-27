@@ -3,8 +3,8 @@
 //! `yo3_launcher::art` (`get`, `pack`); this is the HTTPS asker, the thread the download runs on and the sentences.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 use yo3_launcher::art::get::{self, Fetched, Fetcher, Outcome};
 use yo3_launcher::art::pack;
 
@@ -15,19 +15,22 @@ const FIELDS: &str = concat!("field", "/");
 /// Said to the server: only that this is a program, nothing about the player.
 const AGENT: &str = "YO3-Revival-Pictures";
 
-/// Asks the picture server over HTTPS, one request at a time, with timeouts. Not made on an async thread: it runs its own
+/// Asks the picture server over HTTPS, one request at a time (a download has [`get::LANES`] of these), with timeouts. Not made on an async thread: it runs its own
 /// small runtime.
-pub struct HttpFetcher { base: String, client: reqwest::Client, runtime: tokio::runtime::Runtime }
+pub struct HttpFetcher { base: String, client: reqwest::Client, runtime: tokio::runtime::Runtime, received: Arc<AtomicU64> }
 
 impl HttpFetcher {
     pub fn new(base: &str) -> anyhow::Result<Self> {
         let client = crate::github_http::builder().https_only(base.starts_with("https://")).user_agent(AGENT).connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30)).redirect(reqwest::redirect::Policy::limited(3)).build()?;
-        Ok(Self { base: base.to_owned(), client, runtime: tokio::runtime::Builder::new_current_thread().enable_all().build()? })
+        Ok(Self { base: base.to_owned(), client, runtime: tokio::runtime::Builder::new_current_thread().enable_all().build()?, received: Arc::default() })
     }
 }
 
 impl HttpFetcher {
+    /// The bytes it receives are added to `received`, for the download's speed.
+    fn counting(self, received: &Arc<AtomicU64>) -> Self { Self { received: received.clone(), ..self } }
+
     /// `name` under the server's folder: the picture's bytes, `Missing` on a 404.
     fn get(&mut self, name: &str) -> Result<Fetched, String> {
         let url = format!("{}{name}", self.base);
@@ -38,6 +41,7 @@ impl HttpFetcher {
             let mut bytes = Vec::new();
             while let Some(chunk) = response.chunk().await.map_err(|e| e.without_url().to_string())? {
                 bytes.extend_from_slice(&chunk);
+                self.received.fetch_add(chunk.len() as u64, Ordering::Relaxed);
                 if bytes.len() > get::MAX_BYTES { return Err("the picture is too large".into()) }
             }
             Ok(Fetched::Jpeg(bytes))
@@ -51,9 +55,9 @@ impl Fetcher for HttpFetcher {
     fn fetch_field(&mut self, passcode: u32) -> Result<Fetched, String> { self.get(&format!("{FIELDS}{passcode}.png")) }
 }
 
-/// What the download thread reports.
+/// What the download thread reports: the cards done, of how many, and the speed in bytes a second once it is known.
 #[derive(Clone, Debug)]
-pub enum Event { Progress(u32, u32), Done(Result<Outcome, String>) }
+pub enum Event { Progress(u32, u32, Option<u64>), Done(Result<Outcome, String>) }
 
 /// How often the download's numbers are said: each redraws the whole window, and one per picture kept a third of a
 /// processor busy beside the game on a small PC (2026-12-25, thousands of pictures after a first setup).
@@ -69,14 +73,44 @@ impl Paced {
     }
 }
 
+/// The download's speed over its last [`SPEED_OVER`]: a single second's jumps with each picture's size.
+const SPEED_OVER: Duration = Duration::from_secs(5);
+struct Speed(std::collections::VecDeque<(Instant, u64)>);
+impl Speed {
+    fn new(start: Instant) -> Self { Self([(start, 0)].into()) }
+    /// Bytes a second, with `received` bytes in all by `now`; None while nothing came or it is too early to say.
+    fn at(&mut self, now: Instant, received: u64) -> Option<u64> {
+        self.0.push_back((now, received));
+        while self.0.len() > 2 && now.saturating_duration_since(self.0[1].0) >= SPEED_OVER { self.0.pop_front(); }
+        let (since, before) = self.0[0];
+        let took = now.saturating_duration_since(since).as_secs_f64();
+        (took >= 0.5 && received > before).then(|| ((received - before) as f64 / took) as u64)
+    }
+}
+
+/// "85 KB/s", "1.2 MB/s".
+fn speed_words(speed: u64) -> String {
+    match speed { 0..1_000_000 => format!("{} KB/s", (speed / 1000).max(1)), _ => format!("{:.1} MB/s", speed as f64 / 1e6) }
+}
+
+/// The bar's words during a download: "1000 of 4626 (at 85 KB/s)", without the speed until it is known.
+pub fn progress_words(done: u32, total: u32, speed: Option<u64>) -> String {
+    format!("{done} of {total}{}", speed.map(|s| format!(" (at {})", speed_words(s))).unwrap_or_default())
+}
+
 /// Starts the download on a thread of its own (the player clicked): `events` gets the progress, then the end. Setting `cancel`
 /// stops it at the next card.
 pub fn start(dir: PathBuf, base: String, cancel: Arc<AtomicBool>, events: tokio::sync::mpsc::UnboundedSender<Event>) {
     std::thread::spawn(move || {
-        let result = HttpFetcher::new(&base).map_err(|e| format!("{e:#}")).and_then(|mut fetcher| {
+        let received = Arc::new(AtomicU64::new(0));
+        let result = (0..get::LANES).map(|_| Ok(HttpFetcher::new(&base)?.counting(&received))).collect::<anyhow::Result<Vec<_>>>().map_err(|e| format!("{e:#}")).and_then(|mut fetchers| {
             let mut paced = Paced::default();
-            let mut progress = |done, total| if paced.due(std::time::Instant::now(), done == total) { let _ = events.send(Event::Progress(done, total)); };
-            get::download(&dir, &get::list(), &get::fields(), &mut fetcher, get::PACE, &cancel, &mut progress).map_err(|e| e.to_string())
+            let mut speed = Speed::new(Instant::now());
+            let mut progress = |done, total| {
+                let now = Instant::now();
+                if paced.due(now, done == total) { let _ = events.send(Event::Progress(done, total, speed.at(now, received.load(Ordering::Relaxed)))); }
+            };
+            get::download(&dir, &get::list(), &get::fields(), &mut fetchers, get::PACE, &cancel, &mut progress).map_err(|e| e.to_string())
         });
         let _ = events.send(Event::Done(result));
     });
@@ -165,6 +199,31 @@ mod tests {
     }
 
     #[test]
+    fn the_speed_is_the_last_seconds_and_reads_as_kb_or_mb() {
+        let start = Instant::now();
+        let at = |s: u64| start + Duration::from_secs(s);
+        let mut speed = Speed::new(start);
+        assert_eq!(speed.at(start, 9_000), None, "too early to say");
+        assert_eq!(speed.at(at(1), 100_000), Some(100_000));
+        for s in 2..=10 { speed.at(at(s), 100_000 * s); }
+        assert_eq!(speed.at(at(11), 1_600_000), Some(200_000), "over the last five seconds, not since the start");
+        assert_eq!(Speed::new(start).at(at(3), 0), None, "pictures that were there already have no speed");
+        assert_eq!(progress_words(1000, 4626, Some(85_400)), "1000 of 4626 (at 85 KB/s)");
+        assert_eq!(progress_words(1000, 4626, Some(1_240_000)), "1000 of 4626 (at 1.2 MB/s)");
+        assert_eq!(progress_words(1000, 4626, Some(12)), "1000 of 4626 (at 1 KB/s)");
+        assert_eq!(progress_words(1000, 4626, None), "1000 of 4626");
+        assert_eq!(technical(&progress_words(1000, 4626, Some(85_400))), None);
+    }
+
+    #[test]
+    fn the_fetchers_count_what_they_receive_together() {
+        let (base, _) = serve();
+        let received = Arc::new(AtomicU64::new(0));
+        for _ in 0..2 { HttpFetcher::new(&base).unwrap().counting(&received).fetch(2).unwrap(); }
+        assert_eq!(received.load(Ordering::Relaxed), 10);
+    }
+
+    #[test]
     fn the_fetcher_tells_a_picture_from_a_404_and_an_error_and_says_nothing_about_the_player() {
         let (base, seen) = serve();
         let mut fetcher = HttpFetcher::new(&base).unwrap();
@@ -200,8 +259,8 @@ mod tests {
     fn live_three_cards() {
         let dir = PathBuf::from(std::env::var("YO3_LIVE_PICTURES").expect("a scratch folder"));
         let entries: Vec<_> = get::list().into_iter().filter(|e| [4021, 8035, 4998].contains(&e.cid)).collect();
-        let mut fetcher = HttpFetcher::new(SERVER).unwrap();
-        let out = get::download(&dir, &entries, &[], &mut fetcher, get::PACE, &AtomicBool::new(false), &mut |d, t| eprintln!("{d}/{t}")).unwrap();
+        let mut fetchers: Vec<_> = (0..get::LANES).map(|_| HttpFetcher::new(SERVER).unwrap()).collect();
+        let out = get::download(&dir, &entries, &[], &mut fetchers, get::PACE, &AtomicBool::new(false), &mut |d, t| eprintln!("{d}/{t}")).unwrap();
         eprintln!("{out:?}");
         assert_eq!(out.saved.len(), 3, "{out:?}");
     }

@@ -655,7 +655,7 @@ impl App {
             // The download's messages while Settings is closed: its bar's numbers, then its end as a toast.
             settings::Message::Pictures(event) if self.settings.is_none() => {
                 match event {
-                    yo3_desktop::pictures::Event::Progress(done, total) => if let Some(run) = &mut self.pictures { run.0 = done; run.1 = total },
+                    yo3_desktop::pictures::Event::Progress(done, total, speed) => if let Some(run) = &mut self.pictures { (run.0, run.1, run.3) = (done, total, speed) },
                     yo3_desktop::pictures::Event::Done(result) => {
                         self.pictures = None;
                         match result {
@@ -818,7 +818,7 @@ impl App {
                 .push(yo3_skin::link(update_line(offered, self.updater.ready().is_some(), self.updater.downloading()), Message::Home(home::Message::WhatsNew), true));
         }
         // A card pictures download running while Settings is closed: its progress, which opens Settings → Game's bar.
-        if let Some((done, total, _)) = self.pictures.as_ref().filter(|_| self.settings.is_none()) {
+        if let Some((done, total, ..)) = self.pictures.as_ref().filter(|_| self.settings.is_none()) {
             let words = if *done == 0 { "Card pictures: starting…".to_owned() } else { format!("Card pictures · {done} of {total}") };
             middle = middle.push(container(Space::new().width(8).height(8)).style(|_| dot(color::PLAY_TOP)))
                 .push(yo3_skin::hint(yo3_skin::link(words, Message::ShowPictures, true), "Downloading from ProjectIgnis: open Card pictures"));

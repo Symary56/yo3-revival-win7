@@ -269,7 +269,7 @@ press **I saved it**), then Settings. In a text box the first Escape only leaves
 
 Settings → Game → **Card pictures** (v0.1.17 (2026-11-22); before, **Anime pictures** under the anime switch in Settings →
 Singleplayer) holds the pictures of the anime cards and of the [cards the game never had](anime-cards.md#artwork) (Shooting
-Quasar Dragon, Divine Serpent Geh and the others your host gives): about 16 MB from ProjectIgnis' picture server. The game's own cards keep their artwork.
+Quasar Dragon, Divine Serpent Geh and the others your host gives): about 200 MB from ProjectIgnis' picture server. The game's own cards keep their artwork.
 With them come the duel field pictures of the added Field Spells (The Seal of Orichalcos, Advanced Dark, Toon Kingdom...),
 EDOPro's: the board shows one while its Field Spell is face up. Until it is downloaded, that Field Spell leaves the plain board.
 
@@ -279,7 +279,8 @@ EDOPro's: the board shows one while its Field Spell is face up. Until it is down
   Setup's last step has the same tick (**Download card pictures**), ticked: untick it to download nothing. Off (the
   setting of a launcher set up before), nothing downloads unless you press **Get pictures**.
 - The bar counts the pictures you have ("N of M pictures ready"). **Get pictures** beside it (**Get the rest** once you have some)
-  downloads the missing ones, with **Cancel**; each picture is tried three times before it counts as not fetched. The
+  downloads the missing ones, with **Cancel**: the bar then shows how far it is and its speed ("1000 of 4626 (at 85 KB/s)"). Three pictures come at a
+  time, and each is tried three times before it counts as not fetched. The
   download goes on while you use the rest of the launcher: the footer then shows **Card pictures · N of M**, which opens
   this group, and it ends in a toast.
 - The upload button after it adds a zip of pictures, and the disk button saves one (rest the pointer on them for their names).
@@ -338,7 +339,7 @@ start; with the game open, **RESTART THE GAME** appears on the main screen.
 
 Bringing anime cards into play (an Episodes group or Anime Effects, by a switch or a preset, when none was on) while
 some pictures are missing opens a dialog: what is about to be
-downloaded (about 16 MB from ProjectIgnis' picture server, how many of the cards still have no picture, that a card
+downloaded (about 200 MB from ProjectIgnis' picture server, how many of the cards still have no picture, that a card
 without one keeps the game's artwork), **Get pictures** (the dialog closes and the bar under the switch shows the
 download; the result is a toast) or **Not now**. The switch stays on whatever you choose, and
 [Card pictures](#card-pictures) downloads later. A server you join never shows these switches: its host decides.
