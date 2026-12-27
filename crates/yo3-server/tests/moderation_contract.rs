@@ -93,7 +93,7 @@ fn the_information_list_carries_the_countdown_before_maintenance() {
     live.set("maintenance-at", &(now + 600).to_string()).unwrap();
     live.set("maintenance-message", "Back at 10:00").unwrap();
     let soon = lang(yo3_server::front::information(&live.now(), false, now));
-    let notice = &soon.items[0];
+    let notice = soon.items.last().expect("the notice"); // the game draws the last one at the top
     assert_eq!(notice.get("lefttime"), Some(&Value::U32(600)));
     assert_eq!(notice.get("maintenance"), Some(&Value::text("Back at 10:00")));
     assert_eq!((notice.get("title"), notice.get("body")), (Some(&Value::text("Maintenance")), Some(&Value::text("Back at 10:00"))));

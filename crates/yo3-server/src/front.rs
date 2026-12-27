@@ -833,19 +833,20 @@ pub struct World {
 pub fn information(settings: &crate::settings::Settings, engine_problem: bool, now: i64) -> Message {
     let shown = jst_now().format("%Y-%m-%d %H:%M:%S").to_string();
     let unavailable = engine_problem.then(|| (DUELS_UNAVAILABLE.0.to_string(), DUELS_UNAVAILABLE.1.to_string()));
-    // The news is Markdown for the launcher's panel; the game's list shows its words (yo3_tunnel::news::plain).
-    let entries = settings.news.clone().into_iter().chain(unavailable).map(|(title, body)| {
+    // The news is Markdown for the launcher's panel; the game's list shows its words (yo3_tunnel::news::plain). It draws
+    // the last entry it is given at the top (live), so they go in reverse: maintenance on top, then as the launcher has them.
+    let entries = settings.news.clone().into_iter().rev().chain(unavailable).map(|(title, body)| {
         let (title, body) = (yo3_tunnel::news::plain(&title), yo3_tunnel::news::plain(&body));
         Message::record().with("starttime", Value::text(&shown)).with("title", Value::text(&title)).with("body", Value::text(&body))
     });
-    let mut lang = Message::record().with("lang", Value::text("1"));
+    let mut lang = entries.fold(Message::record().with("lang", Value::text("1")), Message::item);
     if let Some(left) = settings.maintenance_in(now) {
         let message = if settings.maintenance_message.trim().is_empty() { "Maintenance" } else { settings.maintenance_message.as_str() };
         lang = lang.item(Message::record().with("starttime", Value::text(&shown)).with("title", Value::text("Maintenance"))
             .with("body", Value::text(message)).with("lefttime", Value::U32(left.min(i64::from(u32::MAX)) as u32))
             .with("maintenance", Value::text(message)));
     }
-    Message::reply(0x21FC).item(entries.fold(lang, Message::item))
+    Message::reply(0x21FC).item(lang)
 }
 
 /// A line from the server in one player's chat window (a 0x2455 push from no one, as title awards are announced).

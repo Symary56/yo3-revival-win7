@@ -288,7 +288,8 @@ fn the_news_setting_reaches_the_next_request() {
     };
     assert_eq!(titles(&mut s), ["Welcome back to Yu-Gi-Oh! ONLINE"]);
     world.settings.set("news", r#"[{"title": "Maintenance", "body": "Sunday at 10:00"}, {"title": "Season 16", "body": "The new banlist"}]"#).unwrap();
-    assert_eq!(titles(&mut s), ["Maintenance", "Season 16"]);
+    // The game's list draws the last entry it is given at the top (live), so the first entry goes last.
+    assert_eq!(titles(&mut s), ["Season 16", "Maintenance"]);
 }
 
 #[test]
