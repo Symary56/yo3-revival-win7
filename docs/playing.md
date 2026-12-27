@@ -76,7 +76,7 @@ button makes the game ask anyway, holding the right one skips.
 
 When the game asks, every card you can activate lights up where it is: in your hand, on the field, or the Graveyard or
 banished pile it is in. **Click a lit card to activate it, or right-click to pass**; a line at the top says what you would
-be chaining to. If one card in your Graveyard can be used, it shows on top of the pile; if several can, clicking the pile
+be chaining to, and under it what each lit card would do ("Shooting Star Dragon: Negate attack"), when its effect has a name. If one card in your Graveyard can be used, it shows on top of the pile; if several can, clicking the pile
 lists just those. You can open any other pile while you decide.
 
 When a list of cards does open, each card has its place written over it (**Hand**, **Deck**, **Graveyard**…), with the cards
@@ -411,8 +411,9 @@ The field, Graveyard and Life Points are the team's, and you can point at your t
 the **Partner** tab reaches your partner only, the **Opponent** tab both opponents.
 
 - Someone who leaves or loses their connection is played by the computer to the end. A team with nobody left loses.
-- To surrender, both partners have to: one clicks their Deck and chooses Surrender on their turn, and the other does the same
-  on theirs. With a computer partner, or one who left, yours alone is enough.
+- To surrender, both partners have to agree: one clicks their Deck and chooses Surrender on their turn, and the other's game
+  asks **Yes** or **No**. The duel goes on until they answer, and after a No. With a computer partner, or one who left,
+  yours alone is enough.
 - The clocks are the team's; the total time is twice a normal duel's. If one of you runs out, the team loses.
 - Someone who signs out before the duel opens, or whose game never gets there, is replaced by the computer too.
 - It gives a duel's BP (not when accounts played from one place face each other) but no win or loss, title or ranking.

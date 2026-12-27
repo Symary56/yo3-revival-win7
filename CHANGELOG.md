@@ -19,6 +19,14 @@ Older entries describe their release at the time. For current setup, use the [RE
   their newer support, not only cards printed back then.
 - **Card pictures** download three at a time, so a first download takes about a third of the time, and the bar shows the speed. The
   launcher also says its real size now: about 200 MB, not 16.
+- **The Seal of Orichalcos** survives one attempt to destroy it each turn, whatever it is. Your opponent activating another Field
+  Spell counts as one: both Field Spells then stay and work. A second attempt that turn destroys it. Its card text says so.
+- **Spell Books from the Pot** can be activated while your opponent can't draw (Orichalcos Gigas): whoever can draw does.
+- When the game asks whether to activate a card, the window at the top says **what each lit card would do** before you click, such as
+  "Shooting Star Dragon: Negate attack".
+- In a tag duel, when your partner wants to **surrender**, your game asks you Yes or No instead of only saying it in the chat.
+- The tag duel's deck list shows a deck that can't be used, in red with the reason ("The Main Deck has 39 cards"), instead of hiding it.
+- When a Field Spell leaves and the other player's is still face-up, the field shows that one instead of the plain board.
 
 ## v0.1.80 (2026-12-27)
 

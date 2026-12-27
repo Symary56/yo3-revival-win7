@@ -1183,8 +1183,8 @@ at `+0x1000d4` (head `+0x1000f0`, size `+0x1000f4`; nodes: left `+0`, parent `+4
 `players/<pname>/decks/*.y3d` (one entry per deck id). A deck (`0xC0` bytes, vtable `0x794BEC`) has its `deck_name` in
 its map (`+0x68`) and its rows in three `std::vector<ushort>` (begin `+0xC`, end `+0x10` of the parts at `+0x6c` main,
 `+0x84` side, `+0x9c` extra). `YO3TagMyDecks` reads it on the game thread when the team screen asks, never keeping the
-pointers (the store is rebuilt when decks change), and lists the decks of 40 to 60 main and at most 15 extra and side
-cards. Select Deck (`0x44B540`, its list built by `0x44CCD0` in the map's order, without the decks the game can't duel
+pointers (the store is rebuilt when decks change), and lists every deck, one whose sizes no duel takes (the game's check, `0x51AC50`) with a
+`bad|WHY` line: the team screen shows it in red, says why in the help bar and doesn't take it. Select Deck (`0x44B540`, its list built by `0x44CCD0` in the map's order, without the decks the game can't duel
 with) starts on `deckInfo`'s `cursor_deck_name`, row 0 if no deck has that name; it calls the movie's `HolderUpDate`,
 and its OK is the movie's `outproc(false)`, which calls `HolderOk` (that writes `cursor_deck_name` itself).
 

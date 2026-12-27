@@ -3022,7 +3022,10 @@ reads three): only the client knows the player's option and mouse buttons. The c
 command first and asks the game's own check (`0x4C5560`, given the level). Hidden: the game goes on and its dialog answers
 No. Shown: no dialog is made, and the game's answer sender (`0x521A70`) sends `DLGResult 2`. The server then lights each card
 that can be activated (Confirm, command 4 mode 4), a pile's on the pile, under the Ritual banner (kind 14, no stars, its
-count one past them so it never closes itself, `0x4C6D00`), which names the card chained to and says how to pass. A click
+count one past them so it never closes itself, `0x4C6D00`), which names the card chained to and says how to pass. Lines after
+those two, in the same server text, name each lit card's effect where it has a text ("Shooting Star Dragon: Negate attack", at
+most four; `chain_effects`): the DLL's `flash/chain-banner` moves them into the star box's place, cut to their height (live,
+2026-12-27). A click
 activates; the field's right-click (other flag 6, `duelRequestName 5`) passes; every other pile can be looked through. The
 only usable card of a Graveyard is put on top of it (as a lone pick is, above); of several, and for a Deck or Extra Deck
 card, the click lists the usable ones; a card with two effects asks which by their texts. The banner closes with `0x2B`. A
@@ -3251,8 +3254,10 @@ reused:
 - *Leaving*: the duel connection closing hands that seat to the duel bot. A team with nobody left loses (reason 14).
   Someone who never comes is replaced after `NO_SHOW` (90 s), or 10 s if they signed out; a game that arrives after that
   gets its duel's end at once and goes back to the map. If all the people are gone before it begins, the duel is off.
-- *Surrender* (the Deck's menu, on one's own turn) waits for a partner who is still there to surrender too: the prompt
-  comes again and both are told in the chat.
+- *Surrender* (the Deck's menu, on one's own turn) waits for a partner who is still there to agree: the prompt
+  comes again, and the partner's game gets a Yes/No dialog of its own (`0x36` kind 2, a server text) while the engine waits
+  on the other. Their next `DLGResult` answers it (`Table::surrender_too`), never the engine: the client plays what comes
+  meanwhile once the dialog closes (live, 2026-12-27). Yes ends the duel, No is told in the chat and allows asking again.
 - *Clocks*: a team's, as a duelist's in a duel of two; a time-out (reason 11) loses for both partners.
 - *Chat*: type 5 (Partner tab) goes to the partner, type 4 (Opponent tab) to both opponents.
 - *The end*: `0x2009` with every `*_add` at 0 (`front::duel_over_uncounted`), as nothing is written to records; BP by `shop::duel_bp`.
