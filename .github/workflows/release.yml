@@ -113,14 +113,6 @@ jobs:
           python3 tools/check.py py
       - name: Documentation links and images
         run: python3 tools/check.py docs
-      - name: Bundles (the release build every later step reuses)
-        run: tools/release/release.sh
-      - name: Tests, once, in the release build, against the rules engine the bundles ship (only the card scripts it can load)
-        run: |
-          rm -rf dist/engine-check && mkdir -p dist/engine-check
-          tar -xzf "dist/yo3-revival-desktop-$VERSION-linux-x86_64.tar.gz" -C dist/engine-check
-          # every added card's smoke test too (a debug or local run plays a tenth a day)
-          YO3_SMOKE=all tools/engine/test-shipped.sh dist/engine-check/yo3-revival-desktop --workspace --release
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -129,6 +121,14 @@ jobs:
       - name: Dashboard dependencies
         working-directory: dashboard
         run: npm ci
+      - name: Bundles (the release build every later step reuses)
+        run: tools/release/release.sh
+      - name: Tests, once, in the release build, against the rules engine the bundles ship (only the card scripts it can load)
+        run: |
+          rm -rf dist/engine-check && mkdir -p dist/engine-check
+          tar -xzf "dist/yo3-revival-desktop-$VERSION-linux-x86_64.tar.gz" -C dist/engine-check
+          # every added card's smoke test too (a debug or local run plays a tenth a day)
+          YO3_SMOKE=all tools/engine/test-shipped.sh dist/engine-check/yo3-revival-desktop --workspace --release
       - name: Dashboard generated API client drift
         working-directory: dashboard
         run: npm run api:check

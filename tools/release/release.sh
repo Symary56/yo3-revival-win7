@@ -3,7 +3,7 @@
 # Each edition is ready to
 # run with nothing to install: the server, the rules engine (yo3-engine: EDOPro's core built in), ProjectIgnis' card
 # scripts and card database, a launcher and the setup guide. No game files go in: the server reads the host's own game
-# install. The Windows build needs the x86_64-pc-windows-gnu target and mingw-w64. Building needs the network once: the
+# install. The Windows build needs the x86_64-pc-windows-gnu target and mingw-w64; the dashboard's pages need Node.js. Building needs the network once: the
 # engine's sources and data (engine/fetch.sh, when not fetched yet).
 case "${1:-}" in -h|--help) awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"; exit 0 ;; esac
 set -e
@@ -18,6 +18,8 @@ engine/fetch.sh
 cargo build --release -p yo3-server -p yo3-launcher -p yo3-desktop -p yo3-engine
 cargo build --release -p yo3-server -p yo3-launcher -p yo3-desktop -p yo3-engine --target x86_64-pc-windows-gnu
 tools/mod/build.sh
+# The dashboard's pages, which the server shows on your own PC (docs/dashboard.md): the same build the hosted image ships.
+(cd dashboard && { [ -f node_modules/.package-lock.json ] || npm ci; } && VITE_DASHBOARD_COMMIT="$(git rev-parse HEAD)" npm run build)
 
 # README, docs/ and screenshots/ as in the repository, without the developer documents (their links go to GitHub).
 docs_files() {
@@ -34,6 +36,7 @@ cp target/x86_64-pc-windows-gnu/release/yo3-launcher.exe "$out/yo3-launcher-wind
 cp target/release/yo3-engine "$out/"
 tools/engine/engine-files.sh "$out"
 docs_files "$out"
+cp -R dashboard/dist "$out/dashboard"
 chmod +x "$out/yo3-server" "$out/yo3-revival" "$out/yo3-launcher" "$out/yo3-engine"
 python3 tools/release/package-editions.py "$out" linux-x86_64 "$version" dist
 
@@ -47,4 +50,5 @@ cp target/x86_64-pc-windows-gnu/release/yo3-engine.exe "$out/"
 cp tools/mod/build/winmm.dll "$out/yo3-bootstrap.dll"
 tools/engine/engine-files.sh "$out"
 docs_files "$out"
+cp -R dashboard/dist "$out/dashboard"
 python3 tools/release/package-editions.py "$out" windows-x86_64 "$version" dist

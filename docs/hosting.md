@@ -170,6 +170,8 @@ the tunnel with Ctrl+C when you are done. On Windows the same `ssh` command work
 (Windows 10 and 11 have OpenSSH); PuTTY calls it Connection → SSH → Tunnels, source port 8080, destination
 `localhost:8080`.
 
+- **The newer dashboard, the same way:** add `dashboard_port = 7480` to `server.toml`, restart, and forward that port instead:
+  `ssh -N -L 7480:localhost:7480 …`, then open `http://localhost:7480/`. The bundle has its pages (unreleased).
 - **Port 8080 is busy on your PC:** forward another local port, `ssh -N -L 18080:localhost:8080 …`, and open
   `http://localhost:18080/panel/`.
 - **A server on your own PC** (a spare machine at home): no tunnel; open `http://localhost:8080/panel/` there.

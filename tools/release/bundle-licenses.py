@@ -53,6 +53,18 @@ for package in sorted((packages[p] for p in used), key=lambda p: (p["name"], p["
     license_name = (package.get("license") or "see upstream source").replace("|", "\\|")
     url = package.get("repository") or f"https://crates.io/crates/{package['name']}"
     rows.append(f"| [{package['name']}]({url}) | {package['version']} | {license_name} | {'`' + str(folder) + '/`' if notices else 'see upstream'} |")
+# The dashboard's pages hold their JavaScript packages: each one's notice, from the install the build used.
+pages = []
+if (out / "dashboard").is_dir():
+    listed = subprocess.run(["npm", "ls", "--omit=dev", "--all", "--parseable"], cwd="dashboard", capture_output=True, text=True, check=True).stdout
+    for folder in sorted({Path(line) for line in listed.splitlines() if "node_modules" in line}):
+        about = json.loads((folder / "package.json").read_text())
+        notices = [p for p in folder.iterdir() if p.is_file() and p.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE"))]
+        kept = Path("licenses/dashboard") / f"{about['name'].replace('/', '-')}-{about['version']}"
+        for notice in notices:
+            (out / kept).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(notice, out / kept / notice.name)
+        pages.append(f"| {about['name']} | {about['version']} | {about.get('license', 'see upstream source')} | {'`' + str(kept) + '/`' if notices else 'see upstream'} |")
 (out / "THIRD-PARTY.md").write_text(
     "# Third-party notices\n\nThis project's code is MIT licensed (LICENSE). Rust dependency notices are collected below.\n"
     "The rules engine (yo3-engine, AGPL-3.0-or-later: EDOPro's core is built into it) and its data are described in "
@@ -62,5 +74,7 @@ for package in sorted((packages[p] for p in used), key=lambda p: (p["name"], p["
     + ("The embedded Barlow and Barlow Condensed fonts (SIL OFL 1.1) and Iced's MIT notice are in "
        "[licenses/desktop/](licenses/desktop/). Sources: https://github.com/jpt/barlow , https://github.com/iced-rs/iced/tree/0.14.0 .\n\n"
        if edition == "desktop" else "") +
-    "| Crate | Version | License | Included notices |\n|---|---|---|---|\n" + "\n".join(rows) + "\n")
+    "| Crate | Version | License | Included notices |\n|---|---|---|---|\n" + "\n".join(rows) + "\n"
+    + ("\n## The dashboard's pages\n\nThe Barlow fonts (SIL OFL 1.1) and shadcn/ui (MIT) have their notices in `dashboard/fonts/` and `dashboard/licenses/`.\n\n"
+       "| Package | Version | License | Included notices |\n|---|---|---|---|\n" + "\n".join(pages) + "\n" if pages else ""))
 print(f"Collected Rust notices for {len(rows)} dependencies ({target}).")
