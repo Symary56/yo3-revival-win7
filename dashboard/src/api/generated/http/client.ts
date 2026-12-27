@@ -75,6 +75,7 @@ import type {
   GetAuditHistoryParams,
   GetCardImageHeaders,
   GetCardImageParams,
+  GetNewsHistoryParams,
   GetServerLogsParams,
   GiftChoices,
   GiftRequest,
@@ -104,8 +105,12 @@ import type {
   ModerateAccountHeaders,
   ModerationRequest,
   ModerationResponse,
+  NewsHistory,
+  NewsPreview,
+  NewsPreviewRequest,
   NpcList,
   OwnerPassRequest,
+  PreviewNewsHeaders,
   ProblemReport,
   ProblemReportList,
   ProviderRequest,
@@ -3039,6 +3044,176 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getModerateAccountMutationOptions(options), queryClient);
+    }
+
+export const getGetNewsHistoryUrl = (params?: GetNewsHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/panel/api/v1/news/history?${stringifiedParams}` : `/panel/api/v1/news/history`
+}
+
+export const getNewsHistory = async (params?: GetNewsHistoryParams, options?: Parameters<typeof apiFetch>[1]): Promise<NewsHistory> => {
+
+  return apiFetch<NewsHistory>(getGetNewsHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetNewsHistoryQueryKey = (params?: GetNewsHistoryParams,) => {
+    return [
+    `/panel/api/v1/news/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetNewsHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getNewsHistory>>, TError = ErrorType<ApiError>>(params?: GetNewsHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNewsHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetNewsHistoryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getNewsHistory>>> = ({ signal }) => getNewsHistory(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNewsHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetNewsHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getNewsHistory>>>
+export type GetNewsHistoryQueryError = ErrorType<ApiError>
+
+
+export function useGetNewsHistory<TData = Awaited<ReturnType<typeof getNewsHistory>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetNewsHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNewsHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNewsHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getNewsHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNewsHistory<TData = Awaited<ReturnType<typeof getNewsHistory>>, TError = ErrorType<ApiError>>(
+ params?: GetNewsHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNewsHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNewsHistory>>,
+          TError,
+          Awaited<ReturnType<typeof getNewsHistory>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNewsHistory<TData = Awaited<ReturnType<typeof getNewsHistory>>, TError = ErrorType<ApiError>>(
+ params?: GetNewsHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNewsHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetNewsHistory<TData = Awaited<ReturnType<typeof getNewsHistory>>, TError = ErrorType<ApiError>>(
+ params?: GetNewsHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getNewsHistory>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetNewsHistoryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPreviewNewsUrl = () => {
+
+
+
+
+  return `/panel/api/v1/news/preview`
+}
+
+export const previewNews = async (newsPreviewRequest: NewsPreviewRequest,
+    headers: PreviewNewsHeaders, options?: Parameters<typeof apiFetch>[1]): Promise<NewsPreview> => {
+
+  return apiFetch<NewsPreview>(getPreviewNewsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, headers, options?.headers),
+    body: JSON.stringify(newsPreviewRequest)
+  }
+);}
+
+
+
+
+
+export const getPreviewNewsMutationKey = () => ['previewNews'] as const;
+
+export const getPreviewNewsMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewNews>>, TError,PreviewNewsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewNews>>, TError,PreviewNewsMutationVariables, TContext> => {
+
+const mutationKey = getPreviewNewsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewNews>>, PreviewNewsMutationVariables> = (props) => {
+          const {data,headers} = props ?? {};
+
+          return  previewNews(data,headers,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewNewsMutationResult = NonNullable<Awaited<ReturnType<typeof previewNews>>>
+    export type PreviewNewsMutationBody = NewsPreviewRequest
+    export type PreviewNewsMutationError = ErrorType<ApiError>
+    export type PreviewNewsMutationVariables = {data: NewsPreviewRequest;headers: PreviewNewsHeaders}
+
+    export const usePreviewNews = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewNews>>, TError,PreviewNewsMutationVariables, TContext>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewNews>>,
+        TError,
+        PreviewNewsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewNewsMutationOptions(options), queryClient);
     }
 
 export const getListNpcsUrl = () => {

@@ -15,6 +15,7 @@ use crate::{api::{give_bp::GiveBpByIdRequest, Api, GiveBpResult, MutationError, 
 use crate::api::moderation::{ModerationRequest,ModerationResponse};
 use crate::api::deletion::{DeleteAccountRequest,DeleteAccountResponse};
 use crate::api::server::{StopRequest,StopResponse,ServerOverview};
+use crate::api::news::{NewsHistory, NewsHistoryQuery, NewsPreview, NewsPreviewRequest};
 use crate::api::observability::{AuditQuery,AuditPage,LogsQuery,LogPage};
 use crate::api::backups::{BackupList,CreateBackupRequest,CreateBackupResponse,DownloadBackupRequest};
 use crate::api::settings::{SettingsRequest, SettingsResult, SettingsList};
@@ -177,7 +178,7 @@ fn documented_routes() -> OpenApiRouter<Dashboard> {
         .routes(routes!(start_enrollment)).routes(routes!(confirm_enrollment)).routes(routes!(step_up)).routes(routes!(regenerate_recovery_codes))
         .routes(routes!(accounts)).routes(routes!(give_bp)).routes(routes!(list_bp_codes))
         .routes(routes!(create_bp_code)).routes(routes!(remove_bp_code)).routes(routes!(list_invites)).routes(routes!(create_invite))
-        .routes(routes!(get_account)).routes(routes!(edit_account)).routes(routes!(country_choices)).routes(routes!(issue_account_code)).routes(routes!(key_account)).routes(routes!(give_gift)).routes(routes!(gift_choices)).routes(routes!(card_image)).routes(routes!(moderate)).routes(routes!(delete_account)).routes(routes!(server_status)).routes(routes!(audit_history)).routes(routes!(server_logs)).routes(routes!(backups)).routes(routes!(create_backup)).routes(routes!(download_backup)).routes(routes!(stop_server)).routes(routes!(live_settings)).routes(routes!(change_settings).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(list_reports)).routes(routes!(handle_report)).routes(routes!(list_problem_reports)).routes(routes!(get_problem_report)).routes(routes!(banlist_choices)).routes(routes!(set_banlist)).routes(routes!(list_events)).routes(routes!(create_event)).routes(routes!(edit_event)).routes(routes!(cancel_event)).routes(routes!(list_championships)).routes(routes!(create_championship)).routes(routes!(edit_championship)).routes(routes!(cancel_championship))
+        .routes(routes!(get_account)).routes(routes!(edit_account)).routes(routes!(country_choices)).routes(routes!(issue_account_code)).routes(routes!(key_account)).routes(routes!(give_gift)).routes(routes!(gift_choices)).routes(routes!(card_image)).routes(routes!(moderate)).routes(routes!(delete_account)).routes(routes!(server_status)).routes(routes!(audit_history)).routes(routes!(news_history)).routes(routes!(preview_news).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(server_logs)).routes(routes!(backups)).routes(routes!(create_backup)).routes(routes!(download_backup)).routes(routes!(stop_server)).routes(routes!(live_settings)).routes(routes!(change_settings).layer(DefaultBodyLimit::max(256 * 1024))).routes(routes!(list_reports)).routes(routes!(handle_report)).routes(routes!(list_problem_reports)).routes(routes!(get_problem_report)).routes(routes!(banlist_choices)).routes(routes!(set_banlist)).routes(routes!(list_events)).routes(routes!(create_event)).routes(routes!(edit_event)).routes(routes!(cancel_event)).routes(routes!(list_championships)).routes(routes!(create_championship)).routes(routes!(edit_championship)).routes(routes!(cancel_championship))
         .routes(routes!(read_provider)).routes(routes!(change_provider)).routes(routes!(provider_models)).routes(routes!(test_provider)).routes(routes!(list_npcs))
 }
 
@@ -910,6 +911,31 @@ async fn audit_history(State(state): State<Dashboard>, Extension(viewer): Extens
     let Query(query)=query.map_err(|_|ApiError::new(ApiErrorCode::InvalidRequest,"Invalid history query parameters."))?;
     tokio::task::spawn_blocking(move||state.api.read_audit(&query,viewer.actor())).await
         .map_err(|_|ApiError::new(ApiErrorCode::InternalError,"The history could not be read."))?.map(Json).map_err(Into::into)
+}
+
+#[utoipa::path(get, path = "/panel/api/v1/news/history", operation_id = "getNewsHistory", tag = "News",
+    params(("limit" = Option<u32>, Query, minimum = 1, maximum = 100), ("before" = Option<String>, Query, min_length = 1, max_length = 19, pattern = "^[1-9][0-9]*$", description = "Decimal ID returned by next_before; never a JS number")),
+    security(("staffSession" = [])), responses((status = 200, description = "News and maintenance changes the audit log still holds, newest first", body = NewsHistory),
+        (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
+        (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError),
+        (status = 404, description = "No persistent audit log", body = ApiError), (status = 503, description = "The history could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
+async fn news_history(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, query: Result<Query<NewsHistoryQuery>, QueryRejection>) -> Result<Json<NewsHistory>, ApiError> {
+    let Query(query) = query.map_err(|_| ApiError::new(ApiErrorCode::InvalidRequest, "Invalid history query parameters."))?;
+    tokio::task::spawn_blocking(move || state.api.news_history(&query, viewer.actor())).await
+        .map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The history could not be read."))?.map(Json).map_err(Into::into)
+}
+
+#[utoipa::path(post, path = "/panel/api/v1/news/preview", operation_id = "previewNews", tag = "News",
+    security(("staffSession" = [], "csrfToken" = [])), request_body = NewsPreviewRequest,
+    params(("Idempotency-Key" = String, Header, min_length = 16, max_length = 128, pattern = "^[A-Za-z0-9_-]+$", description = "Every staff POST carries one; this call changes nothing kept, so it is not receipted.")),
+    responses((status = 200, description = "The entries as the launcher and the game would show them; nothing is saved", body = NewsPreview),
+        (status = 400, description = "Invalid request", body = ApiError), (status = 401, description = "Staff sign-in required", body = ApiError), (status = 403, description = "Forbidden", body = ApiError),
+        (status = 405, description = "Method not allowed", body = ApiError), (status = 413, description = "Request too large", body = ApiError), (status = 415, description = "JSON required", body = ApiError),
+        (status = 503, description = "Stored data could not be read", body = ApiError), (status = 500, description = "Internal error", body = ApiError)))]
+async fn preview_news(State(state): State<Dashboard>, Extension(viewer): Extension<Viewer>, body: Result<Json<NewsPreviewRequest>, JsonRejection>) -> Result<Json<NewsPreview>, ApiError> {
+    let Json(request) = body?;
+    tokio::task::spawn_blocking(move || state.api.preview_news(&request, viewer.actor()))
+        .await.map_err(|_| ApiError::new(ApiErrorCode::InternalError, "The preview could not be made."))?.map(Json).map_err(Into::into)
 }
 
 #[utoipa::path(get, path = "/panel/api/v1/logs", operation_id = "getServerLogs", tag = "Logs",

@@ -68,8 +68,10 @@ fn committed_openapi_matches_the_router_without_starting_a_server() {
         ("/panel/api/v1/provider/models", "post", "listProviderModels"),
         ("/panel/api/v1/provider/test", "post", "testProvider"),
         ("/panel/api/v1/npcs", "get", "listNpcs"),
+        ("/panel/api/v1/news/history", "get", "getNewsHistory"),
+        ("/panel/api/v1/news/preview", "post", "previewNews"),
     ];
-    assert_eq!(paths.len(), 50);
+    assert_eq!(paths.len(), 52);
     for (path, method, id) in expected {
         let op = &generated["paths"][path][method];
         assert_eq!(op["operationId"], id);
@@ -615,6 +617,9 @@ async fn settings_accept_all_ten_valid_unicode_announcements_with_a_bounded_payl
     let body=json!({"kind":"set","name":"news","value":serde_json::to_string(&entries).unwrap()});
     let result=b.call("POST","/panel/api/v1/settings",body).await;
     assert_eq!(result.status,200,"{}",result.body);
+    let preview=b.raw("POST","/panel/api/v1/news/preview",&json!({"entries":entries}).to_string(),"Idempotency-Key: ten-entries-news-preview\r\n").await;
+    assert_eq!(preview.status,200,"{}",preview.body);assert_eq!(preview.body["entries"].as_array().unwrap().len(),10);
+    assert_eq!(b.call("GET","/panel/api/v1/news/history",json!(null)).await.body["entries"][0]["change"]["entries"].as_array().unwrap().len(),10);
     let huge=json!({"kind":"set","name":"news","value":"x".repeat(257*1024)});
     assert_eq!(b.raw("POST","/panel/api/v1/settings",&huge.to_string(),"Idempotency-Key: oversized-news-request\r\n").await.status,413);
 }

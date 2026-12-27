@@ -45,6 +45,7 @@ pub mod settings;
 pub mod moderation;
 pub mod deletion;
 pub mod server;
+pub mod news;
 pub mod observability;
 pub mod backups;
 pub mod reports;

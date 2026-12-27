@@ -129,6 +129,76 @@ pub fn plain(markdown: &str) -> String {
     lines.join("\n")
 }
 
+/// A piece of an entry's Markdown for a page that draws it as the launcher does (the dashboard's preview): marks open and
+/// close around the words, as the parser gives them. Raw HTML is left out, as the launcher leaves it out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    Open(Mark),
+    Close,
+    /// An `https` link opening; any other link's words stand alone.
+    Link(String),
+    Text(String),
+    Code(String),
+    /// A fenced or indented block's lines.
+    Block(String),
+    Progress(Progress),
+    Break,
+    Rule,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mark { Paragraph, Heading, List, NumberedList, Item, Quote, Bold, Italic, Struck, Table, HeadRow, Row, Cell, Plain }
+
+/// `markdown` as [`Piece`]s, with the launcher's Markdown options; every opened piece is closed.
+pub fn pieces(markdown: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    let mut fence: Option<(String, String)> = None;
+    for event in Parser::new_ext(markdown, options()) {
+        if let Some((language, code)) = &mut fence {
+            match event {
+                Event::Text(t) => code.push_str(&t),
+                Event::End(TagEnd::CodeBlock) => {
+                    if language == "progress" { out.extend(Progress::parse(code).map(Piece::Progress)) } else { out.push(Piece::Block(code.trim_end().to_string())) }
+                    fence = None;
+                }
+                _ => {}
+            }
+            continue;
+        }
+        match event {
+            Event::Start(Tag::CodeBlock(kind)) => {
+                let language = match kind { CodeBlockKind::Fenced(l) => l.trim().to_ascii_lowercase(), CodeBlockKind::Indented => String::new() };
+                fence = Some((language, String::new()));
+            }
+            Event::Start(Tag::Link { dest_url, .. }) if https(&dest_url) => out.push(Piece::Link(dest_url.to_string())),
+            Event::Start(tag) => out.push(Piece::Open(match tag {
+                Tag::Paragraph => Mark::Paragraph,
+                Tag::Heading { .. } => Mark::Heading,
+                Tag::List(None) => Mark::List,
+                Tag::List(Some(_)) => Mark::NumberedList,
+                Tag::Item => Mark::Item,
+                Tag::BlockQuote(_) => Mark::Quote,
+                Tag::Strong => Mark::Bold,
+                Tag::Emphasis => Mark::Italic,
+                Tag::Strikethrough => Mark::Struck,
+                Tag::Table(_) => Mark::Table,
+                Tag::TableHead => Mark::HeadRow,
+                Tag::TableRow => Mark::Row,
+                Tag::TableCell => Mark::Cell,
+                _ => Mark::Plain,
+            })),
+            Event::End(_) => out.push(Piece::Close),
+            Event::Text(t) => out.push(Piece::Text(t.to_string())),
+            Event::Code(t) => out.push(Piece::Code(t.to_string())),
+            Event::SoftBreak => out.push(Piece::Text(" ".into())),
+            Event::HardBreak => out.push(Piece::Break),
+            Event::Rule => out.push(Piece::Rule),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// A news file written as Markdown (`deploy/news.md`): each `## ` heading starts an entry, its words the title, what
 /// follows up to the next one its body. What comes before the first is a note to whoever edits it, left out; a `## `
 /// inside a fenced block stays in the body.
@@ -190,6 +260,21 @@ pub fn check(entries: &[News]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pieces_keep_the_marks_and_drop_what_the_launcher_wont_open() {
+        use Piece::*;
+        assert_eq!(pieces("A **b** [c](https://example.org) [d](javascript:x) <b>e</b>"), vec![Open(Mark::Paragraph), Text("A ".into()),
+            Open(Mark::Bold), Text("b".into()), Close, Text(" ".into()), Link("https://example.org".into()), Text("c".into()), Close,
+            Text(" ".into()), Open(Mark::Plain), Text("d".into()), Close, Text(" ".into()), Text("e".into()), Close]);
+        assert!(matches!(&pieces("```progress\nraised: 9\ngoal: 15\n```")[..], [Progress(p)] if p.goal == 15.0));
+        assert_eq!(pieces("```progress\nraised: 9"), vec![], "a bar cut short is left out");
+        assert_eq!(pieces("```\n<x>\n```"), vec![Block("<x>".into())]);
+        for md in ["1. a\n2. b\n\n> q", "|a|b|\n|-|-|\n|1|2|", "# h\n\n---\n\n~~x~~ *y*"] {
+            let depth = pieces(md).iter().fold(0, |d, p| match p { Open(_) | Link(_) => d + 1, Close => d - 1, _ => d });
+            assert_eq!(depth, 0, "{md}");
+        }
+    }
 
     #[test]
     fn the_game_gets_the_words_without_the_markup() {

@@ -29,19 +29,21 @@ pub struct LogEntry {pub at:DateTime<Utc>,pub level:LogLevel,pub text:String}
 #[derive(Debug,Serialize,Deserialize,ToSchema)]
 pub struct LogPage {pub lines:Vec<LogEntry>,#[schema(maximum=4294967295_u32)]pub retention_lines:u32,pub checked_at:DateTime<Utc>}
 fn invalid(message:&str)->MutationError{MutationError::new(MutationErrorCode::InvalidRequest,message)}
-fn unreadable(error:impl std::fmt::Display)->MutationError{
+pub(super) fn unreadable<E:std::fmt::Display>(error:E)->MutationError{
     tracing::error!("Administrative history could not be read: {error}");
     MutationError::new(MutationErrorCode::PersistenceFailed,"The history could not be read. Check the server logs and try again.")
+}
+/// A page's `before`: a row ID in decimal, as `next_before` gives it.
+pub(super) fn cursor(id:&str)->Result<i64,MutationError>{
+    if id.is_empty() || id.len()>19 || id.starts_with('0') || !id.bytes().all(|b|b.is_ascii_digit()){return Err(invalid("Invalid audit cursor."))}
+    id.parse::<i64>().ok().filter(|id|*id>0).ok_or_else(||invalid("Invalid audit cursor."))
 }
 fn formatted(value:Option<String>)->Result<Option<String>,MutationError>{value.map(|v|serde_json::from_str::<serde_json::Value>(&v).and_then(|v|serde_json::to_string_pretty(&v)).map_err(unreadable)).transpose()}
 impl Api {
     pub fn read_audit(&self,query:&AuditQuery,actor:Actor<'_>)->Result<AuditPage,MutationError>{
         actor.resolve(&self.accounts.locked(),Role::Moderator)?;
         if !(1..=200).contains(&query.limit) || query.q.chars().count()>80 || query.q.chars().any(char::is_control){return Err(invalid("Choose 1–200 audit entries and a search of at most 80 characters."))}
-        let before=query.before.as_ref().map(|id|{
-            if id.is_empty() || id.len()>19 || id.starts_with('0') || !id.bytes().all(|b|b.is_ascii_digit()){return Err(invalid("Invalid audit cursor."))}
-            id.parse::<i64>().ok().filter(|id|*id>0).ok_or_else(||invalid("Invalid audit cursor."))
-        }).transpose()?;
+        let before=query.before.as_deref().map(cursor).transpose()?;
         let dir=self.data_dir.as_ref().ok_or_else(||MutationError::new(MutationErrorCode::NotFound,"This server has no persistent audit log."))?;
         let mut rows=store::audit_page(dir,query.limit+1,before,query.q.trim()).map_err(unreadable)?;
         let more=rows.len()>query.limit as usize;rows.truncate(query.limit as usize);

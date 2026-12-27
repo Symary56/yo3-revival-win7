@@ -1528,6 +1528,116 @@ export const ModerationResponse = zod.object({
 export type ModerationResponse = zod.input<typeof ModerationResponse>;
 export type ModerationResponseOutput = zod.output<typeof ModerationResponse>;
 
+export const NewsEntry = zod.object({
+  "body": zod.string(),
+  "title": zod.string()
+});
+
+export type NewsEntry = zod.input<typeof NewsEntry>;
+export type NewsEntryOutput = zod.output<typeof NewsEntry>;
+
+export const NewsChange = zod.union([zod.object({
+  "entries": zod.array(NewsEntry),
+  "kind": zod.enum(['news'])
+}).describe('The announcements as they stood from then on.'),zod.object({
+  "kind": zod.enum(['maintenance_planned']),
+  "message": zod.string().nullish(),
+  "starts_at": zod.iso.datetime({"offset":true})
+}),zod.object({
+  "kind": zod.enum(['maintenance_off'])
+}),zod.object({
+  "kind": zod.enum(['maintenance_message']),
+  "message": zod.string()
+})]);
+
+export type NewsChange = zod.input<typeof NewsChange>;
+export type NewsChangeOutput = zod.output<typeof NewsChange>;
+
+export const NewsHistoryEntry = zod.object({
+  "actor": zod.string(),
+  "at": zod.iso.datetime({"offset":true}),
+  "change": NewsChange,
+  "id": zod.string().describe('Decimal SQLite row ID. Never convert this to a JavaScript number.')
+});
+
+export type NewsHistoryEntry = zod.input<typeof NewsHistoryEntry>;
+export type NewsHistoryEntryOutput = zod.output<typeof NewsHistoryEntry>;
+
+export const NewsHistory = zod.object({
+  "checked_at": zod.iso.datetime({"offset":true}),
+  "entries": zod.array(NewsHistoryEntry),
+  "next_before": zod.string().nullish()
+});
+
+export type NewsHistory = zod.input<typeof NewsHistory>;
+export type NewsHistoryOutput = zod.output<typeof NewsHistory>;
+
+export const NewsMark = zod.enum(['paragraph', 'heading', 'list', 'numbered_list', 'item', 'quote', 'bold', 'italic', 'struck', 'table', 'head_row', 'row', 'cell', 'plain']);
+
+export type NewsMark = zod.input<typeof NewsMark>;
+export type NewsMarkOutput = zod.output<typeof NewsMark>;
+
+export const NewsPiece = zod.union([zod.object({
+  "kind": zod.enum(['open']),
+  "mark": NewsMark
+}),zod.object({
+  "kind": zod.enum(['close'])
+}),zod.object({
+  "kind": zod.enum(['link']),
+  "url": zod.string()
+}),zod.object({
+  "kind": zod.enum(['text']),
+  "text": zod.string()
+}),zod.object({
+  "kind": zod.enum(['code']),
+  "text": zod.string()
+}),zod.object({
+  "kind": zod.enum(['block']),
+  "text": zod.string()
+}),zod.object({
+  "amounts": zod.string(),
+  "button": zod.string(),
+  "kind": zod.enum(['progress']),
+  "label": zod.string(),
+  "link": zod.string().nullish(),
+  "percent": zod.number()
+}).describe('A progress bar: `percent` is how much of the goal is raised (past 100 when it is exceeded).'),zod.object({
+  "kind": zod.enum(['break'])
+}),zod.object({
+  "kind": zod.enum(['rule'])
+})]).describe('A piece of an entry\'s Markdown, in order: `open` and `link` last until their `close`.');
+
+export type NewsPiece = zod.input<typeof NewsPiece>;
+export type NewsPieceOutput = zod.output<typeof NewsPiece>;
+
+export const NewsPreviewEntry = zod.object({
+  "body": zod.array(NewsPiece),
+  "game_body": zod.string(),
+  "game_title": zod.string(),
+  "title": zod.string()
+}).describe('One entry as each place shows it. The launcher writes a title as it is; the game\'s list takes both as plain words.');
+
+export type NewsPreviewEntry = zod.input<typeof NewsPreviewEntry>;
+export type NewsPreviewEntryOutput = zod.output<typeof NewsPreviewEntry>;
+
+export const NewsPreview = zod.object({
+  "entries": zod.array(NewsPreviewEntry)
+});
+
+export type NewsPreview = zod.input<typeof NewsPreview>;
+export type NewsPreviewOutput = zod.output<typeof NewsPreview>;
+
+export const newsPreviewRequestEntriesMax = 10;
+
+
+
+export const NewsPreviewRequest = zod.object({
+  "entries": zod.array(NewsEntry).max(newsPreviewRequestEntriesMax)
+});
+
+export type NewsPreviewRequest = zod.input<typeof NewsPreviewRequest>;
+export type NewsPreviewRequestOutput = zod.output<typeof NewsPreviewRequest>;
+
 export const NpcList = zod.object({
   "names": zod.array(zod.string())
 }).describe('The NPCs\' names, for the picker of the NPCs the model plays and speaks for (the game\'s and ours).');
@@ -3131,6 +3241,72 @@ export const ModerateAccount415Response = ApiError
 export const ModerateAccount500Response = ApiError
 
 export const ModerateAccount503Response = ApiError
+
+
+export const getNewsHistoryQueryLimitMax = 100;
+
+export const getNewsHistoryQueryBeforeMax = 19;
+
+
+export const getNewsHistoryQueryBeforeRegExp = new RegExp('^[1-9][0-9]*$');
+
+
+export const GetNewsHistoryQueryParams = zod.object({
+  "limit": zod.int().min(1).max(getNewsHistoryQueryLimitMax).optional(),
+  "before": zod.string().min(1).max(getNewsHistoryQueryBeforeMax).regex(getNewsHistoryQueryBeforeRegExp).optional().describe('Decimal ID returned by next_before; never a JS number')
+})
+
+export const GetNewsHistory200Response = NewsHistory
+
+export const GetNewsHistory400Response = ApiError
+
+export const GetNewsHistory401Response = ApiError
+
+export const GetNewsHistory403Response = ApiError
+
+export const GetNewsHistory404Response = ApiError
+
+export const GetNewsHistory405Response = ApiError
+
+export const GetNewsHistory413Response = ApiError
+
+export const GetNewsHistory415Response = ApiError
+
+export const GetNewsHistory500Response = ApiError
+
+export const GetNewsHistory503Response = ApiError
+
+
+export const previewNewsHeaderIdempotencyKeyMin = 16;
+export const previewNewsHeaderIdempotencyKeyMax = 128;
+
+
+export const previewNewsHeaderIdempotencyKeyRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+
+export const PreviewNewsHeader = zod.object({
+  "Idempotency-Key": zod.string().min(previewNewsHeaderIdempotencyKeyMin).max(previewNewsHeaderIdempotencyKeyMax).regex(previewNewsHeaderIdempotencyKeyRegExp).describe('Every staff POST carries one; this call changes nothing kept, so it is not receipted.')
+})
+
+export const PreviewNewsBody = NewsPreviewRequest
+
+export const PreviewNews200Response = NewsPreview
+
+export const PreviewNews400Response = ApiError
+
+export const PreviewNews401Response = ApiError
+
+export const PreviewNews403Response = ApiError
+
+export const PreviewNews405Response = ApiError
+
+export const PreviewNews413Response = ApiError
+
+export const PreviewNews415Response = ApiError
+
+export const PreviewNews500Response = ApiError
+
+export const PreviewNews503Response = ApiError
 
 
 export const ListNpcs200Response = NpcList

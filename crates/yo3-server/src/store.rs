@@ -424,6 +424,16 @@ pub(crate) fn audit_page(dir:&Path,limit:u32,before:Option<i64>,search:&str)->io
         .map_err(sql)?.collect::<Result<_,_>>().map_err(sql)
 }
 
+/// The audit rows of the news and of maintenance (planned, moved, called off, its message), newest first.
+pub(crate) fn news_page(dir: &Path, limit: u32, before: Option<i64>) -> io::Result<Vec<AuditRecord>> {
+    let conn = hold(dir)?;
+    let mut query = conn.prepare("SELECT id,at,actor,origin,op,target,before,after,detail FROM audit WHERE (?1 IS NULL OR id < ?1)
+        AND (op='maintenance' OR (op IN ('set','reset') AND lower(trim(target)) IN ('news','maintenance-at','maintenance-message'))) ORDER BY id DESC LIMIT ?2").map_err(sql)?;
+    query.query_map(rusqlite::params![before, limit], |r| Ok(AuditRecord { id: r.get(0)?, at: r.get(1)?, actor: r.get(2)?, origin: r.get(3)?, op: r.get(4)?,
+        target: r.get(5)?, before: r.get(6)?, after: r.get(7)?, detail: r.get(8)? }))
+        .map_err(sql)?.collect::<Result<_, _>>().map_err(sql)
+}
+
 /// Drops `dir`'s audit rows older than `days` days (`audit-keep-days`; 0 keeps them all). How many went.
 pub fn prune_audit(dir: &Path, days: u32) -> io::Result<usize> {
     if days == 0 || !dir.join("server.db").is_file() { return Ok(0) }
