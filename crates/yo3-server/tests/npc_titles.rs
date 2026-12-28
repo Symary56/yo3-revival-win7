@@ -116,3 +116,33 @@ fn a_deck_of_other_cards_has_its_own_title() {
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
+
+#[test]
+fn signature_plays_follow_the_level_and_the_card_pool() {
+    let Some((world, data)) = world() else { return };
+    let check = |id, switches: &Switches, cards: &[&str]| {
+        let d = world.npc_deck_for(id, switches).unwrap();
+        let names: Vec<_> = d.main.iter().chain(&d.extra).map(|r| data.cards.by_row(*r).unwrap().name.as_str()).collect();
+        assert_eq!(d.main.len(), 40, "{id}: {}", d.name);
+        for card in cards {
+            assert!(names.contains(card), "{id}: {} missing {card}", d.name);
+        }
+    };
+    for mode in [Switches::PRINTED, Switches::ALL] {
+        check(122, &mode, &["The True Name", "Slifer the Sky Dragon", "Berserker Soul", "Dark Magician"]);
+        check(146, &mode, &["Reversal Quiz", "Magic Cylinder", "Silent Magician LV8", "Berserkion the Electromagna Warrior"]);
+        check(149, &mode, &["Elemental Hero Neos", "A Hero Emerges", "Miracle Fusion"]);
+        check(173, &mode, &["Effect Veiler", "Boost Warrior", "One for One", "Stardust Trail", "Stardust Illumination",
+            "Quickdraw Synchron", "Junk Speeder", "Accel Synchro Stardust Dragon", "Formula Synchron", "Stardust Dragon", "Shooting Star Dragon"]);
+        check(128, &mode, &["Red-Eyes B. Dragon", "Time Wizard", "Graceful Dice", "Skull Dice"]);
+    }
+    check(147, &Switches::ALL, &["Heart of the Underdog", "Elemental Hero Avian"]);
+    check(148, &Switches::ALL, &["Hero Dice"]);
+    check(149, &Switches::ALL, &["Miracle Draw", "Hero Dice"]);
+    check(128, &Switches::NONE, &["Time Wizard", "Graceful Dice", "Skull Dice"]);
+    let original = data.npc_deck(122).unwrap();
+    assert_eq!(world.npc_deck_for(122, &Switches::NONE).unwrap().main, original.main);
+    for id in [122, 128, 146, 149, 173] {
+        assert_ne!(world.npc_title_for(id, &Switches::ALL), world.npc_title_for(id, &Switches::PRINTED), "{id}");
+    }
+}

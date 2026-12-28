@@ -124,10 +124,14 @@ fn wizard(engine: &mut Engine, seed: u64, skill: &str, call: Option<usize>) -> b
     engine.spawn_at_start(vec![at(0, Monster, "Time Wizard"), at(1, Monster, "Blue-Eyes White Dragon")]);
     let mut a = engine.new_duel_with(seed, 8000, [(&mine, &[]), (&theirs, &[])], &Default::default(), &[(0, skill.into())]).unwrap();
     let mut called = 0;
+    let mut talk = yo3_server::banter::Banter::of("Joey Wheeler", 0, "Player", seed).unwrap();
     for _ in 0..10 {
         assert!(a.errors.is_empty(), "{:?}", a.errors);
+        let lines = talk.observe(&a.messages, &mut TableTalk);
         if let Some(toss) = a.messages.iter().find(|m| m["type"] == msg::TOSS_COIN) {
             let won = toss["results"][0] == (called == 0);
+            let reactions = &yo3_server::banter::table()["Joey Wheeler"][if won { "coin_win" } else { "coin_miss" }];
+            assert!(lines.iter().any(|s| reactions.contains(&s.text.as_str())), "seed {seed}: {lines:?}");
             assert!(a.messages.iter().any(|m| m["type"] == msg::MOVE && m["cid"] == if won { theirs[0] } else { mine[0] }));
             return won;
         }
@@ -305,30 +309,39 @@ fn star_blaster_rolls_the_difference_between_the_monsters_levels() {
 #[test]
 fn joey_rolls_high_but_still_gets_some_ordinary_dice() {
     let Some(dir) = engine_dir() else { return };
-    let mut engine = Engine::start(&dir).unwrap();
-    let mut deck = [card("Feral Imp"); 40];
-    deck[0] = card("Graceful Dice");
-    let mut sixes = 0;
-    for seed in 1..=100 {
-        engine.spawn_at_start(vec![at(0, Hand, "Graceful Dice"), at(0, Monster, "Feral Imp")]);
-        let mut a = engine.new_duel_with(seed, 8000, [(&deck, &[]), (&[deck[1]; 40], &[])], &Default::default(), &[(0, "joey_luck".into())]).unwrap();
-        for step in 0..12 {
-            assert!(a.errors.is_empty(), "{:?}", a.errors);
-            if let Some(m) = a.messages.iter().find(|m| m["type"] == msg::TOSS_DICE) {
-                let face = m["results"][0].as_u64().unwrap();
-                assert!((1..=6).contains(&face));
-                if face == 6 { sixes += 1; }
-                break;
+    // The anime card rolls while choosing its target. The printed card rolls when resolving.
+    for anime in [false, true] {
+        let mut engine = Engine::start_with(&dir, anime).unwrap();
+        let mut deck = [card("Kuriboh"); 40];
+        deck[0] = card("Graceful Dice");
+        let mut sixes = 0;
+        for seed in 1..=100 {
+            let mut talk = yo3_server::banter::Banter::of("Joey Wheeler", 0, "Player", seed).unwrap();
+            engine.spawn_at_start(vec![at(0, Hand, "Graceful Dice"), at(0, Monster, "Kuriboh")]);
+            let mut a = engine.new_duel_with(seed, 8000, [(&deck, &[]), (&[deck[1]; 40], &[])], &Default::default(), &[(0, "joey_luck".into())]).unwrap();
+            for step in 0..12 {
+                assert!(a.errors.is_empty(), "{:?}", a.errors);
+                let lines = talk.observe(&a.messages, &mut TableTalk);
+                if let Some(m) = a.messages.iter().find(|m| m["type"] == msg::TOSS_DICE) {
+                    let face = m["results"][0].as_u64().unwrap();
+                    assert!((1..=6).contains(&face));
+                    for (number, kind) in [(6, "six"), (1, "one")] {
+                        let reactions = &yo3_server::banter::table()["Joey Wheeler"][kind];
+                        assert_eq!(lines.iter().any(|s| reactions.contains(&s.text.as_str())), face == number, "anime {anime}, seed {seed}, roll {face}");
+                    }
+                    if face == 6 { sixes += 1; }
+                    break;
+                }
+                assert!(step < 11, "no roll");
+                let p = a.messages.last().unwrap();
+                let answer = if p["type"] == msg::SELECT_IDLECMD {
+                    Response::IdleCmd { action: idle::ACTIVATE, index: Some(0) }.json()
+                } else { yo3_server::translate::bot_answer(p) };
+                a = engine.respond(answer).unwrap();
             }
-            assert!(step < 11, "no roll");
-            let p = a.messages.last().unwrap();
-            let answer = if p["type"] == msg::SELECT_IDLECMD {
-                Response::IdleCmd { action: idle::ACTIVATE, index: Some(0) }.json()
-            } else { yo3_server::translate::bot_answer(p) };
-            a = engine.respond(answer).unwrap();
         }
+        assert!((80..100).contains(&sixes), "rolled {sixes} sixes in 100 duels");
     }
-    assert!((80..100).contains(&sixes), "rolled {sixes} sixes in 100 duels");
 }
 
 #[test]
@@ -403,4 +416,187 @@ fn summon_pass_guesses_the_card_that_was_drawn_without_changing_it() {
     assert_eq!(s.count(1, "hand", theirs[0]), 6);
     assert_eq!(s.count(0, "mzone", mine[0]), 1);
     clean(&s);
+}
+
+#[test]
+fn time_wizard_still_uses_the_called_coin_in_the_anime_pool() {
+    let Some(dir) = engine_dir() else { return };
+    let deck = [card("Feral Imp"); 40];
+    let mut s = Scenario::start_anime_skills_field(&dir, 7, 8000, [(&deck, &[]), (&deck, &[])], &[(0, "perfect_luck".into())],
+        &[at(0, Monster, "Time Wizard"), at(1, Monster, "Blue-Eyes White Dragon")]).unwrap();
+    s.choose_options(&[1]); // Tails. The reviewed map keeps the printed monster, even in anime duels.
+    s.run(&[Activate(card("Time Wizard"))]).unwrap();
+    assert_eq!(s.count(1, "grave", card("Blue-Eyes White Dragon")), 1, "{}", s.context());
+    clean(&s);
+}
+
+struct TableTalk;
+impl yo3_server::banter::Duel for TableTalk {
+    fn tuner(&self, cid: u16) -> bool { cid == card("Junk Synchron") }
+    fn card_name(&self, cid: u16) -> Option<&str> {
+        ["Feral Imp", "The True Name", "Miracle Draw", "Time Wizard", "Shooting Star Dragon"]
+            .into_iter().find(|name| card(name) == cid)
+    }
+    fn card_atk(&self, _: u16) -> u32 { 0 }
+    fn hand(&mut self, _: u64) -> Vec<u16> { panic!("a declaration must not read a hand") }
+}
+
+fn link(name: &str, player: u8, size: u8) -> serde_json::Value {
+    serde_json::json!({"type":msg::CHAINING,"controller":player,"cid":card(name),"location":8,"sequence":0,"chain_size":size})
+}
+
+#[test]
+fn paired_stats_count_each_die_and_only_the_resolving_players_roll() {
+    use serde_json::json;
+    use yo3_server::{ocg::message::Event, signatures::{Counts, Tracker}};
+    let mut tracker = Tracker::default();
+    let mut counts = Counts::default();
+    for m in [link("Orgoth the Relentless", 0, 1), json!({"type":msg::CHAIN_SOLVING,"chain_size":1}),
+        json!({"type":msg::TOSS_DICE,"player":1,"results":[1]}),
+        json!({"type":msg::TOSS_DICE,"player":0,"results":[6,3,6]})] {
+        let event = Event::parse(&m).unwrap().unwrap();
+        if let Some((seat, play)) = tracker.observe(&event, |_| false) {
+            assert_eq!(seat, 0);
+            counts.record(play);
+        }
+    }
+    assert_eq!((counts.rolls, counts.sixes), (3, 2));
+}
+
+#[test]
+fn joey_reacts_to_the_actual_call_even_across_batches_and_chained_effects() {
+    use serde_json::json;
+    for (face, won) in [(true, false), (false, true)] {
+        let mut b = yo3_server::banter::Banter::of("Joey Wheeler", 1, "Player", 1).unwrap();
+        b.observe(&[link("Time Wizard", 1, 1), link("Time Wizard", 0, 2)], &mut TableTalk);
+        assert!(b.observe(&[json!({"type":msg::CHAIN_SOLVING,"chain_size":2}),
+            json!({"type":msg::HINT,"player":0,"hint_type":4,"hint":60}),
+            json!({"type":msg::TOSS_COIN,"player":0,"results":[true]})], &mut TableTalk).is_empty());
+        b.observe(&[json!({"type":msg::CHAIN_SOLVING,"chain_size":1}),
+            json!({"type":msg::HINT,"player":1,"hint_type":4,"hint":61})], &mut TableTalk);
+        let out = b.observe(&[json!({"type":msg::TOSS_COIN,"player":1,"results":[face]})], &mut TableTalk);
+        assert_eq!(out.len(), 1);
+        let lines = &yo3_server::banter::table()["Joey Wheeler"][if won { "coin_win" } else { "coin_miss" }];
+        assert!(lines.contains(&out[0].text.as_str()), "{}", out[0].text);
+        assert!(b.observe(&[json!({"type":msg::CHAIN_END}), json!({"type":msg::TOSS_COIN,"player":1,"results":[!face]})], &mut TableTalk).is_empty());
+    }
+}
+
+#[test]
+fn heroes_announce_only_a_public_call_by_their_own_card() {
+    use serde_json::json;
+    let call = json!({"type":msg::HINT,"player":0,"hint_type":8,"hint":41392891,"hint_cid":card("Feral Imp")});
+    for (name, spell) in [("Yami Yugi", "The True Name"), ("Jaden Yuki", "Miracle Draw")] {
+        let mut b = yo3_server::banter::Banter::of(name, 0, "Player", 1).unwrap();
+        assert!(b.observe(&[call.clone(), link(spell, 1, 1), call.clone(), json!({"type":msg::CHAIN_END})], &mut TableTalk).is_empty());
+        let out = b.observe(&[link(spell, 0, 1), call.clone()], &mut TableTalk);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].text.contains("Feral Imp"));
+    }
+}
+
+#[test]
+fn yusei_chooses_the_accel_synchro_and_counts_the_revealed_tuners() {
+    let Some(dir) = engine_dir() else { return };
+    let mut engine = Engine::start(&dir).unwrap();
+    let star = card("Shooting Star Dragon");
+    let junk = card("Junk Synchron");
+    let mine = [junk; 40];
+    let theirs = [card("Feral Imp"); 40];
+    engine.spawn_at_start(vec![at(1, Monster, "Stardust Dragon"), at(1, Monster, "Formula Synchron")]);
+    let mut a = engine.new_duel_with(7, 8000, [(&theirs, &[]), (&mine, &[star, card("Stardust Dragon"), card("Formula Synchron")])], &Default::default(), &[(1, "perfect_luck".into())]).unwrap();
+    let mut summoned = false;
+    let mut talk = yo3_server::banter::Banter::of("Yusei Fudo", 1, "Player", 42).unwrap();
+    for _ in 0..50 {
+        assert!(a.errors.is_empty(), "{:?}", a.errors);
+        let lines = talk.observe(&a.messages, &mut TableTalk);
+        for m in &a.messages {
+            if m["type"] == msg::SPSUMMONING && m["cid"] == star { summoned = true; }
+            if m["type"] == msg::CONFIRM_DECKTOP {
+                assert!(summoned);
+                assert_eq!(m["cards"].as_array().unwrap().iter().filter(|c| c["cid"] == junk).count(), 5);
+                assert!(lines.iter().any(|l| l.text.contains("five Tuners")), "{lines:?}");
+                return;
+            }
+        }
+        let p = a.messages.last().unwrap();
+        let answer = if p["player"] == 1 {
+            let v = engine.think(npc::style("Yusei Fudo")).unwrap();
+            assert!(!(p["type"] == msg::SELECT_IDLECMD && (v["action"] == idle::TO_EP || v["action"] == idle::TO_BP)),
+                "passed the opportunity, summoned={summoned}: {p}");
+            v
+        } else if p["type"] == msg::SELECT_IDLECMD {
+            Response::IdleCmd { action: idle::TO_EP, index: None }.json()
+        } else { yo3_server::translate::bot_answer(p) };
+        a = engine.respond(answer).unwrap();
+    }
+    panic!("Yusei never revealed his cards")
+}
+
+#[test]
+fn anime_berserker_soul_finds_the_remaining_monster_then_stops() {
+    let Some(dir) = engine_dir() else { return };
+    let soul = card("Berserker Soul");
+    let small = card("Feral Imp");
+    let spell = card("Dian Keto the Cure Master");
+    let mut deck = [spell; 40];
+    deck[0] = card("Mystical Elf");
+    let mut s = Scenario::start_anime_skills_field(&dir, 7, 8000, [(&deck, &[]), (&[spell; 40], &[])], &[(0, "perfect_luck".into())],
+        &[at(0, Monster, "Feral Imp"), at(0, SpellSet, "Berserker Soul")]).unwrap();
+    s.run_to(&[Attack(small)], |p| p["type"] == msg::SELECT_CHAIN &&
+        p["selects"].as_array().is_some_and(|a| a.iter().any(|c| c["cid"] == soul))).unwrap();
+    let index = s.prompt()["selects"].as_array().unwrap().iter().position(|c| c["cid"] == soul).unwrap();
+    s.respond(Response::Chain(Some(index)).json()).unwrap();
+    s.run(&[]).unwrap();
+    assert_eq!(s.count(0, "grave", deck[0]), 1, "{}", s.context());
+    if s.prompt()["type"] == msg::SELECT_BATTLECMD && s.prompt()["attacks"].as_array().is_some_and(|a| !a.is_empty()) {
+        s.run(&[Attack(small)]).unwrap();
+    }
+    assert_eq!(s.count(0, "hand", spell), 1, "{}", s.context());
+    clean(&s);
+}
+
+#[test]
+fn the_true_name_announces_the_real_call_before_the_reveal_and_reaches_slifer() {
+    let Some(dir) = engine_dir() else { return };
+    let mut engine = Engine::start(&dir).unwrap();
+    let name = card("The True Name");
+    let god = card("Slifer the Sky Dragon");
+    let mut mine = [card("Feral Imp"); 40];
+    mine[0] = name;
+    mine[1] = god;
+    engine.spawn_at_start(vec![at(0, Hand, "The True Name")]);
+    let mut a = engine.new_duel_with(17, 8000, [(&mine, &[]), (&[mine[2]; 40], &[])], &Default::default(), &[(0, "perfect_luck".into())]).unwrap();
+    let mut voice = yo3_server::banter::Banter::of("Yami Yugi", 0, "Player", 7).unwrap();
+    let mut declared = false;
+    let mut revealed = false;
+    let mut track = yo3_server::signatures::Tracker::default();
+    let mut totals = yo3_server::signatures::Counts::default();
+    for _ in 0..24 {
+        assert!(a.errors.is_empty(), "{:?}", a.errors);
+        for m in &a.messages {
+            if let Some(event) = yo3_server::ocg::message::Event::lenient(m).unwrap()
+                && let Some((0, play)) = track.observe(&event, |_| false) { totals.record(play); }
+            for s in voice.observe(std::slice::from_ref(m), &mut TableTalk) {
+                if s.text.contains("Feral Imp") { assert!(!revealed); declared = true; }
+            }
+            if m["type"] == msg::CONFIRM_DECKTOP {
+                assert!(declared, "the declaration must be public first");
+                revealed = true;
+            }
+            if m["type"] == msg::MOVE && m["cid"] == god {
+                assert!(revealed);
+                assert_eq!((totals.activations[&name], totals.names, totals.hits), (1, 1, 1));
+                return;
+            }
+        }
+        let p = a.messages.last().unwrap();
+        let answer = match p["type"].as_u64().unwrap() {
+            msg::SELECT_IDLECMD => Response::IdleCmd { action: idle::ACTIVATE, index: Some(0) }.json(),
+            msg::SELECT_CHAIN => Response::Chain(None).json(),
+            _ => yo3_server::translate::bot_answer(p),
+        };
+        a = engine.respond(answer).unwrap();
+    }
+    panic!("the declared name never led to Slifer")
 }

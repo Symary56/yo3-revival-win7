@@ -408,6 +408,9 @@ pub struct Hint {
     pub hint: u64,
     #[serde(default)]
     pub hint_text: Option<String>,
+    /// The announced card's Konami id for HINT_CODE, if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint_cid: Option<u16>,
 }
 
 /// MSG_POS_CHANGE: a card's position, before and after.

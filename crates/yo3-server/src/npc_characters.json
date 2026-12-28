@@ -16,7 +16,7 @@
  {"name": "Vellian Crowler", "aggression": 0.3, "caution": 0.2},
  {"name": "Aster Phoenix", "aggression": 0.4, "caution": 0.2},
  {"name": "Jesse Andersen", "aggression": 0.5, "caution": 0.2, "note": "bolder since 2026-11-28: wins 1 to 3 in 12 duels, the same seeds,"},
- {"name": "Yusei Fudo", "aggression": 0.3, "caution": 0.3, "skills": ["heart_of_the_cards", "perfect_luck"]},
+ {"name": "Yusei Fudo", "aggression": 0.3, "caution": 0.3, "skills": ["heart_of_the_cards", "perfect_luck"], "plan": {"bosses": ["Shooting Star Dragon"], "pieces": ["Stardust Dragon", "Formula Synchron", "Boost Warrior", "Jet Synchron", "Stardust Xiaolong", "One for One"]}, "note": "Aim for the Accel Synchro. A Level 1 Tuner and Boost Warrior make Formula Synchron beside Stardust Dragon."},
  {"name": "Jack Atlas", "aggression": 0.9, "caution": 0.0},
  {"name": "Akiza Izinski", "aggression": 0.5, "caution": 0.1},
  {"name": "Leo", "aggression": 0.6, "caution": 0.0},

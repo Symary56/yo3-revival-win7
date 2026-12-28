@@ -773,6 +773,12 @@ pub fn with_cids(value: Json, cards: &Cards, prints: &Prints) -> Json {
         Json::Array(items) => Json::Array(items.into_iter().map(|v| with_cids(v, cards, prints)).collect()),
         Json::Object(m) => {
             let mut out: Map<String, Json> = m.into_iter().map(|(k, v)| (k, with_cids(v, cards, prints))).collect();
+            // A declaration is public. Map the declared passcode itself, never the top of a deck.
+            if out.get("hint_type").and_then(Json::as_u64) == Some(hint::CODE)
+                && let Some(code) = out.get("hint").and_then(Json::as_u64)
+                && let Some(cid) = prints.cid(cards, code as u32) {
+                out.insert("hint_cid".into(), cid.into());
+            }
             let code = out.get("code").filter(|c| c.is_number()).or_else(|| out.get("card")).and_then(Json::as_u64);
             if let Some(code) = code {
                 let cid = prints.cid(cards, code as u32).unwrap_or(0);
@@ -902,6 +908,8 @@ mod tests {
             return; // engine/fetch.sh not run
         }
         let cards = Cards::open(&vendor).expect("the card data");
+        let named = with_cids(json!({ "type": 2, "hint_type": 8, "hint": 41392891 }), &cards, &Prints::default());
+        assert_eq!(named["hint_cid"], 4012, "Feral Imp's declared name");
         const ALLURE_QUEEN_LV3: u64 = 87257460;
         let hint = with_cids(json!({ "type": 2, "hint_type": 3, "hint": ALLURE_QUEEN_LV3 << 20 | 1 }), &cards, &Prints::default());
         assert_eq!(hint["hint_text"], "Special Summon 1 \"Allure Queen LV5\"");

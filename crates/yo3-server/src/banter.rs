@@ -23,6 +23,7 @@ use crate::front::World;
 use crate::mind::{Dice, Moment, Voice};
 use crate::ocg::message::{Event, Loc};
 use crate::ocg::msg;
+use crate::signatures::{self, Play};
 
 const LINES: &str = include_str!("npc_lines.txt");
 
@@ -110,6 +111,7 @@ pub fn deliver(said: &Said, at: std::time::Instant) -> String {
 pub trait Duel {
     fn card_name(&self, cid: u16) -> Option<&str>;
     fn card_atk(&self, cid: u16) -> u32;
+    fn tuner(&self, _cid: u16) -> bool { false }
     /// The cards (cids) in engine team `team`'s hand now.
     fn hand(&mut self, team: u64) -> Vec<u16>;
 }
@@ -128,6 +130,8 @@ impl Duel for Live<'_> {
     fn card_atk(&self, cid: u16) -> u32 {
         self.world.cards.values().find(|c| c.cid == cid).map_or(0, |c| c.atk)
     }
+
+    fn tuner(&self, cid: u16) -> bool { self.world.tuners.contains(&cid) }
 
     fn hand(&mut self, team: u64) -> Vec<u16> {
         let state = self.engine.state().unwrap_or_default();
@@ -182,6 +186,8 @@ pub struct Banter {
     /// Kinds said at least once: the first time a moment comes, the NPC always speaks.
     said_once: HashSet<&'static str>,
     aces: HashSet<u16>,
+    plays: signatures::Tracker,
+    signature_this_turn: bool,
     /// Seconds of events the client has yet to play, as the messages are read.
     clock: f64,
     over: bool,
@@ -208,6 +214,8 @@ impl Banter {
             kinds_this_turn: HashSet::new(),
             said_once: HashSet::new(),
             aces: HashSet::new(),
+            plays: signatures::Tracker::default(),
+            signature_this_turn: false,
             clock: 0.0,
             over: false,
             blind: false,
@@ -292,11 +300,14 @@ impl Banter {
                 continue;
             }
             let ending = matches!(event, Some(Event::Win(_)));
+            let play = event.as_ref().and_then(|e| self.plays.observe(e, |cid| duel.tuner(cid)))
+                .filter(|(team, _)| *team == self.npc).map(|(_, play)| play);
             let said = match &event {
                 Some(Event::NewTurn(t)) => {
                     self.turns += 1;
                     self.turn_player = Some(t.player);
                     self.said_this_turn = 0;
+                    self.signature_this_turn = false;
                     self.kinds_this_turn.clear();
                     if t.player != self.npc {
                         None
@@ -350,11 +361,33 @@ impl Banter {
                 }
                 _ => None,
             };
+            let said = said.or_else(|| self.signature(play?, duel));
             if let Some(text) = said {
                 out.push(Said { after: self.clock, text, pending: self.pending.take(), who: 0, ending });
             }
         }
         out
+    }
+
+    /// One signature reaction can still get through after the usual draw and summon lines.
+    /// A name is the public declaration itself, even if a later chain link changes the top card.
+    fn signature(&mut self, play: Play<'_>, duel: &dyn Duel) -> Option<String> {
+        if self.signature_this_turn { return None }
+        let (kind, card) = match play {
+            Play::Declared(_, cid) => ("call_name", Some(duel.card_name(cid)?)),
+            Play::Coins { correct: Some(hit), .. } => (if hit { "coin_win" } else { "coin_miss" }, None),
+            Play::Coins { heads, count: 1, .. } => (if heads { "fate_heads" } else { "fate_tails" }, None),
+            Play::Dice(signatures::GRACEFUL_DICE | signatures::SKULL_DICE | signatures::HERO_DICE, [6]) => ("six", None),
+            Play::Dice(signatures::GRACEFUL_DICE | signatures::SKULL_DICE, [1]) => ("one", None),
+            Play::Tuners(n) => (*["tuners_0", "tuners_1", "tuners_2", "tuners_3", "tuners_4", "tuners_5"].get(n)?, None),
+            _ => return None,
+        };
+        if !self.has(kind) || !self.chance(kind, 0.55) { return None }
+        let line = self.say(kind, card)?;
+        self.said_once.insert(kind);
+        self.said_this_turn += 1;
+        self.signature_this_turn = true;
+        Some(line)
     }
 
     /// Whether this card is one of the character's trump cards (its voice's) and not hailed yet this duel.
@@ -532,7 +565,7 @@ mod tests {
                 assert!(lines.get(kind).is_some_and(|l| !l.is_empty()), "{name} has no {kind} line");
             }
             for (kind, said) in lines.iter().flat_map(|(k, l)| l.iter().map(move |s| (*k, *s))) {
-                let cards = matches!(kind, "ace" | "eye_hand" | "eye_set");
+                let cards = matches!(kind, "ace" | "eye_hand" | "eye_set" | "call_name");
                 assert_eq!(said.contains("{card}"), cards, "{name} {kind}: {said}");
                 assert!(said.len() <= 90, "{name}: too long for the chat window: {said}");
             }

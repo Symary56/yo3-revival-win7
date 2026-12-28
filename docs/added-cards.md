@@ -232,8 +232,9 @@ anime versions and local overrides. A match is a review hint. Reading the top of
   benefits. For example, Snipe Hunter needs 2 through 5, and Needle Wall must roll again on 6.
 - For a new guess or excavation, check the actual script's first read during resolution. Add its passcode and
   eligibility rule to `crates/yo3-engine/src/luck.lua` when appropriate. Test both versions if the anime script differs.
-- Leave ordinary draws alone. Heart of the Underdog is an explicit exception. Add a scenario to
-  `crates/yo3-server/tests/npc_luck.rs` with a useful card still in the Deck and one without it.
+- Leave ordinary draws alone. Only Heart of the Underdog and the anime Berserker Soul get help on a single
+  draw for a repeated reveal. Both stop getting help at two cards left. Test with and without a useful card in
+  `crates/yo3-server/tests/npc_luck.rs`. For an NPC reaction use a public engine event in `signatures.rs`.
 
 **Two patterns that broke duels**, which `task cards:find` points out under "script:" without holding the card back
 (`tools/engine/script-risks.py` lists them for every script the engine plays):

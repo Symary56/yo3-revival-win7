@@ -266,6 +266,11 @@ impl Board {
         // Its deck's bosses on the field, and the pieces that bring them out held or ready in the Graveyard.
         let k = &self.knowledge;
         v += w.boss * me.monsters.iter().filter(|m| m.faceup && k.is_boss(m.code)).count() as f64;
+        // A named finisher can cost two monsters which are themselves bosses (Formula Synchron
+        // and Stardust Dragon). Keep both bosses' bonuses on that line, then value the result.
+        if me.monsters.iter().any(|m| m.faceup && k.goals.contains(&m.code)) {
+            v += 2.0 * w.boss;
+        }
         v += w.piece * (me.own.iter().filter(|&&c| k.is_piece(c)).count()
             + me.monsters.iter().filter(|m| k.is_piece(m.code)).count()) as f64;
         v

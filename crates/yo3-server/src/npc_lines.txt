@@ -8,6 +8,10 @@
 #   blind_greet, blind, blind_lose  Pegasus against a player wearing the Millennium Eye: his greeting, his turns, his defeat
 
 [Yami Yugi]
+call_name: I declare {card}! Now, let us see.
+call_name: The card I name is {card}!
+trump: Berserker Soul | I discard my hand. Let's see how far my monsters can take us!
+trump: Slifer the Sky Dragon | The sky belongs to you, Slifer!
 greet: Let us see what your heart is made of, {you}. It's time to duel!
 greet: The cards will decide our fate. I'm ready!
 turn: My move. Watch closely.
@@ -35,6 +39,12 @@ win: As expected. Come back when you're worth my time.
 lose: Impossible... This isn't over, {you}. Not by a long shot.
 
 [Joey Wheeler]
+coin_win: Called it! Who says I need a backup plan?
+coin_win: Ha! Knew it all along. Well, mostly.
+coin_miss: Wait, what?! I was sure I had that one!
+coin_miss: Aw, c'mon! Can I call it again?
+six: A six! Now that's how you roll!
+one: A one?! I coulda done that without the dice!
 greet: Alright, {you}! Let's do this, I'm feelin' lucky today!
 greet: Ya ready? 'Cause I'm about to roll right over ya!
 turn: My turn! Time to show ya what I got!
@@ -121,6 +131,8 @@ win: Sink into the darkness, forever.
 lose: This... is not... the end!
 
 [Yugi Muto]
+trump: Reversal Quiz | One right answer can turn this whole duel around!
+trump: Magic Cylinder | I think that attack belongs to you!
 greet: Hi, {you}! Let's have a good duel!
 greet: I'll do my best. Good luck!
 turn: My turn! Here goes!
@@ -136,6 +148,10 @@ win: That was a great duel, {you}! Thanks!
 lose: Wow, you're really good! Let's duel again sometime.
 
 [Jaden Yuki]
+call_name: I'm going with {card}! Here goes!
+call_name: My draw? Easy. It's {card}!
+six: Six! Looks like my HERO's got a clear shot!
+trump: A Hero Emerges | Somebody in my hand wants in on this fight!
 greet: Let's get our game on, {you}!
 greet: Alright! A new opponent! This is gonna be sweet!
 turn: My turn! Things are about to heat up!
@@ -235,6 +251,12 @@ win: Yeehaw! What a duel, {you}!
 lose: You got me fair and square! Great game!
 
 [Yusei Fudo]
+tuners_0: No Tuners. I'll have to hold the line.
+tuners_1: One Tuner. I'll make this attack count.
+tuners_2: Two Tuners! Shooting Star Dragon can attack twice!
+tuners_3: Three Tuners. That's three chances to break through!
+tuners_4: Four Tuners! Get ready, Shooting Star Dragon!
+tuners_5: One, two, three, four... five Tuners! Five attacks!
 greet: Let's ride, {you}. Show me your best.
 greet: I'm ready. Let's duel.
 turn: My turn. Let's tune up.
@@ -505,6 +527,10 @@ trump: Yubel - Terror Incarnate | My love has become terror. Run, if you can.
 trump: Yubel - The Ultimate Nightmare | This is the end of my sorrow... and yours.
 
 [Sartorius]
+fate_heads: Heads. Just as I foresaw.
+fate_heads: Heads. This was decided long ago.
+fate_tails: Tails. Even the other face of the coin has its purpose.
+fate_tails: Tails. Did you think fate had only one face?
 greet: I foresaw your coming, {you}. Let the cards judge you.
 greet: Fate brought you here, {you}. Show me yours.
 turn: The cards have spoken. I draw.

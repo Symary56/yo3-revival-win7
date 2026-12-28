@@ -29,6 +29,8 @@ const BOSS_ATK: i64 = 2400;
 pub struct Knowledge {
     /// The monsters it plays toward.
     pub bosses: HashSet<u32>,
+    /// The specific end monsters named in this character's plan, among the bosses above.
+    pub goals: HashSet<u32>,
     /// The cards that bring a boss out (a boss may be one too: Dark Magician for Dark Paladin).
     pub pieces: HashSet<u32>,
 }
@@ -68,7 +70,8 @@ impl Knowledge {
                 bosses.insert(code);
             }
         }
-        bosses.extend(plan.bosses.iter().copied());
+        let goals: HashSet<_> = plan.bosses.iter().copied().filter(|c| codes.contains(c)).collect();
+        bosses.extend(goals.iter().copied());
         // Who names whom: each card's named cards and archetypes.
         let named: HashMap<u32, (HashSet<u32>, HashSet<u64>)> = codes.iter().map(|&c| (c, names(library, c))).collect();
         let setcodes = |c: u32| library.row(c).map_or(0, |r| r[7] as u64);
@@ -81,7 +84,7 @@ impl Knowledge {
             .filter(|&c| bosses.iter().any(|&b| b != c && named.contains_key(&b) && related(c, b)))
             .collect();
         pieces.extend(plan.pieces.iter().copied());
-        Knowledge { bosses, pieces }
+        Knowledge { bosses, pieces, goals }
     }
 
     pub fn is_boss(&self, code: u32) -> bool {
@@ -184,6 +187,9 @@ mod tests {
         assert!(!k.is_piece(KURIBOH) && !k.is_piece(POLYMERIZATION), "{k:?}");
         let k = Knowledge::of_deck(&cards.library, &deck, 0, &Plan { bosses: vec![], pieces: vec![POLYMERIZATION] });
         assert!(k.is_piece(POLYMERIZATION));
+        let named = Knowledge::of_deck(&cards.library, &deck, 0, &Plan { bosses: vec![DARK_PALADIN, 0], pieces: vec![] });
+        assert_eq!(named.goals, HashSet::from([DARK_PALADIN]));
+        assert!(k.goals.is_empty(), "an ordinary boss has no character preference");
         let theirs = Knowledge::of_deck(&cards.library, &deck, 1, &Plan::default());
         assert!(!theirs.is_boss(DARK_PALADIN), "only its own deck");
     }

@@ -172,6 +172,9 @@ pub mod hint {
     named! { u64;
         /// MSG_HINT's hint_type for "what the next selection is for" (HINTMSG_* in the card scripts' constant.lua).
         SELECTMSG = 3,
+        /// A public option (including a coin call), or an announced card name.
+        OPSELECTED = 4,
+        CODE = 8,
         /// MSG_HINT's hint_type for the window the next chance comes in (its value: [`CHAIN_WINDOWS`]).
         EVENT = 1,
         /// Ours (skills.lua `YO3Skill.HINT_DESTINY`): the player's next draw is Destiny Draw's (#71).

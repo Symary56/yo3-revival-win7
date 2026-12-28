@@ -2986,6 +2986,21 @@ recording use the core's seeded random numbers. Live 2026-12-28, Joey went first
 Time Wizard's heads call (option 60) preceded `MSG_TOSS_COIN` with one heads result and the move of Blue-Eyes
 White Dragon from team 1's field to its Graveyard. The engine replay matched all 70 calls including its identity.
 
+NPC reactions to signature plays (**confirmed**, 2026-12-28) use the NPC chat push above, `0x2455`, `chat_type` 4.
+The rules engine adds `hint_cid` only to its internal JSON for a public card declaration (`HINT_CODE` 8) it can
+map to a client card. The server associates the declaration or coin call (`HINT_OPSELECTED` 4, options 60 and 61
+in the core's `libduel.cpp` L3470–3487) with the activating player and chain link. It reads the actual results from
+`MSG_TOSS_COIN`, `MSG_TOSS_DICE` and `MSG_CONFIRM_DECKTOP`. The anime Graceful Dice rolls at targeting and the
+printed version at resolution (`tests/npc_luck.rs` checks both). There is no extra duel command. In a live test with
+The True Name placed in his hand and Slifer in his Deck, Yami Yugi announced Ancient Rules in the Opponent tab
+(engine call 20, cid 6995). Call 23 revealed it and call 26 moved Slifer (4999) to his hand. The recording replayed
+with all 47 calls matching, including the engine identity.
+
+In a second live duel that day with both card options on, Joey activated Graceful Dice (4815) and rolled a six
+(both in call 25), chose his target (26) and resolved the Spell (29). The Opponent tab showed his six line.
+Time Wizard went from 500 to 3,000 ATK. Its heads call and heads result followed in call 37. Only one luck line
+played that turn. All 47 recorded calls matched on replay.
+
 Coin tosses and dice (**confirmed**, live 2026-11-16): MSG_TOSS_COIN (130) {player, results} becomes DuelScene's
 `0x3C` RunCoin {player | coins << 6 | winning side << 14, 0, one bit a coin (1 heads), 0} (`0x51500E`), at most three
 coins a command. It makes DuelCoinToss (`0x508050`, `duel_cointoss.swf`): each coin's `coinState` is (face == winning

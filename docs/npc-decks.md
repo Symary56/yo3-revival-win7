@@ -9,6 +9,8 @@ archetypes "in"). The characters themselves are in [Custom NPCs](custom-npcs.md)
 
 - [The three levels](#the-three-levels)
 - [The 2011 decks](#the-2011-decks)
+- [Deck titles](#deck-titles)
+- [Signature plays](#signature-plays)
 - [Measuring difficulty](#measuring-difficulty)
 - [Building a Boss deck](#building-a-boss-deck)
 - [Anime decks](#anime-decks)
@@ -87,6 +89,35 @@ as the deck does. Each deck carries its own (`World::npc_title` reads the name o
 - The Tag Duel Hall and its lobby get the title when they open; Kaiba Corporation and the duel read it from the texts the
   launcher wrote when the game started, so there a change shows after Play again, as the banlists do. The first-win recipe is
   the preset's and keeps the preset's name.
+
+## Signature plays
+
+Each level keeps its own list. The table shows the third level with the two main card switches. A title can stay
+the same when the deck uses stand-ins. The original first-win recipes still come from the client.
+
+| Character | Neither | More Cards | Anime Cards | Both |
+| --- | --- | --- | --- | --- |
+| Yami Yugi | Slifer the Lightning | The Dark Magician's Legacy | Slifer the Lightning | The Pharaoh's Gambit |
+| Yugi Muto | Silent Magic, Magnet Power | Silent Magic, Magnet Power | The Last Turnaround | The Last Turnaround |
+| Jaden Yuki | The Power of Neos | The Power of Neos | Miracle Draw | Miracle Draw |
+| Yusei Fudo | The Stardust Road | The Stardust Road | Five Paths to Stardust | Five Paths to Stardust |
+| Joey Wheeler | Flight of the Red-Eyes | The Red-Eyes Legacy | Flight of the Red-Eyes | Red-Eyes and a Roll of the Dice |
+
+- **Yami Yugi** can use The True Name to reach Slifer with More Cards. Without it he keeps the game's Slifer deck.
+  His second anime deck pairs Heart of the Underdog with Normal Monsters and has Berserker Soul.
+- **Yugi Muto** can turn a duel with Magic Cylinder and Reversal Quiz. His first anime deck starts with Cylinder.
+- **Jaden** plays A Hero Emerges in his Neos deck. With anime cards he progresses from Heart of the Underdog and
+  Normal HERO monsters at level 1 to Hero Dice at level 2 and Miracle Draw at level 3.
+- **Yusei** has Level 1 monsters to make Formula Synchron. With More Cards, Junk Speeder brings out Tuners and
+  Accel Synchro Stardust Dragon can revive Formula and bring out Stardust Dragon. The bot values finishing the
+  Synchro Summon of Shooting Star Dragon with those two monsters. He still has to resolve the effect and have
+  Tuners left to reveal.
+- **Joey** has Time Wizard, Graceful Dice and Skull Dice alongside Red-Eyes even with both switches off. His
+  [luck](playing.md) applies to coins and dice only. The coin call can still miss.
+
+The NPCs react to public plays in chat with either luck setting. A declared name comes from the announcement,
+a coin call is compared with its own toss, and Shooting Star Dragon's count comes from the five cards revealed.
+Sartorius can comment on either face of the coin. A character can add at most one of these reactions per turn.
 
 ## Measuring difficulty
 

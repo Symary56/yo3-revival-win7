@@ -331,7 +331,7 @@ function Duel.GetMatchingGroup(filter,p,here,there,...)
 	return g
 end
 
--- Only Heart of the Underdog gets help with a draw from an effect. Let each optional trigger,
+-- Heart of the Underdog can start on the normal draw. Let each optional trigger,
 -- show and draw happen normally. Stop helping before the last two cards.
 local function normal(c) return c:IsMonster() and c:IsType(TYPE_NORMAL) and value(c) end
 function YO3Luck.Underdog(p)
@@ -345,7 +345,13 @@ function YO3Luck.Underdog(p)
 end
 local draw=Duel.Draw
 function Duel.Draw(p,n,...)
-	if code(Duel.GetReasonEffect())==35762283 and p==Duel.GetReasonPlayer() and mode(p)=="perfect"
-		and Duel.GetFieldGroupCount(p,LOCATION_DECK,0)>2 then arrange(p,1,normal) end
+	-- The anime Berserker Soul uses a revealed draw for each attack instead of ConfirmDecktop.
+	-- Keep the final cards as a buffer and never change an unrelated draw or draw multiple cards.
+	local id=code(Duel.GetReasonEffect())
+	if n==1 and (id==35762283 or id==511600130) and p==Duel.GetReasonPlayer() and mode(p)=="perfect"
+		and Duel.GetFieldGroupCount(p,LOCATION_DECK,0)>2 then
+		if id==35762283 then arrange(p,1,normal)
+		else arrange(p,1,function(c) return c:IsMonster() and value(c) end) end
+	end
 	return draw(p,n,...)
 end

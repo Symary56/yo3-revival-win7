@@ -104,14 +104,19 @@ other side the duelist playing now is the one who talks.
 **NPC luck** is on by default. Yami Yugi, Yugi Muto, Jaden, Yusei, Ishizu, Sartorius and Z-one can call the top card
 for The True Name and Miracle Draw. They get favourable coins and dice, and can influence random picks and certain
 reveals. Yusei can reveal five Tuners for Shooting Star Dragon if he still has five in his Deck. Heart of the Underdog
-favours another Normal Monster for its extra draw while there are more than two cards left in the Deck. Ordinary
-effects such as Pot of Greed still draw the next cards in order.
+favours another Normal Monster for its extra draw. The anime Berserker Soul favours a monster for its next attack.
+Both stop getting help with two cards left in the Deck. Ordinary effects such as Pot of Greed still draw in order.
 
 Joey gets help only with coins and dice. Each time he tosses or rolls, there's a 90% chance of help. Otherwise it's
 a fair toss or roll, so he can still get lucky on his own. That gives him a 95% chance to call Time Wizard correctly.
 In a tag duel the luck stays with the character while they play. A human partner never inherits it. The host can
 turn it off under **Settings → House rules** for duels starting after the change. The heroes' normal draws and
 [Destiny Draw](#destiny-draw) work independently.
+
+Watch **Opponent** for reactions to [signature plays](npc-decks.md#signature-plays). Joey can call a coin wrong,
+Yusei counts the Tuners he actually reveals, and Yami Yugi and Jaden say the card they declare. They can react even
+when NPC luck is off. The deck title tells you which version you're facing. With both card options on, for example,
+Jaden's third deck is **Miracle Draw**. Winning still earns the original recipe where the game offers one.
 
 Every duel, against an NPC or a player, is saved as a duel log: Main Menu → Duel Log → Latest Duel Logs, then click it
 and Play to watch it again (both players' cards are shown).

@@ -33,6 +33,7 @@ mod duellog;
 pub mod table;
 pub mod engine;
 pub mod npc;
+pub mod signatures;
 pub mod profile;
 pub mod banlists;
 pub mod player_banlists;

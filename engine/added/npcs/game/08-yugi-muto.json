@@ -6,6 +6,7 @@
  "trump": "Magicians Unite",
  "levels": [
   {
+   "anime_title": "A Trick Up My Sleeve",
    "anime_deck": [
     "Silent Magician LV4",
     "Silent Magician LV4",
@@ -35,7 +36,7 @@
     "Magician's Selection",
     "Magical Academy",
     "Book of Moon",
-    "Dimensional Prison",
+    "Magic Cylinder",
     "Dimensional Prison",
     "Dark Bribe",
     "Dark Bribe",
@@ -176,15 +177,16 @@
     "Harpie's Feather Duster",
     "Mirror Force",
     "Solemn Judgment",
-    "Solemn Warning",
+    "Magic Cylinder",
     "Called by the Grave",
     "Pot of Duality",
-    "Mystical Space Typhoon",
+    "Reversal Quiz",
     "Ash Blossom & Joyous Spring",
     "Ash Blossom & Joyous Spring",
     "Magnet Conversion"
    ],
    "extra": [],
+   "anime_title": "The Last Turnaround",
    "anime_deck": [
     "Silent Magician LV4",
     "Silent Magician LV4",
@@ -219,10 +221,10 @@
     "Harpie's Feather Duster",
     "Mirror Force",
     "Solemn Judgment",
-    "Solemn Warning",
-    "Called by the Grave",
+    "Magic Cylinder",
+    "Gandora the Dragon of Destruction",
     "Pot of Duality",
-    "Mystical Space Typhoon",
+    "Reversal Quiz",
     "Ash Blossom & Joyous Spring",
     "Ash Blossom & Joyous Spring",
     "Magnet Reverse"
