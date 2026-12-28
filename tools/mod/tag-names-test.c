@@ -32,6 +32,8 @@ int main(void) {
     char escaped[]="A &amp; B &lt;x&gt; & &amp;lt;";
     yo3_tag_plain(escaped);
     assert(!strcmp(escaped,"A & B <x> & &lt;"));
+    /* Yami Yugi's levels and Seto Kaiba's; a person's id is 0. */
+    assert(yo3_tag_npc_slot(120)==0 && yo3_tag_npc_slot(122)==0 && yo3_tag_npc_slot(125)==1 && yo3_tag_npc_slot(195)==25 && yo3_tag_npc_slot(0)==-1);
     assert(yo3_tag_name_size(10,267,20)==20 && yo3_tag_name_size(40,267,20)==12 && yo3_tag_name_size(400,267,20)==9);
     /* A replay's partner: the parts in turn, one that ends inside its part, and none past the room. */
     char told[YO3_TAG_NAME+4]; unsigned words[3];

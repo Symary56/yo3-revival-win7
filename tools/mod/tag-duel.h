@@ -497,7 +497,7 @@ void tag_duel_command(const uint32_t *params, void *scene) {
     BYTE *block=blocks?blocks+side*0x408:NULL;
     /* Live, the other side's NPC id is the same block's (MainGamen +0x808): none against a person. */
     BYTE *main_gamen=*(BYTE **)game_address(0x82d2bc);
-    int npc_side=block?*(int *)(block+0x400)!=0:side==1 && main_gamen && *(int *)(main_gamen+0x808)!=0;
+    int leader_npc=yo3_tag_npc_slot(block?*(int *)(block+0x400):side==1 && main_gamen?*(int *)(main_gamen+0x808):0);
     char leader[YO3_TEXT_UNITS*3]="", partner_name[YO3_TEXT_UNITS*3]="";
     if(block) WideCharToMultiByte(CP_UTF8,0,tag_wstr(block+0x3c4),-1,leader,sizeof leader,NULL,NULL);
     if(replay && tag_replay_names[side][0]) snprintf(partner_name,sizeof partner_name,"%s",tag_replay_names[side]);
@@ -531,12 +531,16 @@ void tag_duel_command(const uint32_t *params, void *scene) {
     if(replay) snprintf(name,sizeof name,"%s",partner_plays?leader:partner_name);
     if(replay ? name[0]!=0 : tag_name(wait_slot,name,sizeof name)) {
         /* Flash's img:// finds the game's textures by the names it loaded or registered them under: the partner's file,
-         * an NPC leader's `data/game/face1<n>` (0x4F8080), the player's own `game/face0<n>` (0x4F7FC0). */
+         * the player's own `game/face0<n>` (0x4F7FC0), an NPC leader's file, loaded here: the game renames the ones it loads to
+         * `data/game/face1<n>` (0x4F8080), a name the last duel's NPC still has too (Dartz shown as Yami Yugi, 2026-12-28). */
         char url[80], person[64];
         if(!partner_plays && TAG_SLOT(tag_partner_face[side])==YO3_TAG_PERSON)
             snprintf(url,sizeof url,"img://%s",tag_partner_picture(side,0,person,sizeof person));
         else if(!partner_plays) snprintf(url,sizeof url,side?"img://data/face/np%03uf0.png":"img://data/face/np%03uf0r.png",TAG_SLOT(tag_partner_face[side]));
-        else if(npc_side) snprintf(url,sizeof url,"img://data/game/face10");
+        else if(leader_npc>=0) {
+            snprintf(url,sizeof url,"img://data/face/np%03df0.png",leader_npc);
+            if(!tag_texture(url+6)) snprintf(url,sizeof url,"img://data/game/face10");
+        }
         else snprintf(url,sizeof url,"img://game/face%u0",side);
         tag_strip(side,tag_partner_face[side]||partner_plays?url:NULL,name);
     }

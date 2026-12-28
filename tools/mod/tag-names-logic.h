@@ -106,6 +106,8 @@ static int yo3_tag_avatar_part(Yo3TagLooks *looks, unsigned head, const unsigned
     for(unsigned i=0;i<12 && at*12+i<bytes;++i) snprintf(looks->hex+(at*12+i)*2,3,"%02x",((const unsigned char *)words)[i]);
     return looks->parts*12>=bytes;
 }
+/* A duel's NPC id (120 + 3 * slot + level, as 0x4F8180 takes it) as its slot, -1 for a person. */
+static int yo3_tag_npc_slot(int npc) { return npc>=120 ? (npc-120)/3 : -1; }
 /* The size a name of `units` characters fits `width` pixels at, from `size` down to 9 (Arial's glyphs average about
  * 0.55 of the size). */
 static int yo3_tag_name_size(int units, double width, int size) {
