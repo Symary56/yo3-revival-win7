@@ -384,6 +384,8 @@ impl Table {
                             tracing::info!("duel replay: the recording answered {recorded} to {last}");
                         }
                         self.out[s].extend(messages);
+                        let partner = s ^ 1;
+                        self.out[partner].extend(self.seats[partner].view.as_ref().and_then(|t| t.partners_attackers(last)));
                         self.waiting_on = Some((s, last.clone()));
                         break;
                     }

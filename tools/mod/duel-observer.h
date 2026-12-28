@@ -53,6 +53,9 @@ static int hand_roulette_holding;
 void destiny_draw_command(const uint32_t *params, void *scene);
 int destiny_draw_frame(void *scene);
 static int destiny_draw_holding;
+/* A tag partner's possible attackers' marker 0x5FB {zones} (partner-swords.h). */
+#define YO3_ATTACKERS_COMMAND 0x5fbu
+void partner_swords_command(const uint32_t *params, void *scene);
 static int duel_read(void *ctx,uint32_t at,void *out,size_t n) {
     (void)ctx; SIZE_T got=0;
     return ReadProcessMemory(GetCurrentProcess(),(const void *)(uintptr_t)at,out,n,&got) && got==n;
@@ -150,6 +153,7 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_disp
     if(id==YO3_THINKING_COMMAND) { duel_thinking_command(params); return; }
     if(id==YO3_ROULETTE_MARKER) { hand_roulette_command(params,scene); hand_roulette_holding=1; return; }
     if(id==YO3_DESTINY_COMMAND) { destiny_draw_command(params,scene); destiny_draw_holding=1; return; }
+    if(id==YO3_ATTACKERS_COMMAND) { partner_swords_command(params,scene); return; }
     if(duel_numbers_command(id,params)) return;
     if(id==YO3_PAUSE) {
         if(duel_pause.active) duel_request_send(YO3_CAUGHT_UP,"seq",duel_pause.seq);

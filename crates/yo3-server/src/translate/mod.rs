@@ -352,6 +352,10 @@ pub const BIG_NUMBER: u32 = 0x5F7;
 /// (about two seconds, a click skips it), holding the duel's commands meanwhile. The row only when the client may see the
 /// card (its player's own draw), else 0: the opponent sees a card back.
 pub const DESTINY: u32 = 0x5F8;
+/// A tag partner's possible attackers {zones}, an engine command no stock dispatcher handles: while a duelist chooses in
+/// the Battle Phase, their partner's client has the swords over the same monsters (a bit per monster zone), which the
+/// connection DLL (`tools/mod/partner-swords.h`) draws as the game does for the one who chooses, and the game takes down.
+pub const ATTACKERS: u32 = 0x5FB;
 pub const BIG_LP: u32 = 0;
 pub const BIG_CHANGE: u32 = 1;
 /// Whether an LP or a change is beyond the client's five digits but finite: what [`BIG_NUMBER`] tells the DLL.
@@ -1094,6 +1098,15 @@ impl Translator {
     /// The thinking marker for an engine team's decision ([`THINKING`]): `on` before it, off after.
     pub fn thinking(&self, team: u64, on: bool) -> Message {
         crate::duel::command(THINKING, [self.side(team), on as u32, 0, 0])
+    }
+
+    /// The monsters a partner's Battle Phase prompt can attack with, for this client's swords ([`ATTACKERS`]); none for
+    /// any other prompt. The monster zones are open to everyone, so this holds with the partners' cards hidden too.
+    pub fn partners_attackers(&self, m: &Json) -> Option<Message> {
+        let ask = Ask::lenient(m).ok().flatten().filter(|a| matches!(a, Ask::BattleCmd(_)) && self.side(a.player()) == CLIENT)?;
+        let places = command_list(&ask, "attacks").into_iter().filter_map(|(loc, _)| self.place(loc));
+        let zones = places.filter(|p| p & 0xFFFF == CLIENT).fold(0, |zones, p| zones | 1 << (p >> 16));
+        Some(crate::duel::command(ATTACKERS, [zones, 0, 0, 0]))
     }
 
     /// Whether an engine prompt asks this client (not the other side).

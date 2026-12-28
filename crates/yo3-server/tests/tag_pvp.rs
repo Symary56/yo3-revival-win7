@@ -268,6 +268,27 @@ fn the_partners_extra_deck_opens_on_a_click_while_they_play_and_its_end_answers_
 }
 
 #[test]
+fn a_partner_sees_the_swords_of_who_can_attack() {
+    // The player's call (2026-12-28): while a duelist chooses in the Battle Phase (command 4 mode 3), their
+    // partner's client is told the monsters that can attack (0x5FB), once per question, and the opponents' never are.
+    let Some(mut four) = with_extras(false, 9) else { return };
+    let mut most = 0;
+    for _ in 0..400 {
+        let (false, Some(asked)) = (four.table.is_over(), four.table.waiting()) else { break };
+        let sent: Vec<_> = (0..4).map(|s| commands(&four.sent(s))).collect();
+        let battle = sent[asked].iter().any(|(id, p)| *id == 4 && p[0] == 3);
+        for (s, commands) in sent.iter().enumerate() {
+            let zones: Vec<u32> = commands.iter().filter(|(id, _)| *id == 0x5FB).map(|(_, p)| p[0]).collect();
+            assert_eq!(zones.len(), usize::from(battle && s == asked ^ 1), "seat {s}, {asked} asked in battle: {battle}");
+            most = most.max(zones.iter().map(|z| z.count_ones()).max().unwrap_or(0));
+        }
+        four.table.play_for_them();
+    }
+    assert!(most >= 2, "several can attack at some time: {most}");
+    assert!(four.table.problems.is_empty(), "{:?}", four.table.problems);
+}
+
+#[test]
 fn someone_who_leaves_is_played_by_the_computer_and_a_team_that_leaves_loses() {
     let Some(world) = plain_world(true) else { return };
     let mut four = seated(world, plain_decks(), 11);

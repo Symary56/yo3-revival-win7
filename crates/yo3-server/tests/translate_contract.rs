@@ -621,6 +621,21 @@ fn the_battle_prompt_offers_the_attackers_and_m2_or_ep() {
 }
 
 #[test]
+fn a_partners_client_gets_the_swords_of_the_battle_prompt() {
+    // 0x5FB {zones}, a bit per monster zone, for the connection DLL's swords (partner-swords.h): this side's prompts of
+    // the Battle Phase alone, empty when nothing can attack, so the ones before it go.
+    let (t, _) = translator();
+    let attacker = |zone: u32| json!({ "controller": 0, "location": 4, "sequence": zone, "can_direct": true });
+    let battle = |player: u32, attacks: serde_json::Value| json!({ "type": 10, "player": player, "chains": [], "attacks": attacks, "to_m2": true, "to_ep": true });
+    let zones = |m| t.partners_attackers(&m).as_ref().map(cmd);
+    assert_eq!(zones(battle(0, json!([attacker(1), attacker(4)]))), Some((0x5FB, [0b10010, 0, 0, 0])));
+    assert_eq!(zones(battle(0, json!([]))), Some((0x5FB, [0; 4])));
+    assert_eq!(zones(battle(1, json!([]))), None, "the opponents'");
+    assert_eq!(zones(json!({ "type": 11, "player": 0, "summons": [], "special_summons": [], "pos_changes": [], "monster_sets": [],
+        "spell_sets": [], "activates": [], "to_bp": true, "to_ep": true, "shuffle": false })), None, "a Main Phase");
+}
+
+#[test]
 fn damage_and_lp_changes_reach_the_lp_display() {
     // Command 0x10 {player, change} adds a signed change to the LP shown (DuelCockpit 0x502EB0, clamped to
     // 0..99999); 0xF sets it. MSG_DAMAGE (91) and MSG_PAY_LPCOST (100) lower it, MSG_RECOVER (92) raises it,
