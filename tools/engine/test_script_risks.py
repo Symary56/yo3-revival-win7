@@ -37,6 +37,14 @@ class ScriptRisks(unittest.TestCase):
         self.assertEqual(risks.risks(fixed), [])
         self.assertEqual(risks.risks(CATAPULT.replace("\tDuel.SetTargetCard", "\tif #g>0 then Duel.SetTargetCard").replace("GetFirst())\n", "GetFirst()) end\n")), [])
 
+    def test_npc_luck_review_distinguishes_ordinary_draws_and_guesses(self):
+        self.assertEqual(risks.luck("Duel.Draw(tp,2,REASON_EFFECT) -- Duel.TossDice(tp,1)"), ["ordinary draw"])
+        self.assertEqual(risks.luck("Duel.AnnounceCard(tp)\nDuel.ConfirmDecktop(tp,1)"), ["declaration", "excavation"])
+        self.assertEqual(risks.luck("Arcana.TossCoin(c,tp)\nDuel.TossDice(tp,1)\ng:RandomSelect(tp,1)"),
+                         ["coin", "die", "random selection"])
+        self.assertEqual(risks.luck("Duel.GetMatchingGroup(Card.IsSummonableCard,tp,LOCATION_DECK,0,nil)\nDuel.DiscardDeck(tp,ct,REASON_EFFECT)"), ["excavation"])
+        self.assertEqual(risks.luck("Duel.GetDrawCount(tp)"), [])
+
     def test_no_cost_no_risk(self):
         # A target chosen as the card is activated stays: without a cost nothing can leave the choice empty.
         self.assertEqual(risks.risks(EQUIP.replace("e1:SetCost(s.cost)\n", "")), [])

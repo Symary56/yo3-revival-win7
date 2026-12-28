@@ -18,6 +18,7 @@ Usage:
   script-risks.py              every script the engine plays for a card a player can hold (the game's, the added
                                cards', the mapped anime versions'), with the lines; a list to review, not a gate
   script-risks.py FILE...      the same for these scripts
+  script-risks.py --luck [FILE...]   review luck mechanics, including ordinary draws left alone
 
 `task cards:find` prints these for a card being added (tools/engine/added-cards.py). Needs the pinned data
 (engine/fetch.sh); the game's cards need the game (YO3_GAME_DIR, else the default Wine path)."""
@@ -81,6 +82,25 @@ def label_reads(lines):
             if used and not checked:
                 found.append(start + 2 + j)
     return sorted(found)
+
+
+LUCK = {
+    "coin": r"\b(?:Duel\.(?:CallCoin|TossCoin)|Arcana\.TossCoin)\s*\(",
+    "die": r"\bDuel\.TossDice\s*\(",
+    "random selection": r"\b(?:RandomSelect|GetRandomNumber)\s*\(",
+    "declaration": r"\bDuel\.Announce(?:Card|Type|Number|Level|Attribute|Race)\s*\(",
+    "excavation": r"\bDuel\.(?:GetDecktopGroup|ConfirmDecktop|DiscardDeck)\s*\(",
+    "conditional draw": r"\bEVENT_(?:PREDRAW|DRAW)\b",
+}
+
+
+def luck(text):
+    """Clues to review, not a claim that any given result is good for the player."""
+    code = re.sub(r"--\[\[.*?\]\]|--[^\n]*", "", text, flags=re.S)
+    kinds = [kind for kind, pattern in LUCK.items() if re.search(pattern, code)]
+    if "conditional draw" not in kinds and re.search(r"\bDuel\.Draw\s*\(", code):
+        kinds.append("ordinary draw")
+    return kinds
 
 
 def risks(text):
@@ -156,13 +176,22 @@ def played():
 
 
 def main(args):
+    scan_luck = args[:1] == ["--luck"]
+    if scan_luck:
+        args = args[1:]
     targets = [(os.path.basename(a), a) for a in args] if args else played()
     counts = {}
     for label, path in targets:
         if not os.path.exists(path):
             continue
         with open(path, encoding="utf-8", errors="replace") as f:
-            found = risks(f.read())
+            text = f.read()
+        if scan_luck:
+            for kind in luck(text):
+                counts[kind] = counts.get(kind, 0) + 1
+                print(f"{label}: {kind}: {os.path.relpath(path, ROOT)}")
+            continue
+        found = risks(text)
         for what, lines in found:
             counts[what] = counts.get(what, 0) + 1
             print(f"{label}: {what}: {os.path.relpath(path, ROOT)} lines {', '.join(map(str, lines))}")

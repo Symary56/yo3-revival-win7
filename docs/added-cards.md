@@ -224,6 +224,17 @@ Pitfalls the 2026-11-25 batch's scenarios met (`tests/anime_printed_*.rs`):
   damage from the hand: a filler deck of Kuriboh changes battles with anime cards on.
 - **Check the helper card's own data** (`tools/engine/cardtext.py`): a "Rock" that is a Pyro tests nothing.
 
+**NPC luck.** `task cards:find` flags chance mechanics in the selected script. Run
+`python3 tools/engine/script-risks.py --luck` to review the whole pool, including the game's cards, additions, mapped
+anime versions and local overrides. A match is a review hint. Reading the top of a Deck can also be a cost or a check.
+
+- Coin tosses, dice and random selections use shared engine hooks. Check which result helps, who rolls and who
+  benefits. For example, Snipe Hunter needs 2 through 5, and Needle Wall must roll again on 6.
+- For a new guess or excavation, check the actual script's first read during resolution. Add its passcode and
+  eligibility rule to `crates/yo3-engine/src/luck.lua` when appropriate. Test both versions if the anime script differs.
+- Leave ordinary draws alone. Heart of the Underdog is an explicit exception. Add a scenario to
+  `crates/yo3-server/tests/npc_luck.rs` with a useful card still in the Deck and one without it.
+
 **Two patterns that broke duels**, which `task cards:find` points out under "script:" without holding the card back
 (`tools/engine/script-risks.py` lists them for every script the engine plays):
 

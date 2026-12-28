@@ -314,7 +314,7 @@ def infinity_hints(line, ctx):
 def risk_hints(line, ctx):
     """Non-blocking: lines of the script of a card --find approved that match a pattern which broke duels
     (tools/engine/script-risks.py): a first card used unchecked after a cost, or an effect that widens a summon's
-    materials (crates/yo3-server/tests/material_search.rs covers those)."""
+    materials (crates/yo3-server/tests/material_search.rs covers those). Also flag luck mechanics for review."""
     if not line:
         return []
     parts = line.split('\t')
@@ -337,8 +337,13 @@ def risk_hints(line, ctx):
               'label read by a copy': 'a card copying this effect (Copycat) runs its target with an effect that has no '
                                       'label object, and the Lua error stops the duel: write an override that reads the '
                                       'group another way (engine/overrides/c511004440.lua)'}
-    return [f'{what}: {rel} lines {", ".join(map(str, lines))}; {advice.get(what, "read them (tools/engine/script-risks.py)")}'
-            for what, lines in risky.risks(text)]
+    hints = [f'{what}: {rel} lines {", ".join(map(str, lines))}; {advice.get(what, "read them (tools/engine/script-risks.py)")}'
+             for what, lines in risky.risks(text)]
+    kinds = risky.luck(text)
+    if kinds:
+        review = 'ordinary draws stay unchanged' if kinds == ['ordinary draw'] else 'check the favourable result in luck.lua (docs/added-cards.md)'
+        hints.append(f'NPC luck ({", ".join(kinds)}): {rel}, {review}')
+    return hints
 
 
 def notes(line, ctx):
