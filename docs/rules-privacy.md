@@ -53,6 +53,10 @@ stays face-down, and a card that forces a position (one that must be Summoned in
 official rules always put a Normal Summon in face-up Attack Position. The rules engine plays it by the duel mode flag
 EDOPro's core has for it (`DUEL_NORMAL_SUMMON_FACEUP_DEF`), in the real duel and in the NPCs' look-ahead alike.
 
+**NPC luck** (`npc-luck`, on by default) applies only to computer characters in a duel against the computer. It helps
+the heroes and seers with chance effects and gives Joey a chance of help with coins and dice. See
+[playing against the computer](playing.md#your-first-duel) for the odds and examples.
+
 ## What the server keeps
 
 Times are what the server enforces today. **Open** means nothing in the server deletes it yet: it stays until the

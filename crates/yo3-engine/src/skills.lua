@@ -13,6 +13,7 @@ function YO3Skill.HeartOfTheCards(p)
 		return Duel.IsTurnPlayer(p) and Duel.GetDrawCount(p)>0 and Duel.GetFieldGroupCount(p,LOCATION_DECK,0)>1
 	end)
 	e:SetOperation(function()
+		if YO3Luck and YO3Luck.Underdog(p) then return end
 		local names=Group.CreateGroup()
 		for tc in aux.Next(Duel.GetFieldGroup(p,LOCATION_DECK,0)) do
 			if not names:IsExists(Card.IsCode,1,nil,tc:GetCode()) then names:AddCard(tc) end

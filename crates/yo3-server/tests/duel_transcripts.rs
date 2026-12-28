@@ -473,6 +473,33 @@ fn against_a_character() {
 }
 
 #[test]
+fn the_table_records_only_the_luck_enabled_for_its_character() {
+    use yo3_server::recordings::{Recorded, Recordings};
+    let dir = std::env::temp_dir().join(format!("yo3-npc-luck-recording-{}", std::process::id()));
+    let recordings = std::sync::Arc::new(Recordings::at(&dir));
+    for (name, setting, expected) in [
+        ("Yusei Fudo", "off", vec!["heart_of_the_cards"]),
+        ("Yusei Fudo", "on", vec!["heart_of_the_cards", "perfect_luck"]),
+        ("Joey Wheeler", "on", vec!["joey_luck"]),
+        ("Joey Wheeler", "off", vec![]),
+    ] {
+        let Some(play) = against_npc(1, |w| {
+            w.recordings = Some(recordings.clone());
+            w.settings.set("npc-luck", setting).unwrap();
+            w.npc_names.insert(120, name.into());
+            w.npc_styles.insert(120, yo3_server::npc::style(name));
+        }, 1) else { return };
+        let path = recordings.find(&recordings.latest(YOU).unwrap().id).unwrap();
+        let game = Recorded::load(&path).unwrap();
+        let npc = 1 - game.player_team.unwrap();
+        let skills: Vec<_> = expected.iter().map(|skill| serde_json::json!({ "player": npc, "skill": skill })).collect();
+        assert_eq!(game.skills, serde_json::json!(skills), "{name}, npc-luck {setting}");
+        drop(play);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn against_a_character_from_a_set_up_field() {
     record("npc-field", 1..3, |seed| Some(against_npc(seed, field, 1)?.finish()));
 }

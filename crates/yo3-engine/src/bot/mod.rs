@@ -248,6 +248,10 @@ pub fn load_house_rules(duel: &mut Duel) {
 pub fn skill_call(name: &str, team: u8) -> Option<String> {
     let function = match name {
         "heart_of_the_cards" => "HeartOfTheCards",
+        "perfect_luck" | "perfect_luck_partner" | "joey_luck" | "joey_luck_partner" => {
+            let mode = if name.starts_with("joey_") { "Joey" } else { "Perfect" };
+            return Some(format!("YO3Luck.{mode}({team},{})", name.ends_with("_partner")));
+        }
         // Debug duels (#104): the server's `!dev` commands for this team.
         "dev" => return Some(format!("YO3Dev.Enable({team})")),
         _ => return None,
@@ -261,6 +265,9 @@ pub fn give_skills(duel: &mut Duel, setup: &Setup) {
         return;
     }
     duel.load_script("yo3_skills.lua", SKILLS.as_bytes());
+    if setup.skills.iter().any(|(_, call)| call.starts_with("YO3Luck.")) {
+        duel.load_script("yo3_luck.lua", include_bytes!("../luck.lua"));
+    }
     for (i, (_, call)) in setup.skills.iter().enumerate() {
         duel.load_script(&format!("yo3_skill_{i}.lua"), call.as_bytes());
     }
@@ -577,7 +584,13 @@ impl Thinker<'_> {
         if !copy.as_mut().is_some_and(Duel::rewind) {
             *copy = self.copy();
         }
-        copy.as_mut()
+        let duel = copy.as_mut()?;
+        // Only speculative moves get the optimistic roll. The snapshot (and the history replayed up
+        // to it) keeps the real seeded result, so Joey cannot see a miss and decline to take the risk.
+        if self.setup.skills.iter().any(|(_, call)| call.starts_with("YO3Luck.Joey(")) {
+            duel.load_script("yo3_luck_preview.lua", b"YO3Luck.preview=true");
+        }
+        Some(duel)
     }
 
     /// This thread is done with its `copy`: the pool keeps it for the next decision.

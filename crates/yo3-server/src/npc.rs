@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn the_seers_draw_what_they_need() {
         for seer in ["Ishizu Ishtar", "Sartorius", "Z-one"] {
-            assert_eq!(style(seer)["skills"], json!(["heart_of_the_cards"]), "{seer}");
+            assert_eq!(style(seer)["skills"], json!(["heart_of_the_cards", "perfect_luck"]), "{seer}");
         }
         assert_eq!(style("Dartz")["skills"], json!([]));
     }
@@ -122,7 +122,7 @@ mod tests {
         for c in characters() {
             assert!(names.insert(&c.name), "{} twice", c.name);
             assert!((-1.0..=1.0).contains(&c.aggression) && (0.0..=1.0).contains(&c.caution), "{}", c.name);
-            assert!(c.skills.iter().all(|s| s == "heart_of_the_cards"), "{}", c.name);
+            assert!(c.skills.iter().all(|s| matches!(s.as_str(), "heart_of_the_cards" | "perfect_luck" | "joey_luck")), "{}", c.name);
             assert!(c.voice.as_deref().is_none_or(|v| crate::mind::VOICES.contains(&v)), "{}", c.name);
         }
         assert_eq!(characters().len(), 59);
@@ -135,7 +135,7 @@ mod tests {
         assert!(style("Seto Kaiba")["aggression"].as_f64().unwrap() > 0.5);
         assert_eq!(style("Someone Else"), Json::Null);
         for hero in ["Yami Yugi", "Yugi Muto", "Jaden Yuki", "Yusei Fudo"] {
-            assert_eq!(style(hero)["skills"], json!(["heart_of_the_cards"]), "{hero}");
+            assert_eq!(style(hero)["skills"], json!(["heart_of_the_cards", "perfect_luck"]), "{hero}");
         }
         assert_eq!(style("Seto Kaiba")["skills"], json!([]));
     }

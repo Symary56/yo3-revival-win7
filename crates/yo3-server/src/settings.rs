@@ -114,6 +114,8 @@ pub const REGISTRY: &[Setting] = &[
     Setting { name: "face-up-defense-summons", help: "A Normal Summon, Tribute Summons too, may put the monster in face-up Defense \
         Position, as in the anime: the game asks its position (off: face-up Attack Position only, the official rule; Set \
         stays face-down either way)", kind: Kind::Choice(&["off", "on"]), applies: Applies::NextDuel, default: || json!("off") },
+    Setting { name: "npc-luck", help: "Heroes and seers get favourable results on luck cards. Joey usually gets lucky on coins and dice only. Applies to computer characters only.",
+        kind: Kind::Choice(&["off", "on"]), applies: Applies::NextDuel, default: || json!("on") },
     Setting { name: "destiny-draw", help: "Duels against the computer and between players, tag duels too (not events or the Ultimate Match): once per \
         duel, at the start of your Draw Phase when you are in danger (1000 LP or less, you could lose next turn, or your opponent \
         has the upper hand), you may draw one of your Destiny cards (the Destiny tag) left in your Deck, at random (off: no)",
@@ -318,6 +320,8 @@ pub struct Settings {
     pub start_lp: u32,
     /// Which cards are in play: the four groups of added cards and the anime effects (#60, #146).
     pub cards: yo3_data::added::Switches,
+    /// Favourable outcomes for the characters with luck skills.
+    pub npc_luck: bool,
     /// Destiny Draw, in NPC duels, between players and in tag duels (issue #71).
     pub destiny_draw: bool,
     /// Debug duels' `!dev` commands for admins (issue #104).
@@ -398,6 +402,7 @@ impl Settings {
                 legacy_episodes: text("legacy-episodes") == "on", future_episodes: text("future-episodes") == "on",
                 anime_effects: text("anime-effects") == "on",
             },
+            npc_luck: text("npc-luck") == "on",
             destiny_draw: text("destiny-draw") == "on",
             debug_duels: text("debug-duels") == "on",
             debug_duels_count: text("debug-duels-count") == "on",

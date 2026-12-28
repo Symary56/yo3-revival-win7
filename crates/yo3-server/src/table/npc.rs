@@ -93,7 +93,23 @@ impl Table {
         self.brains = vec![self.character_brain(llm.as_ref(), &style, team)];
         let character = Character { llm, blind, sees: style["sees"] == true };
         self.voices = Some(Voices::of_character(&self.world, &self.hub, &self.plan, character, u64::from(team), seed));
-        style["skills"].as_array().into_iter().flatten().filter_map(Json::as_str).map(|s| (team, s.to_string())).collect()
+        // The leader's existing powers belong to its team. Luck follows the active NPC, even when that
+        // character is a human player's partner. Record the initial seat along with the skill for replays.
+        let mut skills = vec![];
+        for (seat, who) in self.plan.seats.iter().enumerate() {
+            let TagSeat::Computer { npc, .. } = who else { continue };
+            let Some(profile) = self.world.npc_styles.get(npc) else { continue };
+            let side = seat / 2;
+            let waits = self.in_play[side] != seat % 2;
+            for skill in profile["skills"].as_array().into_iter().flatten().filter_map(Json::as_str) {
+                let luck = matches!(skill, "perfect_luck" | "joey_luck");
+                if (luck && settings.npc_luck) || (!luck && seat == LEADER) {
+                    let name = if luck && waits { format!("{skill}_partner") } else { skill.to_string() };
+                    skills.push((self.engine_team(side), name));
+                }
+            }
+        }
+        skills
     }
 
     fn character_brain(&self, llm: Option<&Llm>, style: &Json, team: u32) -> Box<dyn Brain> {

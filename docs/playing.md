@@ -101,6 +101,18 @@ answered in character (and sent to the model, which the notes tell you); while t
 shows "Now Thinking" (a small bubble with three dots in a tag duel). In a tag duel a **Partner** tab is just you and your partner, who answers the same way, and on the
 other side the duelist playing now is the one who talks.
 
+**NPC luck** is on by default. Yami Yugi, Yugi Muto, Jaden, Yusei, Ishizu, Sartorius and Z-one can call the top card
+for The True Name and Miracle Draw. They get favourable coins and dice, and can influence random picks and certain
+reveals. Yusei can reveal five Tuners for Shooting Star Dragon if he still has five in his Deck. Heart of the Underdog
+favours another Normal Monster for its extra draw while there are more than two cards left in the Deck. Ordinary
+effects such as Pot of Greed still draw the next cards in order.
+
+Joey gets help only with coins and dice. Each time he tosses or rolls, there's a 90% chance of help. Otherwise it's
+a fair toss or roll, so he can still get lucky on his own. That gives him a 95% chance to call Time Wizard correctly.
+In a tag duel the luck stays with the character while they play. A human partner never inherits it. The host can
+turn it off under **Settings → House rules** for duels starting after the change. The heroes' normal draws and
+[Destiny Draw](#destiny-draw) work independently.
+
 Every duel, against an NPC or a player, is saved as a duel log: Main Menu → Duel Log → Latest Duel Logs, then click it
 and Play to watch it again (both players' cards are shown).
 

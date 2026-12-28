@@ -2976,6 +2976,16 @@ deck. Live (Time Wizard):
 "Coin Toss Selection:" listed Heads and Tails; Tails sent `DLGResult 1`, the coin came up heads, and Time Wizard was
 destroyed with 250 LP lost.
 
+NPC luck (`npc-luck`, server and rules engine only, **confirmed** by `tests/npc_luck.rs`) uses the same toss,
+reveal and random selection commands. The table gives `perfect_luck` or `joey_luck` to the corresponding engine
+team in the recorded opening request. The suffix `_partner` means the seat whose deck starts out of play.
+`luck.lua` sets results through the core's coin and dice choice effects. Guesses use the actual card and the usual
+announcement hint. The card script still performs its own reveal, shuffle, draw or discard. There is no new client
+message. Joey's look-ahead assumes success only after replaying the answers up to the decision. The live duel and its
+recording use the core's seeded random numbers. Live 2026-12-28, Joey went first with `joey_luck` on engine team 0.
+Time Wizard's heads call (option 60) preceded `MSG_TOSS_COIN` with one heads result and the move of Blue-Eyes
+White Dragon from team 1's field to its Graveyard. The engine replay matched all 70 calls including its identity.
+
 Coin tosses and dice (**confirmed**, live 2026-11-16): MSG_TOSS_COIN (130) {player, results} becomes DuelScene's
 `0x3C` RunCoin {player | coins << 6 | winning side << 14, 0, one bit a coin (1 heads), 0} (`0x51500E`), at most three
 coins a command. It makes DuelCoinToss (`0x508050`, `duel_cointoss.swf`): each coin's `coinState` is (face == winning

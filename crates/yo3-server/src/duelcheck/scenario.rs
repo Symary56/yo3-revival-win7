@@ -195,6 +195,12 @@ impl Scenario {
         Scenario::start_with(dir, House::OFFICIAL, false, seed, lp, decks, skills, field.to_vec(), &[])
     }
 
+    /// As [`start_skills_field`](Self::start_skills_field), using the mapped anime scripts.
+    pub fn start_anime_skills_field(dir: &Path, seed: u64, lp: u32, decks: [(&[u16], &[u16]); 2], skills: &[(u32, String)],
+        field: &[crate::engine::Spawn]) -> Result<Scenario, String> {
+        Scenario::start_with(dir, House::OFFICIAL, true, seed, lp, decks, skills, field.to_vec(), &[])
+    }
+
     /// A debug duel (#104): team 0 has the `!dev` power, and the client's card table knows `known` too, as a real
     /// server's knows every card, for the cards its commands make from nothing.
     pub fn start_dev(dir: &Path, seed: u64, lp: u32, decks: [(&[u16], &[u16]); 2], known: &[u16]) -> Result<Scenario, String> {

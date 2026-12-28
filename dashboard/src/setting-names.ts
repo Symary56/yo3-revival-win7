@@ -117,6 +117,10 @@ export const sections: Section[] = [
         label: 'Face-up Defense Summons',
         help: 'A Normal Summon may put the monster in face-up Defense Position, as in the anime.',
       },
+      'npc-luck': {
+        label: 'NPC luck',
+        help: 'Heroes and seers get lucky on card effects. Joey usually gets lucky on coins and dice only.',
+      },
       'destiny-draw': {
         label: 'Destiny Draw',
         help: 'Once a duel, a player in danger may draw one of their Destiny cards at random.',

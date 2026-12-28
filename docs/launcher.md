@@ -351,7 +351,7 @@ page, which **Manage your server** opens; what you had set is kept.
 
 | Option | Where it is now |
 | --- | --- |
-| **Destiny Draw**, **Revival**, **Face-up Defense summons**, **Debug duels** | Settings → House rules ([what they do](rules-privacy.md#house-rules)) |
+| **NPC luck**, **Destiny Draw**, **Revival**, **Face-up Defense summons**, **Debug duels** | Settings → House rules ([what they do](rules-privacy.md#house-rules)) |
 | **Unlock all cards** | Settings → Cards: three of every card, in every artwork, for every player of your server, once, then only the cards an update adds. It asks first |
 | **NPCs** and their language model | NPC language model |
 | **Back up now** | Backups |
