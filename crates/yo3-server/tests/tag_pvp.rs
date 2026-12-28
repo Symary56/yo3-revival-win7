@@ -268,19 +268,27 @@ fn the_partners_extra_deck_opens_on_a_click_while_they_play_and_its_end_answers_
 }
 
 #[test]
-fn a_partner_sees_the_swords_of_who_can_attack() {
-    // The player's call (2026-12-28): while a duelist chooses in the Battle Phase (command 4 mode 3), their
-    // partner's client is told the monsters that can attack (0x5FB), once per question, and the opponents' never are.
+fn everyone_sees_the_swords_of_who_can_attack() {
+    // The player's call (2026-12-28): while a duelist chooses in the Battle Phase (command 4 mode 3), every other client
+    // is told the monsters that can attack (0x5FB {zones, held}), once per question: the partner's on their own side
+    // (bits 0-4), the opponents' across (bits 16-20). Their own client draws them itself.
     let Some(mut four) = with_extras(false, 9) else { return };
     let mut most = 0;
     for _ in 0..400 {
         let (false, Some(asked)) = (four.table.is_over(), four.table.waiting()) else { break };
         let sent: Vec<_> = (0..4).map(|s| commands(&four.sent(s))).collect();
         let battle = sent[asked].iter().any(|(id, p)| *id == 4 && p[0] == 3);
+        let mut seen = None;
         for (s, commands) in sent.iter().enumerate() {
-            let zones: Vec<u32> = commands.iter().filter(|(id, _)| *id == 0x5FB).map(|(_, p)| p[0]).collect();
-            assert_eq!(zones.len(), usize::from(battle && s == asked ^ 1), "seat {s}, {asked} asked in battle: {battle}");
-            most = most.max(zones.iter().map(|z| z.count_ones()).max().unwrap_or(0));
+            let told: Vec<_> = commands.iter().filter(|(id, _)| *id == 0x5FB).map(|(_, p)| (p[0], p[1])).collect();
+            assert_eq!(told.len(), usize::from(battle && s != asked), "seat {s}, {asked} asked in battle: {battle}");
+            for (zones, held) in told {
+                assert_eq!(held, 0, "a person takes their own time");
+                let own = if s == asked ^ 1 { 0x1F } else { 0x1F << 16 };
+                assert_eq!(zones & !own, 0, "seat {s} sees them on the attackers' side");
+                assert_eq!(zones.count_ones(), *seen.get_or_insert(zones.count_ones()), "the same monsters for everyone");
+                most = most.max(zones.count_ones());
+            }
         }
         four.table.play_for_them();
     }
@@ -422,7 +430,7 @@ fn play_out(four: &mut Four, mask: u8, seed: u64) {
 
 #[test]
 fn people_watch_a_tag_duel_from_its_start_or_later_and_see_no_hidden_card() {
-    use yo3_server::translate::{TAG_FACE, TAG_SLIDE};
+    use yo3_server::translate::{ATTACKERS, TAG_FACE, TAG_SLIDE};
     use yo3_server::wire::zone::{DECK, EXTRA, HAND};
     // Four people; two people whose team the computer's faces; and a team that the computer leads, seen from the other.
     for (mask, seat) in [(0b1111u8, 0usize), (0b0011, 0), (0b1110, 2)] {
@@ -437,7 +445,13 @@ fn people_watch_a_tag_duel_from_its_start_or_later_and_see_no_hidden_card() {
         let mut late = watch(&mut four);
         for _ in 0..2000 { if four.table.is_over() { break } four.table.play_for_them(); }
         let seen = |rx: &mut UnboundedReceiver<Message>| commands(&std::iter::from_fn(|| rx.try_recv().ok()).collect::<Vec<_>>());
-        let (early, late) = (seen(&mut early), seen(&mut late));
+        let (mut early, mut late) = (seen(&mut early), seen(&mut late));
+        // Who can attack is told as it is asked, not again to whoever comes later; a computer's is held on screen.
+        let mut told: Vec<_> = early.extract_if(.., |(id, _)| *id == ATTACKERS).map(|(_, p)| p).collect();
+        late.retain(|(id, _)| *id != ATTACKERS);
+        told.retain(|p| p[0] != 0);
+        assert!(told.iter().any(|p| p[0] & 0x1F != 0) && told.iter().any(|p| p[0] >> 16 != 0), "line-up {mask:04b}: both teams' {told:x?}");
+        assert_eq!(told.iter().any(|p| p[1] == 1), mask != 0b1111, "line-up {mask:04b}: {told:x?}");
         assert_eq!(early, late, "line-up {mask:04b}: both watched the same duel");
         assert_eq!(ends_of(&early), ends(four.all(seat)), "line-up {mask:04b}: seen from seat {seat}'s side");
         let hidden = |place: u32| [HAND, DECK, EXTRA].contains(&(place >> 8 & 0xFF));

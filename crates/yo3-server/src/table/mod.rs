@@ -384,14 +384,16 @@ impl Table {
                             tracing::info!("duel replay: the recording answered {recorded} to {last}");
                         }
                         self.out[s].extend(messages);
-                        let partner = s ^ 1;
-                        self.out[partner].extend(self.seats[partner].view.as_ref().and_then(|t| t.partners_attackers(last)));
+                        self.show_attackers(s, last, false);
                         self.waiting_on = Some((s, last.clone()));
                         break;
                     }
                     // A question this client has no window for.
                     Some(Prompt::Answer(response)) => response,
-                    None => self.decide(s, last),
+                    None => {
+                        self.show_attackers(s, last, true);
+                        self.decide(s, last)
+                    }
                 };
                 if repeats.stuck(last) || answered >= MAX_ANSWERS {
                     tracing::warn!("rules engine: the same prompt again and again ({last}); giving the duel up");
@@ -469,6 +471,14 @@ impl Table {
             Some(Prompt::Answer(answer)) => answer,
             _ => crate::translate::cpu_answer(prompt),
         }
+    }
+
+    /// The monsters seat `s` can attack with at this prompt, for everyone else's swords (`translate::ATTACKERS`).
+    fn show_attackers(&mut self, s: usize, prompt: &Json, computer: bool) {
+        for (other, (out, seat)) in self.out.iter_mut().zip(&self.seats).enumerate() {
+            if other != s { out.extend(seat.view.as_ref().and_then(|t| t.attackers(prompt, computer))); }
+        }
+        for w in &mut self.spectators { w.show_attackers(prompt, computer); }
     }
 
     /// The thinking marker (`translate::THINKING`) for seat `s` on every screen.

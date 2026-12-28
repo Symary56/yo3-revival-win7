@@ -124,6 +124,10 @@ fn the_time_the_client_spends_on_animations_is_not_charged() {
     let batch = [command(1000), command(0x1A), command(0x1A), command(5)];
     assert_eq!(yo3_server::clock::allowance(&batch), Duration::from_millis(400 + 400 + 1200));
     assert_eq!(yo3_server::clock::allowance(&vec![command(6); 100]), s(15));
+    // A computer's possible attackers, which the client holds on screen (0x5FB {zones, 1}); a person's take no time.
+    let swords = |held: u32| [command(0x5FB).with("param2", Value::U32(held))];
+    assert_eq!(yo3_server::clock::allowance(&swords(1)), Duration::from_millis(700));
+    assert_eq!(yo3_server::clock::allowance(&swords(0)), Duration::ZERO);
 }
 
 #[test]

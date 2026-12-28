@@ -3259,11 +3259,14 @@ reused:
   client drew such a hand white, since a hand's face is its side's flag (MainGamen `+0x830 + side * 0x2C`,
   [client internals](client-internals.md#a-sides-hand-open-or-closed)). So `0x5F2`'s face carries `0x20000` (that side's hand is closed), and
   `0x5F4` a third value at phase 0 (1 the hand coming in is open, 2 closed, 0 as before).
-- *The partner's swords* (2026-12-28): the client draws the swords over possible attackers only as it starts waiting for its
-  own player (command 4 mode 3, `0x4F8A90` case 4). So at each Battle Phase question the asked duelist's partner gets our
-  marker **0x5FB** {zones} (`translate::ATTACKERS`, a bit per monster zone, 0 none), sent whether partners' cards are shown or
-  hidden, since the field is open. The DLL (`partner-swords.h`) draws the game's own effect `0x3C` and keeps its id where the
-  game keeps its own (DuelBattle, scene `+0xA8`, at `+0x64`), so `0xB`, `0xC` and `0xE` take it down. The opponents get nothing.
+- *The attack swords* (2026-12-28; every duel, not only tag duels): the client draws the swords over possible attackers only as
+  it starts waiting for its own player (command 4 mode 3, `0x4F8A90` case 4). So at each Battle Phase question everyone but
+  the asked duelist (partner, opponents, spectators) gets our marker **0x5FB** {zones, held} (`translate::ATTACKERS`): a bit
+  per monster zone, the other side's from 16, 0 none. What can attack is public, so it is sent with partners' cards hidden
+  too. The DLL (`attack-swords.h`) draws the game's own effect `0x3C`, which takes both sides' zones (`0x4E55A0`) and turns
+  the picture round across the field, and keeps its id where the game keeps its own (DuelBattle, scene `+0xA8`, at `+0x64`),
+  so `0xB`, `0xC` and `0xE` take it down. Held 1 is a computer's question, answered at once: the DLL holds the duel's
+  commands 0.7 s, or the swords would be gone in a frame (the clocks' allowance counts it).
 - *Portraits*: a client renders its own avatar and the matched opponent's only. Face slot `0xFFE`
   (`table::PLAYER_FACE`) is a person: the face the DLL has
   the game draw from their avatar (`0x5FA`), our silhouette until it is there (`data/gfx/yo3_person-yours.png`, `-opponent`), and no cut-in.

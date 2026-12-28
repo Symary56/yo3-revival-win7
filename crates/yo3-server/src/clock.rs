@@ -80,6 +80,7 @@ pub fn allowance(commands: &[Message]) -> Duration {
             0x1F => 600,
             0x10 => 700,
             0xD => 1500,
+            crate::translate::ATTACKERS if m.get("param2").and_then(Value::as_u32) == Some(1) => crate::translate::ATTACKERS_HELD_MS,
             _ => 0,
         })
         .sum();

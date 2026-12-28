@@ -621,16 +621,19 @@ fn the_battle_prompt_offers_the_attackers_and_m2_or_ep() {
 }
 
 #[test]
-fn a_partners_client_gets_the_swords_of_the_battle_prompt() {
-    // 0x5FB {zones}, a bit per monster zone, for the connection DLL's swords (partner-swords.h): this side's prompts of
-    // the Battle Phase alone, empty when nothing can attack, so the ones before it go.
+fn the_other_clients_get_the_swords_of_the_battle_prompt() {
+    // 0x5FB {zones, held}, a bit per monster zone (the other side's from 16), for the connection DLL's swords
+    // (attack-swords.h): the Battle Phase's prompts alone, empty when nothing can attack, so the ones before it go. A
+    // computer's are held a moment, as its answer follows at once.
     let (t, _) = translator();
-    let attacker = |zone: u32| json!({ "controller": 0, "location": 4, "sequence": zone, "can_direct": true });
+    let attacker = |side: u32, zone: u32| json!({ "controller": side, "location": 4, "sequence": zone, "can_direct": true });
     let battle = |player: u32, attacks: serde_json::Value| json!({ "type": 10, "player": player, "chains": [], "attacks": attacks, "to_m2": true, "to_ep": true });
-    let zones = |m| t.partners_attackers(&m).as_ref().map(cmd);
-    assert_eq!(zones(battle(0, json!([attacker(1), attacker(4)]))), Some((0x5FB, [0b10010, 0, 0, 0])));
+    let zones = |m| t.attackers(&m, false).as_ref().map(cmd);
+    assert_eq!(zones(battle(0, json!([attacker(0, 1), attacker(0, 4)]))), Some((0x5FB, [0b10010, 0, 0, 0])));
+    assert_eq!(zones(battle(1, json!([attacker(1, 0), attacker(1, 4)]))), Some((0x5FB, [0b10001 << 16, 0, 0, 0])), "the opponents'");
+    assert_eq!(t.attackers(&battle(1, json!([attacker(1, 2)])), true).as_ref().map(cmd), Some((0x5FB, [1 << 18, 1, 0, 0])));
+    assert_eq!(t.attackers(&battle(1, json!([])), true).as_ref().map(cmd), Some((0x5FB, [0; 4])), "nothing to hold");
     assert_eq!(zones(battle(0, json!([]))), Some((0x5FB, [0; 4])));
-    assert_eq!(zones(battle(1, json!([]))), None, "the opponents'");
     assert_eq!(zones(json!({ "type": 11, "player": 0, "summons": [], "special_summons": [], "pos_changes": [], "monster_sets": [],
         "spell_sets": [], "activates": [], "to_bp": true, "to_ep": true, "shuffle": false })), None, "a Main Phase");
 }

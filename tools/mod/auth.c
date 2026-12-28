@@ -239,7 +239,7 @@ static void close_report(SOCKET socket, unsigned short port) {
 #include "card-places.h"
 #include "destiny-draw.h"
 #include "usable-lights.h"
-#include "partner-swords.h"
+#include "attack-swords.h"
 #include "seen-cards.h"
 #include "npc-duel-log.h"
 #include "rental-return.h"

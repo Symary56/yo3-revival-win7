@@ -25,6 +25,11 @@ impl Spectator {
         self.out.extend(t.events(messages));
     }
 
+    /// The monsters a duelist can attack with, as the other duelists see them.
+    pub fn show_attackers(&mut self, prompt: &Json, computer: bool) {
+        self.out.extend(self.view.as_ref().and_then(|t| t.attackers(prompt, computer)));
+    }
+
     /// Sends what is due; false once the connection is gone.
     pub fn flush(&mut self) -> bool {
         std::mem::take(&mut self.out).into_iter().all(|m| self.outbox.send(m).is_ok())
@@ -54,6 +59,7 @@ impl Table {
             spectator.out.extend(view.events(&self.history));
             if let Some(c) = &self.clocks { spectator.out.push(c.message(self.watched(), Instant::now())); }
             spectator.view = Some(view);
+            if let Some((_, asked)) = &self.waiting_on { spectator.show_attackers(asked, false); }
         }
         self.spectators.push(spectator);
         self.flush();
