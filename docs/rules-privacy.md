@@ -54,7 +54,8 @@ official rules always put a Normal Summon in face-up Attack Position. The rules 
 EDOPro's core has for it (`DUEL_NORMAL_SUMMON_FACEUP_DEF`), in the real duel and in the NPCs' look-ahead alike.
 
 **NPC luck** (`npc-luck`, on by default) applies only to computer characters in a duel against the computer. It helps
-the heroes and seers with chance effects and gives Joey a chance of help with coins and dice. See
+the heroes and seers with chance effects and gives Joey a chance of help with coins and dice. Carly foresees a toss without changing it. No other
+character knows how one will come out. See
 [playing against the computer](playing.md#your-first-duel) for the odds and examples.
 
 ## What the server keeps

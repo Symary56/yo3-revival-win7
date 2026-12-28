@@ -23,7 +23,7 @@ pub struct Character {
     pub sees: bool,
     /// The skills the engine gives it (skills.lua): `heart_of_the_cards` for each era's hero and the seers (Ishizu's
     /// Millennium Necklace, Sartorius' fortune telling, Z-one's future: measured 2026-11-27, 24 duels each, the same
-    /// seeds: wins 13 to 16, 10 to 19 and 4 to 21).
+    /// seeds: wins 13 to 16, 10 to 19 and 4 to 21). The luck ones ([`is_luck`]) are luck.lua's.
     #[serde(default)]
     pub skills: Vec<String>,
     /// How it decides, when not by the look-ahead (the engine's bot::brain: `rules`, `placeholder`).
@@ -42,6 +42,12 @@ pub struct Character {
     /// Why it plays as it does, and how a change was measured.
     #[serde(default)]
     pub note: String,
+}
+
+/// Whether `skill` is one the host's `npc-luck` setting turns off: a hero's or seer's perfect luck, Joey's nine times in
+/// ten, and Carly's glimpse of how a toss will come out, which changes nothing. Every other character gambles blind.
+pub fn is_luck(skill: &str) -> bool {
+    matches!(skill, "perfect_luck" | "joey_luck" | "foresight")
 }
 
 /// Every character with a bot style (`npc_characters.json`).
@@ -113,6 +119,7 @@ mod tests {
         for seer in ["Ishizu Ishtar", "Sartorius", "Z-one"] {
             assert_eq!(style(seer)["skills"], json!(["heart_of_the_cards", "perfect_luck"]), "{seer}");
         }
+        assert_eq!(style("Carly Carmine")["skills"], json!(["foresight"]), "she sees, and can't change it");
         assert_eq!(style("Dartz")["skills"], json!([]));
     }
 
@@ -122,7 +129,7 @@ mod tests {
         for c in characters() {
             assert!(names.insert(&c.name), "{} twice", c.name);
             assert!((-1.0..=1.0).contains(&c.aggression) && (0.0..=1.0).contains(&c.caution), "{}", c.name);
-            assert!(c.skills.iter().all(|s| matches!(s.as_str(), "heart_of_the_cards" | "perfect_luck" | "joey_luck")), "{}", c.name);
+            assert!(c.skills.iter().all(|s| s == "heart_of_the_cards" || is_luck(s)), "{}", c.name);
             assert!(c.voice.as_deref().is_none_or(|v| crate::mind::VOICES.contains(&v)), "{}", c.name);
         }
         assert_eq!(characters().len(), 59);

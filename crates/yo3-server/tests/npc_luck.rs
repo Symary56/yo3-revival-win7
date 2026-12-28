@@ -35,6 +35,7 @@ fn a_host_can_switch_luck_off_independently_of_destiny_draw() {
         assert!(npc::without_powers(Some(&style)).get("skills").is_none());
     }
     assert_eq!(npc::style("Joey Wheeler")["skills"], serde_json::json!(["joey_luck"]));
+    assert!(npc::is_luck("foresight") && !npc::is_luck("heart_of_the_cards"), "Carly's glimpse goes off with it");
 }
 
 #[test]
@@ -599,4 +600,95 @@ fn the_true_name_announces_the_real_call_before_the_reveal_and_reaches_slifer() 
         a = engine.respond(answer).unwrap();
     }
     panic!("the declared name never led to Slifer")
+}
+
+/// `who` starts duel `seed` with Cup of Ace (heads: they draw 2, tails: the opponent does): how the coin lands if the bot
+/// activates it in its turn, None if it leaves the cup alone. `force` activates it first thing, whatever the bot thinks.
+fn cup(engine: &mut Engine, seed: u64, who: &str, skills: &[(u32, String)], force: bool) -> Option<bool> {
+    engine.spawn_at_start(vec![at(0, Hand, "Cup of Ace")]);
+    // Traps to Set: with a full hand the two cards drawn would only be discarded again.
+    let mut mine = [card("Mirror Force"); 40];
+    mine[0] = card("Cup of Ace");
+    let mut a = engine.new_duel_with(seed, 8000, [(&mine, &[]), (&[card("Feral Imp"); 40], &[])], &Default::default(), skills).unwrap();
+    let mut turns = 0;
+    for _ in 0..60 {
+        assert!(a.errors.is_empty(), "{:?}", a.errors);
+        if let Some(toss) = a.messages.iter().find(|m| m["type"] == msg::TOSS_COIN) {
+            return Some(toss["results"][0] == true);
+        }
+        turns += a.messages.iter().filter(|m| m["type"] == msg::NEW_TURN).count();
+        if turns > 1 { return None }
+        let p = a.messages.last().unwrap();
+        let answer = if p["type"] == msg::SELECT_IDLECMD && force {
+            Response::IdleCmd { action: idle::ACTIVATE, index: Some(0) }.json()
+        } else if p["player"] == 0 {
+            engine.think(npc::style(who)).unwrap()
+        } else {
+            yo3_server::translate::bot_answer(p)
+        };
+        a = engine.respond(answer).unwrap();
+    }
+    panic!("the turn didn't end")
+}
+
+#[test]
+fn an_ordinary_character_cannot_see_how_its_coin_will_land() {
+    let Some(dir) = engine_dir() else { return };
+    let mut engine = Engine::start(&dir).unwrap();
+    let duels = 40;
+    // Of the coins it chose to toss, some landed badly.
+    let tossed: Vec<bool> = (1..=duels).filter_map(|seed| cup(&mut engine, seed, "Seto Kaiba", &[], false)).collect();
+    let bad = tossed.iter().filter(|heads| !**heads).count();
+    assert!(tossed.is_empty() || bad * 5 >= tossed.len(), "{bad} bad tosses of {}", tossed.len());
+    // Its call is a guess too: both faces looked alike to it.
+    let right = (1..=duels).filter(|&seed| wizard_of(&mut engine, seed, "Seto Kaiba", &[])).count();
+    assert!((8..=32).contains(&right), "called {right} of {duels}");
+}
+
+#[test]
+fn carly_glimpses_the_coin_but_cannot_change_it() {
+    let Some(dir) = engine_dir() else { return };
+    let mut engine = Engine::start(&dir).unwrap();
+    let glimpse = [(0, "foresight".to_string())];
+    let mut landed = std::collections::HashSet::new();
+    for seed in 1..=20 {
+        let heads = cup(&mut engine, seed, "Carly Carmine", &[], true).unwrap();
+        assert_eq!(cup(&mut engine, seed, "Carly Carmine", &glimpse, true), Some(heads), "seed {seed}: the coin lands as it would have");
+        assert_eq!(cup(&mut engine, seed, "Carly Carmine", &glimpse, false), heads.then_some(true), "seed {seed}: she skips only a bad toss");
+        assert!(wizard_of(&mut engine, seed, "Carly Carmine", &glimpse), "seed {seed}: she calls what she saw");
+        landed.insert(heads);
+    }
+    assert_eq!(landed.len(), 2, "both faces came up");
+    // The glimpse is the active duelist's: a waiting partner's doesn't help the one playing.
+    let partner = [(0, "foresight_partner".to_string())];
+    let right = (1..=40).filter(|&seed| wizard_of(&mut engine, seed, "Carly Carmine", &partner)).count();
+    assert!((8..=32).contains(&right), "called {right} of 40");
+}
+
+/// Time Wizard, activated whatever the bot thinks of it, the coin called by `who`: whether the call was right.
+fn wizard_of(engine: &mut Engine, seed: u64, who: &str, skills: &[(u32, String)]) -> bool {
+    let mut mine = [card("Tri-Horned Dragon"); 40];
+    let mut theirs = [card("Cosmo Queen"); 40];
+    mine[0] = card("Time Wizard");
+    theirs[0] = card("Blue-Eyes White Dragon");
+    engine.spawn_at_start(vec![at(0, Monster, "Time Wizard"), at(1, Monster, "Blue-Eyes White Dragon")]);
+    let mut a = engine.new_duel_with(seed, 8000, [(&mine, &[]), (&theirs, &[])], &Default::default(), skills).unwrap();
+    let mut called = 0;
+    for _ in 0..12 {
+        assert!(a.errors.is_empty(), "{:?}", a.errors);
+        if let Some(toss) = a.messages.iter().find(|m| m["type"] == msg::TOSS_COIN) {
+            return toss["results"][0] == (called == 0);
+        }
+        let p = a.messages.last().unwrap();
+        let answer = match p["type"].as_u64().unwrap() {
+            msg::SELECT_IDLECMD => Response::IdleCmd { action: idle::ACTIVATE, index: Some(0) }.json(),
+            msg::SELECT_OPTION => {
+                called = engine.think(npc::style(who)).unwrap()["index"].as_u64().unwrap();
+                Response::Option(called as usize).json()
+            }
+            _ => yo3_server::translate::bot_answer(p),
+        };
+        a = engine.respond(answer).unwrap();
+    }
+    panic!("no toss")
 }

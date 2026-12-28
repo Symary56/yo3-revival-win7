@@ -102,7 +102,7 @@ impl Table {
             let side = seat / 2;
             let waits = self.in_play[side] != seat % 2;
             for skill in profile["skills"].as_array().into_iter().flatten().filter_map(Json::as_str) {
-                let luck = matches!(skill, "perfect_luck" | "joey_luck");
+                let luck = crate::npc::is_luck(skill);
                 if (luck && settings.npc_luck) || (!luck && seat == LEADER) {
                     let name = if luck && waits { format!("{skill}_partner") } else { skill.to_string() };
                     skills.push((self.engine_team(side), name));

@@ -17,7 +17,10 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 - **NPC luck.** Yugi, Yami Yugi, Jaden, Yusei, Ishizu, Sartorius and Z-one can call the top card, get favourable
   tosses and rolls, and find the cards their effects need. Shooting Star Dragon can only reveal Tuners still in the
-  Deck. Joey gets a helping hand with coins and dice, and can still miss. Hosts can turn **NPC luck** off under House rules.
+  Deck. Joey gets a helping hand with coins and dice, and can still miss. Carly glimpses how they will land but can't
+  change it, and now plays Cup of Ace. Hosts can turn **NPC luck** off under House rules.
+- **Everyone else gambles for real.** The computer used to know how every coin, die and random pick would come out before
+  it chose. Now Kaiba, Bandit Keith and the rest weigh the odds and take the risk.
 - **Signature plays.** Look out for Yami Yugi naming a card to call Slifer, Yusei counting Shooting Star Dragon's
   Tuners and Joey celebrating a six. Their decks and titles change with the level and card pool, as do Yugi Muto's
   comeback cards and Jaden's HERO plays. The original recipe prizes stay the same.

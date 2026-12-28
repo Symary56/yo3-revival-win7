@@ -109,6 +109,8 @@ Both stop getting help with two cards left in the Deck. Ordinary effects such as
 
 Joey gets help only with coins and dice. Each time he tosses or rolls, there's a 90% chance of help. Otherwise it's
 a fair toss or roll, so he can still get lucky on his own. That gives him a 95% chance to call Time Wizard correctly.
+Carly's fortune telling shows her how a coin or a die will land. She skips a bad toss and takes a good one, but can't
+change either. Everyone else weighs the odds and takes a real risk.
 In a tag duel the luck stays with the character while they play. A human partner never inherits it. The host can
 turn it off under **Settings → House rules** for duels starting after the change. The heroes' normal draws and
 [Destiny Draw](#destiny-draw) work independently.

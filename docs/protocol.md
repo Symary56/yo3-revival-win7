@@ -2977,12 +2977,14 @@ deck. Live (Time Wizard):
 destroyed with 250 LP lost.
 
 NPC luck (`npc-luck`, server and rules engine only, **confirmed** by `tests/npc_luck.rs`) uses the same toss,
-reveal and random selection commands. The table gives `perfect_luck` or `joey_luck` to the corresponding engine
+reveal and random selection commands. The table gives `perfect_luck`, `joey_luck` or `foresight` (Carly) to the corresponding engine
 team in the recorded opening request. The suffix `_partner` means the seat whose deck starts out of play.
 `luck.lua` sets results through the core's coin and dice choice effects. Guesses use the actual card and the usual
 announcement hint. The card script still performs its own reveal, shuffle, draw or discard. There is no new client
 message. Joey's look-ahead assumes success only after replaying the answers up to the decision. The live duel and its
-recording use the core's seeded random numbers. Live 2026-12-28, Joey went first with `joey_luck` on engine team 0.
+recording use the core's seeded random numbers. The look-ahead's copies draw and discard 997 of them first, so no
+NPC sees a coming coin, die, shuffle or random pick, and average a line with a toss over up to six outcomes
+(`bot/mod.rs`, `at_decision` and `values`). `foresight` leaves the numbers as they are, for that duelist only. Live 2026-12-28, Joey went first with `joey_luck` on engine team 0.
 Time Wizard's heads call (option 60) preceded `MSG_TOSS_COIN` with one heads result and the move of Blue-Eyes
 White Dragon from team 1's field to its Graveyard. The engine replay matched all 70 calls including its identity.
 

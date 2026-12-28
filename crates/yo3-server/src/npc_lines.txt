@@ -332,6 +332,8 @@ win: That's how we do it in the Satellite!
 lose: You got me, {you}. Good flying.
 
 [Carly Carmine]
+fate_heads: Heads! My fortune was right on the money!
+fate_heads: Heads! I saw it coming, I really did!
 greet: Oh! A scoop! Let's duel, {you}!
 greet: My fortune said I'd meet someone interesting today!
 turn: My turn! The cards say... something good, I think!

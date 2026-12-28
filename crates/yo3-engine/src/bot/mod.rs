@@ -14,6 +14,11 @@
 //! The options are tried on several threads; the choice doesn't depend on timing, so a recorded duel replays the bot
 //! exactly.
 //!
+//! A copy keeps the duel's Deck order but not its coming random numbers ([`Thinker::at_decision`]): with the same ones the
+//! bot saw how every coin, die and random pick would come out, and called 38 of 38 coins. A line in which a coin or a die
+//! falls is worth its average over [`TOSSES`] imagined outcomes. Only a character with the `foresight` skill (Carly's
+//! fortune telling) keeps the real ones: it knows how a toss will come out, and can't change it.
+//!
 //! The bot plays fair, unless its [`Style`] says it sees (Pegasus and his Millennium Eye). In a copy its opponent plays
 //! only with its public cards: no chains, no optional effects, no cards from the hand, only its face-up monsters
 //! attacking; the bot values a position only by what it may see ([`board`]); and it decides its own attacks, where a
@@ -71,6 +76,12 @@ pub fn budget() -> std::time::Duration {
 }
 /// A try still playing this long past the deadline is judged where it stands.
 const GRACE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// How many imagined outcomes a line with a coin or a die in it is averaged over, while the time lasts.
+const TOSSES: usize = 6;
+/// The random numbers drawn and thrown away between one imagined outcome and the next (and the real one): more than a few
+/// shuffles and tosses use, so an outcome holds none of the numbers of another.
+const APART: usize = 997;
 
 /// How far a copy plays before it is judged.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -252,6 +263,8 @@ pub fn skill_call(name: &str, team: u8) -> Option<String> {
             let mode = if name.starts_with("joey_") { "Joey" } else { "Perfect" };
             return Some(format!("YO3Luck.{mode}({team},{})", name.ends_with("_partner")));
         }
+        // The look-ahead's own ([`Thinker::at_decision`]): this duelist knows how a toss will come out.
+        "foresight" | "foresight_partner" => return Some(format!("YO3Luck.Foresight({team},{})", name.ends_with("_partner"))),
         // Debug duels (#104): the server's `!dev` commands for this team.
         "dev" => return Some(format!("YO3Dev.Enable({team})")),
         _ => return None,
@@ -579,8 +592,10 @@ impl Thinker<'_> {
         Some(duel)
     }
 
-    /// The duel as it is now in this thread's `copy`: rewound when it tried a line already, else made and saved.
-    fn at_decision<'c>(&self, copy: &'c mut Option<Duel>) -> Option<&'c mut Duel> {
+    /// The duel as it is now in this thread's `copy`: rewound when it tried a line already, else made and saved. What is
+    /// random from here on is imagined outcome number `toss` (0 the first), not what the duel holds, unless `me` has the
+    /// foresight for it (luck.lua).
+    fn at_decision<'c>(&self, copy: &'c mut Option<Duel>, me: u8, toss: usize) -> Option<&'c mut Duel> {
         if !copy.as_mut().is_some_and(Duel::rewind) {
             *copy = self.copy();
         }
@@ -590,6 +605,9 @@ impl Thinker<'_> {
         if self.setup.skills.iter().any(|(_, call)| call.starts_with("YO3Luck.Joey(")) {
             duel.load_script("yo3_luck_preview.lua", b"YO3Luck.preview=true");
         }
+        let skip = APART * (toss + 1);
+        duel.load_script("yo3_imagined.lua", format!(
+            "if not (YO3Luck and YO3Luck.foresees({me})) then for _=1,{skip} do Duel.GetRandomNumber(0,1) end end").as_bytes());
         Some(duel)
     }
 
@@ -639,8 +657,10 @@ impl Thinker<'_> {
 
     /// How the position looks to `me` after the answers `line` in a copy: the first answers the decision at hand,
     /// each further one the bot's next idle prompt. The copy plays on until [`Style::reach`] says to judge it.
-    fn try_line(&self, copy: &mut Option<Duel>, line: &Line, me: u8, hidden: &Hidden) -> f64 {
-        let Some(duel) = self.at_decision(copy) else { return f64::NEG_INFINITY };
+    /// In imagined outcome `toss`; also whether a coin or a die fell on the way.
+    fn try_line(&self, copy: &mut Option<Duel>, line: &Line, me: u8, hidden: &Hidden, toss: usize) -> (f64, bool) {
+        let mut tossed = false;
+        let Some(duel) = self.at_decision(copy, me, toss) else { return (f64::NEG_INFINITY, tossed) };
         let Line { answers: line, mut hold, quiet } = line.clone();
         duel.respond(&crate::encode::response(&line[0]));
         // The moment a held card waits for: the opponent attacks, or its End Phase comes (the turn's player is known from
@@ -673,6 +693,7 @@ impl Thinker<'_> {
                     msg::NEW_TURN => mine = m["player"] == me,
                     msg::NEW_PHASE => now = !mine && m["phase"] == PHASE_END,
                     msg::ATTACK => now = m["card"]["controller"] != me,
+                    msg::TOSS_COIN | msg::TOSS_DICE => tossed = true,
                     _ => {}
                 }
             }
@@ -692,7 +713,8 @@ impl Thinker<'_> {
                 settled = true;
                 break;
             }
-            let answer = if kind == msg::SELECT_IDLECMD && prompt["player"] == me && next < line.len() {
+            // The follow-ups were found in one outcome: after a toss the rules play on, in every outcome alike.
+            let answer = if kind == msg::SELECT_IDLECMD && prompt["player"] == me && next < line.len() && !tossed {
                 next += 1;
                 line[next - 1].clone()
             } else if let Some(i) = hold.filter(|_| now && kind == msg::SELECT_CHAIN && prompt["player"] == me)
@@ -710,19 +732,19 @@ impl Thinker<'_> {
             duel.respond(&crate::encode::response(&answer));
         }
         if !settled {
-            return f64::NEG_INFINITY;
+            return (f64::NEG_INFINITY, tossed);
         }
         let mut board = self.observe(duel, me, hidden);
         if let Some(hands) = &hands {
             hands.count_in(&mut board);
         }
-        board.value()
+        (board.value(), tossed)
     }
 
     /// The bot's idle prompt after the actions `line` in a copy (each answering the bot's next idle prompt, the bot's
     /// rules answering what comes between), with the board then: None when the turn moves on first.
     fn next_idle(&self, copy: &mut Option<Duel>, line: &[Json], me: u8, hidden: &Hidden) -> Option<(Json, Board)> {
-        let duel = self.at_decision(copy)?;
+        let duel = self.at_decision(copy, me, 0)?;
         duel.respond(&crate::encode::response(&line[0]));
         let mut next = 1;
         let mut hint = None;
@@ -786,11 +808,25 @@ impl Thinker<'_> {
                 .map(|t| scope.spawn(move || {
                     let mut copy = None;
                     // Past the deadline a thread stops after its first line; the lines left are not tried.
-                    let tried = (t..lines.len()).step_by(threads).enumerate()
+                    let mut tried = (t..lines.len()).step_by(threads).enumerate()
                         .take_while(|(k, _)| *k == 0 || std::time::Instant::now() < self.deadline)
-                        .map(|(_, i)| (i, self.try_line(&mut copy, &lines[i], me, hidden))).collect::<Vec<_>>();
+                        .map(|(_, i)| (i, self.try_line(&mut copy, &lines[i], me, hidden, 0))).collect::<Vec<_>>();
+                    // Then the gambles among them again, an outcome at a time: each is worth its average.
+                    let gambles: Vec<usize> = (0..tried.len()).filter(|&k| tried[k].1.1 && tried[k].1.0.is_finite()).collect();
+                    let mut seen = vec![1.0; tried.len()];
+                    for (toss, &k) in (1..TOSSES).flat_map(|toss| gambles.iter().map(move |k| (toss, k))) {
+                        if std::time::Instant::now() >= self.deadline {
+                            break;
+                        }
+                        let (i, (total, _)) = &mut tried[k];
+                        let (v, _) = self.try_line(&mut copy, &lines[*i], me, hidden, toss);
+                        if v.is_finite() {
+                            *total += v;
+                            seen[k] += 1.0;
+                        }
+                    }
                     self.done(copy);
-                    tried
+                    tried.into_iter().zip(seen).map(|((i, (total, _)), n)| (i, total / n)).collect::<Vec<_>>()
                 }))
                 .collect();
             for chunk in chunks {

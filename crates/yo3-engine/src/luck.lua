@@ -5,14 +5,23 @@ local seats={[0]={},[1]={}}
 function YO3Luck.Joey(p,waits) seats[p][waits]="joey" end
 function YO3Luck.Perfect(p,waits) seats[p][waits]="perfect" end
 
-local function mode(p)
-	if not seats[p] then return end
+-- Whether the duelist playing for team `p` is the one whose cards waited as the duel started.
+local function waiting(p)
 	-- The core swaps at the start of each team's turn except turn one. Before a team's first
 	-- turn (including in response to the other player's cards), its starting deck is still out.
 	local turns=Duel.GetTurnCount(p)
-	local waits=Duel.GetPlayersCount(p)>1 and turns>0 and turns%2==p
-	return seats[p][waits]
+	return Duel.GetPlayersCount(p)>1 and turns>0 and turns%2==p
 end
+local function mode(p)
+	if not seats[p] then return end
+	return seats[p][waiting(p)]
+end
+
+-- Foresight changes nothing in the duel: the bot's look-ahead asks for it (bot/mod.rs, at_decision), and
+-- keeps the coming tosses as they are for the one who has it. Everyone else imagines them.
+local glimpses={[0]={},[1]={}}
+function YO3Luck.Foresight(p,waits) glimpses[p][waits]=true end
+function YO3Luck.foresees(p) return glimpses[p][waiting(p)]==true end
 
 local function code(e)
 	local c=e and e:GetHandler()

@@ -118,7 +118,8 @@ the same when the deck uses stand-ins. The original first-win recipes still come
 
 The NPCs react to public plays in chat with either luck setting. A declared name comes from the announcement,
 a coin call is compared with its own toss, and Shooting Star Dragon's count comes from the five cards revealed.
-Sartorius can comment on either face of the coin. A character can add at most one of these reactions per turn.
+Sartorius can comment on either face of the coin. Carly has two copies of Cup of Ace in each deck of
+ours: with luck on she foresees the coin and plays it only when it lands heads. A character can add at most one of these reactions per turn.
 
 ## Measuring difficulty
 
@@ -153,6 +154,9 @@ and luck flag (0 off, 1 on).
 - `npc-luck-duels.tsv` pairs the results by opponent, seed and seat. It also counts coin calls and hits, dice and
   sixes, The True Name reveals and hits, and Shooting Star Dragon reveals, total Tuners and sets of five.
 - `npc-luck-cards.tsv` counts activations by card, including ones later negated. A missing card had no activations.
+
+The samples below were measured before 2026-12-28's change to the look-ahead. Until then an NPC with luck off still
+saw how its coins and dice would land (38 of 38 calls right), so they understate what luck adds to a gamble.
 
 **Level 3 sample, 2026-12-28.** Across the four pools the NPCs won 266 of 320 deals with luck off and 272 with
 it on. Eleven of the 640 games reached the turn limit. Yami Yugi hit 0 of 8 declarations with The True Name

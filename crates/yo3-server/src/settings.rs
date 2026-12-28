@@ -114,7 +114,7 @@ pub const REGISTRY: &[Setting] = &[
     Setting { name: "face-up-defense-summons", help: "A Normal Summon, Tribute Summons too, may put the monster in face-up Defense \
         Position, as in the anime: the game asks its position (off: face-up Attack Position only, the official rule; Set \
         stays face-down either way)", kind: Kind::Choice(&["off", "on"]), applies: Applies::NextDuel, default: || json!("off") },
-    Setting { name: "npc-luck", help: "Heroes and seers get favourable results on luck cards. Joey usually gets lucky on coins and dice only. Applies to computer characters only.",
+    Setting { name: "npc-luck", help: "Heroes and seers get favourable results on luck cards. Joey usually gets lucky on coins and dice only, and Carly glimpses how they will land. Applies to computer characters only.",
         kind: Kind::Choice(&["off", "on"]), applies: Applies::NextDuel, default: || json!("on") },
     Setting { name: "destiny-draw", help: "Duels against the computer and between players, tag duels too (not events or the Ultimate Match): once per \
         duel, at the start of your Draw Phase when you are in danger (1000 LP or less, you could lose next turn, or your opponent \

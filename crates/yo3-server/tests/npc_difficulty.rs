@@ -255,7 +255,7 @@ fn every_npc_level_plays_the_gauntlet() {
 /// list of legal cards must be identical on both sides of a comparison.
 fn without_luck(mut style: Json) -> Json {
     if let Some(skills) = style.get_mut("skills").and_then(Json::as_array_mut) {
-        skills.retain(|s| !matches!(s.as_str(), Some("perfect_luck" | "joey_luck")));
+        skills.retain(|s| !s.as_str().is_some_and(yo3_server::npc::is_luck));
     }
     style
 }

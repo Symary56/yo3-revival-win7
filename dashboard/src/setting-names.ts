@@ -119,7 +119,7 @@ export const sections: Section[] = [
       },
       'npc-luck': {
         label: 'NPC luck',
-        help: 'Heroes and seers get lucky on card effects. Joey usually gets lucky on coins and dice only.',
+        help: 'Heroes and seers get lucky on card effects. Joey usually gets lucky on coins and dice only, and Carly glimpses how they will land.',
       },
       'destiny-draw': {
         label: 'Destiny Draw',

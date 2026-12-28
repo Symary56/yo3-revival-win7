@@ -22,7 +22,7 @@
  {"name": "Leo", "aggression": 0.6, "caution": 0.0},
  {"name": "Luna", "aggression": -0.2, "caution": 0.6},
  {"name": "Crow Hogan", "aggression": 0.6, "caution": 0.1},
- {"name": "Carly Carmine", "aggression": 0.0, "caution": 0.2},
+ {"name": "Carly Carmine", "aggression": 0.0, "caution": 0.2, "skills": ["foresight"], "note": "Her fortune telling: she glimpses how a coin or a die will land, and can't change it."},
  {"name": "Kalin Kessler", "aggression": 0.5, "caution": 0.2},
  {"name": "Dartz", "aggression": 0.3, "caution": 0.4, "note": "Dartz: patient behind his walls until the Seal is down."},
  {"name": "Rafael", "aggression": 0.3, "caution": 0.3, "note": "Rafael: stoic, honourable, steady offence with his Guardians"},
