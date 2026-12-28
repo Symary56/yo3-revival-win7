@@ -13,7 +13,7 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
-## Unreleased
+## v0.1.82 (2026-12-28)
 
 - **NPC luck.** Yugi, Yami Yugi, Jaden, Yusei, Ishizu, Sartorius and Z-one can call the top card, get favourable
   tosses and rolls, and find the cards their effects need. Shooting Star Dragon can only reveal Tuners still in the
