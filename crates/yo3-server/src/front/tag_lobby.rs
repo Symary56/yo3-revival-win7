@@ -4,7 +4,7 @@
 //!
 //! Asked: `hello` (the map is up), `here` (the lobby is open, every five seconds), `list`, `new|OPEN`,
 //! `join|ROOM`, `answer|yes` or `no`, `leave`, `sit|SEAT`, `swap|yes` or `no`, `ready|0/1|DECK`, `deck|DECK`, `arrived`,
-//! and of the host `npc|SEAT|ID`, `clear|SEAT`, `invite|SEAT|NAME`, `open|0/1`, `banlist|ID`, `start|DECK`.
+//! and of the host `npc|SEAT|ID`, `clear|SEAT`, `invite|SEAT|NAME`, `open|0/1`, `cards|0/1` (partners see each other's), `banlist|ID`, `start|DECK`.
 //! The game's Player Information window asks `invite|-|NAME`: for a free seat, in a new
 //! lobby when the player is in none.
 //!
@@ -65,7 +65,7 @@ impl Room {
     }
 
     /// The lobby as player `me` sees it:
-    /// `room|ID|open, starting or duel|HOST'S SEAT|YOUR SEAT|OPEN TO ALL|BANLIST|BLUE LP|RED LP`, `status|CAN START|TEXT`,
+    /// `room|ID|open, starting or duel|HOST'S SEAT|YOUR SEAT|OPEN TO ALL|BANLIST|BLUE LP|RED LP|PARTNERS SEE CARDS`, `status|CAN START|TEXT`,
     /// then a line for each seat: `seat|N|LEADS|empty`, `...|invited|NAME`, `...|npc|ID|NAME|FLAG` or
     /// `...|person|NAME|LEVEL|ready, waiting or away|DECK|in, out or -|FLAG|AVATAR` (whether they asked you to swap places, or
     /// you them; an opponent's deck isn't named, only that there is one: "-"; the flag's picture in the duel; `avatar1`'s
@@ -75,8 +75,8 @@ impl Room {
         let phase = match self.phase { Phase::Open => "open", Phase::Starting(_) => "starting", Phase::Duel(_) => "duel" };
         let seat = |p: u32| self.seat_of(p).unwrap_or(0);
         let (can, status) = self.status();
-        let mut out = format!("room|{}|{phase}|{}|{}|{}|{}|{}|{}\nstatus|{}|{}\n", self.id, seat(self.host), seat(me), u8::from(self.open), self.banlist,
-            self.team_lp(0), self.team_lp(1), u8::from(can), clean_line(&status));
+        let mut out = format!("room|{}|{phase}|{}|{}|{}|{}|{}|{}|{}\nstatus|{}|{}\n", self.id, seat(self.host), seat(me), u8::from(self.open), self.banlist,
+            self.team_lp(0), self.team_lp(1), u8::from(self.partner_cards), u8::from(can), clean_line(&status));
         for s in 0..4 {
             out.push_str(&format!("seat|{s}|{}|", u8::from(self.leads(s))));
             out.push_str(&match (&self.seats[s], &self.npcs[s], self.kept_for(s)) {
@@ -368,7 +368,7 @@ impl FrontSession {
         let mut hub = self.hub();
         let Some(at) = hub.tag_here(me, lp) else { return vec![told("none".into())] };
         let room = &mut hub.tag_rooms.all[at];
-        if matches!(verb, "npc" | "clear" | "invite" | "open" | "banlist" | "start") && room.host != me {
+        if matches!(verb, "npc" | "clear" | "invite" | "open" | "cards" | "banlist" | "start") && room.host != me {
             return vec![note(&format!("Only {} can do that, who leads this tag duel.", room.host_name()))]
         }
         match verb {
@@ -404,6 +404,13 @@ impl FrontSession {
                 return vec![]
             }
             "open" => room.open = a == "1",
+            "cards" => {
+                if room.partner_cards == (a == "1") { return vec![] }
+                room.partner_cards = a == "1";
+                // It is about everyone's own cards: who was ready says so again.
+                for m in room.seats.iter_mut().flatten() { m.set = false }
+                hub.tag_stop_start(at, None);
+            }
             "banlist" => {
                 let known = a.parse().ok().filter(|id| world.banlist_names().iter().any(|(known, _)| known == id));
                 let Some(id) = known.filter(|id| *id != room.banlist) else { return vec![] };

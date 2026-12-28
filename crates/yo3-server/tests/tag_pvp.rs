@@ -69,7 +69,7 @@ fn people(n: usize) -> TagPlan {
         TagSeat::Player { id: 1001 + s as u32, name: format!("Duelist {s}") }
     } else {
         TagSeat::Computer { npc: 120, name: "CPU".into() }
-    }) }
+    }), partner_cards: false }
 }
 
 /// The table with everyone's deck, all seated.
@@ -195,6 +195,78 @@ fn only_the_duelist_whose_turn_it_is_plays_and_their_partner_never_sees_their_ca
     assert!(turns.starts_with(&[2, 0, 3, 1]), "{turns:?}");
 }
 
+/// The rows of a card list (0x3F2) among the messages.
+fn listed(messages: &[Message]) -> Vec<u32> {
+    commands(messages).iter().filter(|(id, _)| *id == 0x3F2).flat_map(|(_, p)| *p).filter(|&r| r != 0).collect()
+}
+
+/// A duel of four whose leaders have row 1 (in the Extra Deck 3) and partners row 2 (4), partners' cards open or not.
+fn with_extras(partner_cards: bool, seed: u64) -> Option<Four> {
+    let mut world = plain_world(true)?;
+    for (row, name) in [(3, "Gaia Knight, the Force of Earth"), (4, "Goyo Guardian")] {
+        let cid = yo3_server::duelcheck::scenario::card(name);
+        world.cards.insert(row, CardStats { cid, atk: 2600, def: 800, level: 6, attribute: 1, race: 1 });
+    }
+    let mut four = empty(world, TagPlan { partner_cards, ..people(4) }, seed);
+    for (s, deck) in plain_decks().into_iter().enumerate() {
+        let extra = vec![deck.main[0] + 2; 3];
+        sit(&mut four, s, Deck { extra, ..deck });
+    }
+    janken(&mut four, 2);
+    Some(four)
+}
+
+#[test]
+fn partners_see_each_others_hand_and_extra_deck_and_opponents_never_do() {
+    // The player's call (2026-12-28), the lobby's `cards`: the partner's cards by their rows as they come into play, the
+    // hand open (the DLL's 0x5F2 without 0x20000, 0x5F4's third 0), and nothing of the opponents'.
+    let Some(mut four) = with_extras(true, 9) else { return };
+    let mut partners = [0; 4];
+    for _ in 0..400 {
+        if four.table.is_over() || four.table.waiting().is_none() { break }
+        for (s, n) in partners.iter_mut().enumerate() {
+            let sent = four.sent(s);
+            *n += own_pile_rows(&sent).iter().filter(|&&r| r % 2 == if s % 2 == 0 { 0 } else { 1 }).count();
+            for (id, p) in commands(&sent) {
+                use yo3_server::wire::zone::{DECK, EXTRA, HAND};
+                let theirs = id == 1000 && p[3] & 1 == 1 && [HAND, DECK, EXTRA].contains(&(p[3] >> 8 & 0xFF));
+                assert!(!theirs || p[1] == 0, "seat {s} is told an opponent's card: {p:?}");
+                assert!(id != 0x5F2 || p[1] & 0x20000 == 0, "a closed hand: {p:?}");
+                assert!(id != 0x5F4 || p[2] == 0, "a hand opened or closed: {p:?}");
+            }
+        }
+        four.table.play_for_them();
+    }
+    assert!(partners.iter().all(|&n| n >= 40), "everyone is told their partner's cards: {partners:?}");
+    assert!(four.table.problems.is_empty(), "{:?}", four.table.problems);
+}
+
+#[test]
+fn the_partners_extra_deck_opens_on_a_click_while_they_play_and_its_end_answers_nothing() {
+    // The client takes no clicks while others play: the DLL asks for the pile (0x7A1B {place}), and the list's end is
+    // told from a question's, which the client can only show after it.
+    const EXTRA: u32 = 0xC << 8;
+    for open in [true, false] {
+        let Some(mut four) = with_extras(open, 9) else { return };
+        // Seat 2 plays first and seat 1's cards lie on the other side: their partners may look, once at a time, at that
+        // pile alone; they themselves get nothing.
+        assert_eq!(four.table.waiting(), Some(2));
+        for s in 0..4 { four.sent(s); }
+        for (s, place, rows) in [(3, EXTRA, [3; 3]), (0, EXTRA, [4; 3]), (3, EXTRA, [0; 3]), (3, 0xD << 8, [0; 3]), (0, EXTRA | 1, [0; 3]), (2, EXTRA, [0; 3]), (1, EXTRA, [0; 3])] {
+            let list = listed(&four.says(s, ClientRequest::Look(place)));
+            let expected: Vec<u32> = rows.into_iter().filter(|&r| open && r != 0).collect();
+            assert_eq!(list, expected, "seat {s}, place {place:#x}, cards open: {open}");
+        }
+        // Its own turn comes with the list still open: the list's end is not the question's answer.
+        while four.table.waiting() != Some(3) { four.table.play_for_them() }
+        four.sent(3);
+        let asked = four.table.waiting();
+        four.says(3, ClientRequest::DialogResult(0));
+        assert_eq!(four.table.waiting(), asked);
+        assert!(four.table.problems.is_empty(), "{:?}", four.table.problems);
+    }
+}
+
 #[test]
 fn someone_who_leaves_is_played_by_the_computer_and_a_team_that_leaves_loses() {
     let Some(world) = plain_world(true) else { return };
@@ -246,7 +318,7 @@ fn line_up(mask: u8) -> TagPlan {
         TagSeat::Player { id: 1001 + s as u32, name: format!("Duelist {s}") }
     } else {
         TagSeat::Computer { npc: 120 + 3 * s as u32, name: format!("CPU {s}") }
-    }) }
+    }), partner_cards: false }
 }
 
 /// The plain world whose four characters each have a deck.

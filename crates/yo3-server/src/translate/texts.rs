@@ -527,6 +527,19 @@ pub(super) fn opponents_discard_words(lang: u32) -> &'static str {
     }
 }
 
+/// The title of a partner's Extra Deck looked through while they play (a tag duel).
+pub(super) fn partners_extra_words(lang: u32, partner: &str) -> String {
+    match lang {
+        0 => format!("{partner}のエクストラデッキ"),
+        2 => format!("Extra Deck von {partner}"),
+        3 => format!("Extra Deck de {partner}"),
+        4 => format!("Extra Deck di {partner}"),
+        5 => format!("Deck Extra de {partner}"),
+        6 => format!("{partner}의 엑스트라 덱"),
+        _ => format!("{partner}'s Extra Deck"),
+    }
+}
+
 /// The chat window's line while the stop's look at the field lasts (`look_at_field`), in the game's language.
 pub(super) fn look_words(lang: u32) -> &'static str {
     match lang {

@@ -566,7 +566,7 @@ impl Translator {
     }
 
     /// The same for a client side.
-    fn partner_playing_side(&self, side: usize) -> bool {
+    pub(super) fn partner_playing_side(&self, side: usize) -> bool {
         self.partner_turn[side] != self.partner_first[side]
     }
 

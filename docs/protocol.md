@@ -1605,6 +1605,7 @@ We send request `0x200D` (**guess**: no reader).
 | 0xE                      | none: Card Swap is done (state 4, once the front answered its `0x1F4F` with `0x22CA` or `0x22CB`); then the next janken (`0x50F690`), so the server answers 1500 | `0x50FDF0` (DuelManager)                  |
 | 0xF                      | `player`, `autoSet` (duel options; live on entering the duel field: `{player 0, autoSet 1}`); `autoSet` 0: the player places cards (see "Places")                | `0x515790`, `0x4A0390`                    |
 | `0x7A13` (Revival)       | `seq`: the batch ending with settle marker `0x5F1 {seq}` has played (issue #11; see "Duel clocks")                                                                 | the connection DLL (`duel-observer.h`)    |
+| `0x7A1B` (Revival)       | the card list of a tag duel's partner's Extra Deck, or nothing (see "A partner's cards")                                                                        | the connection DLL (`pile-look.h`)        |
 | `0x7A17` (Revival)       | none: the player asks to stop at the next chain chance (EDOPro's "always chain", on request; see "Activation Message")                                         | the connection DLL (`chain-stop.h`)       |
 | `0x7A18` (Revival)       | `seq`: the client has played the batch that ended with pause marker `0x5F3 {seq}`, can't tell, or waited 5 s for it (see "Activation Message")                 | the connection DLL (`duel-observer.h`)    |
 
@@ -3247,7 +3248,14 @@ reused:
   loader `0x51C4F0` by it): its own portrait, faces and cut-ins instead of the plain avatar's (live). Prompts go only to the one whose cards are in play, and only their
   answers count. The leaders play the janken; the partners' clients wait on its screen and get the whole of it (1500–1503)
   once the order is chosen, as a spectator's does.
-- *A partner's cards*: their hand, Deck and Extra Deck get card table entries without a row, like an opponent's. The
+- *A partner's cards* are shown to their partner unless the lobby's host hid them (`cards|0`, `TagPlan::partner_cards`; the
+  player's call, 2026-12-28: always hidden among people before, always shown beside a computer). Shown, the hand and Extra
+  Deck coming in get their rows as one's own do, and the hand stays open. The client takes a click on a pile only while it
+  waits on the player, so the connection DLL (`pile-look.h`) turns one on an Extra Deck meanwhile into `duelRequestName
+  0x7A1B {place}` (side | zone << 8, from DuelFieldManager `+0x1EC`, the place under the pointer), and the server answers
+  with the pile's list titled by the partner's name (`Table::look`), or with nothing when it is asking that client
+  something. The list's end comes before any later answer, since the client plays in order: it is told from one by that.
+  Hidden, their hand, Deck and Extra Deck get card table entries without a row, like an opponent's. The
   client drew such a hand white, since a hand's face is its side's flag (MainGamen `+0x830 + side * 0x2C`,
   [client internals](client-internals.md#a-sides-hand-open-or-closed)). So `0x5F2`'s face carries `0x20000` (that side's hand is closed), and
   `0x5F4` a third value at phase 0 (1 the hand coming in is open, 2 closed, 0 as before).
@@ -3286,11 +3294,11 @@ of `|`-separated words, names cleaned of both separators. The room is the same a
 | `sit\|SEAT`, `swap\|yes` or `no` | take an empty or a computer's seat, or ask its person to swap (again: take it back); the answer |
 | `deck\|DECK`, `ready\|0` or `1\|DECK` | the deck chosen; ready with it (checked against the lobby's banlist) |
 | `arrived` | this game takes the match (a start) |
-| `npc\|SEAT\|ID`, `clear\|SEAT`, `invite\|SEAT\|NAME`, `open\|0` or `1`, `banlist\|ID`, `start\|DECK` | the host's only. An NPC id is a character and level. `invite\|-\|NAME` (Player Information) takes a free seat, and makes a lobby for someone in none |
+| `npc\|SEAT\|ID`, `clear\|SEAT`, `invite\|SEAT\|NAME`, `open\|0` or `1`, `cards\|0` or `1` (partners see each other's), `banlist\|ID`, `start\|DECK` | the host's only. An NPC id is a character and level. `invite\|-\|NAME` (Player Information) takes a free seat, and makes a lobby for someone in none |
 
 | Told | Meaning |
 | --- | --- |
-| `room\|ID\|open, starting or duel\|HOST'S SEAT\|YOURS\|OPEN\|BANLIST\|BLUE LP\|RED LP`, `status\|CAN START\|TEXT`, then per seat `seat\|N\|LEADS\|empty`, `…invited\|NAME`, `…npc\|ID\|NAME\|FLAG` or `…person\|NAME\|LEVEL\|ready, waiting or away\|DECK\|in, out or -\|FLAG\|AVATAR` | the lobby as its person sees it, after every change; an opponent's deck is only "-"; the flag is the duel's picture number; the avatar is the person's `avatar1` in hex, from which the DLL has the game draw their face (`tag-faces.h`) |
+| `room\|ID\|open, starting or duel\|HOST'S SEAT\|YOURS\|OPEN\|BANLIST\|BLUE LP\|RED LP\|PARTNERS SEE CARDS`, `status\|CAN START\|TEXT`, then per seat `seat\|N\|LEADS\|empty`, `…invited\|NAME`, `…npc\|ID\|NAME\|FLAG` or `…person\|NAME\|LEVEL\|ready, waiting or away\|DECK\|in, out or -\|FLAG\|AVATAR` | the lobby as its person sees it, after every change; an opponent's deck is only "-"; the flag is the duel's picture number; the avatar is the person's `avatar1` in hex, from which the DLL has the game draw their face (`tag-faces.h`) |
 | `none`, `invite\|ROOM\|HOST\|PARTNER`, `noinvite`, `note\|TEXT`, `out\|TEXT` | in no lobby; asked to one (away from the map the DLL opens a folded chat, where the server says it too; the dialog waits for the map); no longer; a line for the lobby (the chat, folded, gets it too); taken out by the host, a dialog on the map |
 | `list`, then `table\|ROOM\|HOST\|PEOPLE\|join, invited, duel or full\|BANLIST\|BLUE\|RED\|TURN SECONDS\|BANLIST'S NAME\|` and the four seats, `-` empty, `pNAME` a person, `SLOT^NAME` a computer (its face's number) | invitations first |
 

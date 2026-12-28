@@ -53,6 +53,7 @@ impl Table {
         if let Some([mine, theirs]) = pair {
             (plan.seats[1], decks[1]) = (computer(mine.0), mine.1);
             (plan.seats[3], decks[3]) = (computer(theirs.0), theirs.1);
+            plan.partner_cards = hub.locked().tag_partner_cards(player_id);
         }
         let mut table = Table::new(world, hub, entry.cpu_match.unwrap_or(0), AGAINST_A_CHARACTER, plan, seed);
         for (seat, deck) in table.seats.iter_mut().zip(decks) {

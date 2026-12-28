@@ -715,7 +715,7 @@ function readRoom() {
     var lines = roomText.split("\n");
     var f = lines[0].split("|");
     var before = room;
-    room = {id: f[1], phase: f[2], host: Number(f[3]), mine: Number(f[4]), open: f[5] == "1", banlist: Number(f[6]), lp: [Number(f[7]), Number(f[8])]};
+    room = {id: f[1], phase: f[2], host: Number(f[3]), mine: Number(f[4]), open: f[5] == "1", banlist: Number(f[6]), lp: [Number(f[7]), Number(f[8])], cards: f[9] != "0"};
     f = lines[1].split("|");
     room.can = f[1] == "1";
     room.status = f[2];
@@ -1136,7 +1136,7 @@ function drawLp(side) {
     t.filters = [new flash.filters.GlowFilter(0x05080C, 1, 3, 3, 6, 2)];
 }
 // The lobby's terms: the clock (none for one person against computers: said when that is what would start now), the banlist (the characters' decks are never
-// checked) and who may join. The last two are buttons for the host.
+// checked), who may join and whether partners see each other's cards. All but the clock are buttons for the host.
 var rulesLook = undefined;
 function drawRules() {
     if (lpLayer == undefined) {
@@ -1144,7 +1144,7 @@ function drawRules() {
     }
     var clock = (people() > 1 || room.phase == "open" && !room.can) && turnSeconds != 0;
     var list = banlistName(room.banlist);
-    var look = [clock, list, room.open, isHost(), room.phase, room.lp].join("/");
+    var look = [clock, list, room.open, room.cards, isHost(), room.phase, room.lp].join("/");
     if (look == rulesLook) {
         return;
     }
@@ -1155,18 +1155,25 @@ function drawRules() {
         rules[k].removeMovieClip();
     }
     var free = isHost() && room.phase == "open";
-    // Each a sign and its value; the banlist and the lock are the host's buttons.
+    // Each a sign and its value; the banlist, the lock and the eye are the host's buttons.
     var items = [{glyph: "clock", label: clock ? turnSeconds + " s" : "No limit", w: H600 ? 84 : 92},
         {glyph: "list", label: list != "" ? list : "No banlist", w: H600 ? 146 : 158, help: "The banlist every player's deck follows. Click to see its cards or choose another.", act: function () {
             banlistsWanted = true;
             openDecks(room.mine >> 1, room.mine & 1);
         }},
         {glyph: room.open ? "globe" : "lock", label: room.open ? "Open" : "Invite only", w: H600 ? 112 : 122,
-            help: room.open ? "Open to everyone: others find this lobby under Duel, Tag Duel. Click for invitations only." : "Only players you invite can join. Click to open it to everyone.", act: function () {
+            help: room.open ? "Open to everyone: others find this lobby under Duel, Tag Duel. Click for invitations only." : "Only invited players can join. Click to open it to everyone.", act: function () {
                 ask("open|" + (room.open ? "0" : "1"));
+            }},
+        {glyph: room.cards ? "eye" : "eyeOff", label: room.cards ? "Shown" : "Hidden", w: H600 ? 84 : 92,
+            help: room.cards ? "Partners see each other's hand and Extra Deck. Click to hide them." : "Partners can't see each other's hand and Extra Deck. Click to show them.", act: function () {
+                ask("cards|" + (room.cards ? "0" : "1"));
             }}];
-    var x = CX - (items[0].w + items[1].w + items[2].w + 12) / 2;
-    for (var i = 0; i < 3; i++) {
+    var x = CX + 3;
+    for (var i = 0; i < items.length; i++) {
+        x -= (items[i].w + 6) / 2;
+    }
+    for (var i = 0; i < items.length; i++) {
         var it = items[i];
         if (free && it.act != undefined) {
             iconButton(rules, "term" + i, 1 + i, x, L.termY, it.glyph, pressed(it.act), it.help, false, escapeHtml(it.label), it.w);
@@ -1176,6 +1183,10 @@ function drawRules() {
             var t = dialogText(c, "label", 1, x + 34, L.termY + 5, it.w - 40, 24, 14, "#FFFFFF", escapeHtml(it.label));
             t.filters = [new flash.filters.GlowFilter(SIGN_EDGE, 1, 3, 3, 6, 2)];
             fitLine(t, 14);
+            if (it.help != undefined) {
+                // What it says, without the host's click.
+                help(c, it.help.split(" Click")[0]);
+            }
         }
         x += it.w + 6;
     }

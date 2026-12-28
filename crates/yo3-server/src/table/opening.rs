@@ -205,9 +205,9 @@ impl Table {
         let order = if mine == self.first { CLIENT } else { CPU };
         let (playing, tag) = self.sides([s, theirs * 2]);
         let [d0, d1] = playing.map(|p| &self.seats[p].dealt);
-        // A person's partner among people hides their cards, as an opponent does; a character's duel shows both.
+        // A partner's hand and Extra Deck are open to them or hidden as an opponent's are, by the lobby's choice.
         let decks = [&d0.main[..], &d1.main[..]];
-        let (mut t, mut table) = if tag.is_some() && !self.rules.character {
+        let (mut t, mut table) = if tag.is_some() && !self.plan.partner_cards {
             Translator::tag_player(order, decks, view.cards.clone(), playing[0] != s)
         } else {
             Translator::against_player(order, decks, view.cards.clone())

@@ -406,7 +406,9 @@ The chat's commands make the same tag duels:
 ### Playing with friends
 
 The turns go round the table: a duelist of one team, one of the other, then their partners. Only the one whose turn it is on your team
-plays and answers for the team. You see your own hand; your partner's is card backs, also to you, and so is their Deck.
+plays and answers for the team. While your partner plays you see their hand, and a click on their Extra Deck lists it (a
+right-click closes the list); you can only look. Your partner sees yours the same way, the opponents never do, and nobody
+sees a Deck. The host can hide partners' cards in the lobby (the eye at the top): then they are card backs to you too.
 The field, Graveyard and Life Points are the team's, and you can point at your team's Set cards to read them. Chat in
 the **Partner** tab reaches your partner only, the **Opponent** tab both opponents.
 

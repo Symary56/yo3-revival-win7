@@ -26,6 +26,8 @@ impl TagSeat {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TagPlan {
     pub seats: [TagSeat; 4],
+    /// Partners see each other's hand and Extra Deck, the lobby's host's choice.
+    pub partner_cards: bool,
 }
 
 /// The player id of a seat for whoever comes: a duel between two players seats them in the order they connect.
@@ -34,7 +36,7 @@ const ANYONE: u32 = 0;
 impl TagPlan {
     /// One duelist against another, each alone.
     pub fn one_against_one(a: TagSeat, b: TagSeat) -> TagPlan {
-        TagPlan { seats: [a, TagSeat::Nobody, b, TagSeat::Nobody] }
+        TagPlan { seats: [a, TagSeat::Nobody, b, TagSeat::Nobody], partner_cards: true }
     }
 
     /// Two players, seated as they come.

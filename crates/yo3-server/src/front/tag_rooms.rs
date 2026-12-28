@@ -83,6 +83,8 @@ pub(super) struct Room {
     pub lobby: bool,
     /// Anyone may join (the list of open tag duels), else only who was invited.
     pub open: bool,
+    /// Partners see each other's hand and Extra Deck.
+    pub partner_cards: bool,
     /// The duel's banlist (0: the host's login one) and each duelist's LP at its start.
     pub banlist: u32,
     pub lp: u32,
@@ -237,13 +239,18 @@ impl Room {
         TagPlan { seats: std::array::from_fn(|s| {
             let first = s / 2 * 2;
             seat(if self.leads(first) == (s % 2 == 0) { first } else { first + 1 })
-        }) }
+        }), partner_cards: self.partner_cards }
     }
 }
 
 impl Hub {
     pub(super) fn tag_room(&self, player: u32) -> Option<usize> {
         self.tag_rooms.all.iter().position(|r| r.seat_of(player).is_some())
+    }
+
+    /// Whether partners see each other's cards in the lobby a player is in (as they do without one).
+    pub(crate) fn tag_partner_cards(&self, player: u32) -> bool {
+        self.tag_room(player).is_none_or(|at| self.tag_rooms.all[at].partner_cards)
     }
 
     /// Whether a player is in a tag duel with others.
@@ -280,7 +287,7 @@ impl Hub {
         self.tag_rooms.last += 1;
         let lp = self.settings.as_ref().map_or(8000, |s| s.now().start_lp);
         self.tag_rooms.all.push(Room { id: self.tag_rooms.last, host, seats: [Some(me), None, None, None], npcs: Default::default(), told_busy: false,
-            invited: vec![], lobby: false, open: false, banlist: 0, lp, phase: Phase::Open, asks: vec![], used: Instant::now() });
+            invited: vec![], lobby: false, open: false, partner_cards: true, banlist: 0, lp, phase: Phase::Open, asks: vec![], used: Instant::now() });
         self.tag_rooms.all.len() - 1
     }
 

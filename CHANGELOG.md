@@ -15,6 +15,8 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 ## Unreleased
 
+- **In a tag duel you see your partner's hand** while they play, and a click on their Extra Deck lists its cards. Your partner sees
+  yours too; the opponents never do. The host can turn this off in the lobby, with the eye at the top.
 - **The Graveyard keeps its order.** Cards no longer jump to the top of the pile one after another when something there can be used.
 - **Nothing in a pile activates by surprise.** Clicking a lit Graveyard, banished pile or Deck opens a list of the cards you can use,
   even if there is only one, so you can hover it and read it first. Right-click goes back.

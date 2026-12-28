@@ -19,6 +19,7 @@ static HHOOK chain_stop_hook;
 static DWORD chain_stop_live_until;
 static int chain_stop_pending;
 static void duel_request_send(unsigned name, const char *key_name, uint32_t value);
+static int pile_look_press(void); /* pile-look.h */
 static int res_game_point(HWND window, int *x, int *y, int *frame_h); /* resolution.h: a client point in the game's frame */
 
 /* The duel scene updated in the last half second and plays: no input wait, no replay. */
@@ -35,6 +36,7 @@ static LRESULT CALLBACK chain_stop_messages(int code, WPARAM removed, LPARAM l) 
         res_game_point(m->hwnd,&x,&y,&frame_h);
         if(!chain_stop_playing()) yo3_chain_stop_reset(&chain_stop);
         else if(!yo3_chain_stop_on_field(x,y,frame_h)) {} /* the chat window, the card text, the cockpit: not the gesture */
+        else if(pile_look_press()) {} /* a look through the partner's Extra Deck */
         else if(yo3_chain_stop_press(&chain_stop, GetTickCount())) chain_stop_pending = 1;
     }
     return CallNextHookEx(chain_stop_hook, code, removed, l);

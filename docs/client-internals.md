@@ -702,7 +702,7 @@ side's cards (deck, Extra Deck, tokens, cards a debug duel makes) now take their
 ### The hover frame and the lock-on, for a random pick
 
 The hover frame is a scene node, not a flag on the card. DuelFieldManager (scene+0x90) keeps the hovered place word at
-fm+0x1EC (bit 0 the side, bits 1-5 the zone, bits 6-13 the index, 0x4000 hovering), hover on at fm+0x1E3, the shown
+fm+0x1EC (bit 0 the side, bits 1-5 the zone, bits 6-13 the index, 0x4000 hovering), kept by every mouse move, whether it takes clicks (the input wait) at fm+0x1E3, the shown
 frame at fm+0x80, and one hand frame per side at fm+0x84 + side*4. For a hand card `0x50AC20` hides the shown frame
 (node vtable +0x2C with 0), makes the side's frame a child of the card's node (card+0x14, vtable +0x38), shows it,
 lifts it to the card node's +0x100 less 0.1 (+0xFC) and keeps it at fm+0x80. Only a mouse move to another place

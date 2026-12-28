@@ -351,6 +351,20 @@ fn the_hosts_place_passes_on_when_they_leave_sign_out_or_stay_away() {
 }
 
 #[test]
+fn partners_see_each_others_cards_unless_the_host_says_no() {
+    let (_server, mut c) = open_lobby(1);
+    assert_eq!(lobby(&mut c[1]).room[9], "1", "by default");
+    ask(&mut c[1], "ready|1|Deck");
+    assert!(note(&ask(&mut c[1], "cards|0")).starts_with("Only Duelist 0"), "the host's to choose");
+    // The same again changes nothing; a change is about everyone's own cards, so they say they are ready again.
+    ask(&mut c[0], "cards|1");
+    assert_eq!(line_up(&mut c[0]), "0 - 1* -");
+    ask(&mut c[0], "cards|0");
+    let l = lobby(&mut c[1]);
+    assert_eq!((l.room[9].as_str(), l.line_up().as_str()), ("0", "0 - 1 -"));
+}
+
+#[test]
 fn another_banlist_or_another_deck_asks_for_ready_again() {
     let (_server, mut c) = open_lobby(1);
     ask(&mut c[1], "ready|1|Deck");

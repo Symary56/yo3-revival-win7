@@ -160,6 +160,8 @@ pub enum ClientRequest {
     Settled(u32),
     /// The connection DLL's stop request (`request::REVIVAL_STOP`): the next chain chance asks, whatever it holds.
     Stop,
+    /// The connection DLL's {place}: a click on an Extra Deck pile while the client plays (`request::REVIVAL_LOOK`).
+    Look(u32),
     /// The connection DLL's answer to pause marker {seq} (`request::REVIVAL_CAUGHT_UP`): the client has caught up.
     CaughtUp(u32),
 }
@@ -182,6 +184,7 @@ impl ClientRequest {
             request::DUEL_OPTIONS => ClientRequest::Options { auto_place: int("autoSet") != Some(0) },
             crate::clock::SETTLED => ClientRequest::Settled(int("seq").unwrap_or(0)),
             request::REVIVAL_STOP => ClientRequest::Stop,
+            request::REVIVAL_LOOK => ClientRequest::Look(int("place")?),
             request::REVIVAL_CAUGHT_UP => ClientRequest::CaughtUp(int("seq")?),
             _ => return None,
         })

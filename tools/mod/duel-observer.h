@@ -97,6 +97,7 @@ static void duel_request_send(unsigned name, const char *key_name, uint32_t valu
     *(DWORD *)request=(DWORD)(uintptr_t)game_address(0x7955f4);
     ((void (__attribute__((thiscall)) *)(void *))game_address(0x40a210))(request);
 }
+#include "pile-look.h"
 static void duel_settle_poll(void *scene) {
     if(!duel_settle.active) return;
     if(duel_settle.scene!=(uint32_t)(uintptr_t)scene || GetTickCount()-duel_settle.started>=30000) { duel_settle.active=0; return; }
@@ -173,6 +174,7 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_upda
     duel_settle_poll(scene);
     duel_pause_poll(scene);
     chain_stop_poll();
+    pile_look_poll(scene);
     duel_thinking_tick();
     duel_numbers_frame();
     npc_chat_frame(scene);
