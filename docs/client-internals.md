@@ -1208,7 +1208,10 @@ finished it, holding the replay on the cut-in's background; the models are made 
 NPC block carries. The setup no longer makes the Hall's team's models in a replay (they were the last live duel's).
 
 **Portraits.** A duel loads the player's faces from the textures `game/face<side><n>` (the avatar rendered at the duel's
-start), else `data/face/av%03d%1d.png` (`0x4F7FC0`), an NPC's from `data/face/np%03df%d.png`. The map has no
+start), else `data/face/av%03d%1d.png` (`0x4F7FC0`), an NPC's from `data/face/np%03df%d.png`,
+which it then renames `data/game/face1<n>` (`0x4F8080`). The rename (Irrlicht's `renameTexture`, `0x53DC10`) lets an earlier duel's
+NPC keep that name too, and a lookup by it finds either: the strip under a portrait showed Dartz for Yami Yugi (a player's
+report, 2026-12-28), so the DLL asks for the character's own file, from the side's NPC id. The map has no
 `game/face00`, and `img://` of it in a movie of ours broke the movie; the team screen shows the generic `av0000.png` for
 the player. The janken (`duel_janken.swf`) has no partners: once its names are up the DLL copies each leader's frame
 (`playerFlame0/1`, 126 px, the face inset 8 px) and name plate (`playerName0/1`, a `gfx.controls.Label` 250×34) beside
