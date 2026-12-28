@@ -1647,7 +1647,8 @@ gaps every language leaves include 16194-19999, 28210-30999, 31040-32999, 34017-
 | 23130-23199 | Custom banlists' names, one each, at most 70 served | `BANLIST_NAME_TEXT`, `MAX_BANLISTS` |
 | 24202-24399 | Official decks' names and descriptions (`24200 + 2 × slot`, slots 1-99) | `OFFICIAL_DECK_TEXTS` |
 | 26700-26999 | New avatar items' names | `AVATAR_TEXTS` |
-| `0x5208 + 2k`, `0x5FB4 + 2i` (high ids from 250: the DLL's) | NPC names and help, NPC deck titles | `NPC_NAME_TEXT`, `NPC_DECK_TITLE_TEXT`, [custom NPCs](custom-npcs.md) |
+| `0x5208 + 2k` | NPC names and help | `NPC_NAME_TEXT`, [custom NPCs](custom-npcs.md) |
+| `200000 + 2i` | Every NPC level's deck title now (the game's `0x5FB4 + 2i` stays its preset's and the recipe's) | `deck_title_text`, [deck titles](npc-decks.md#deck-titles) |
 | `62000 + 300k` on, `50000 + 100·id` | NPC lines | `NPC_LINES_TEXT`, [custom NPCs](custom-npcs.md) |
 
 `yo3-data`'s `the_text_ids_we_reserve_are_free_in_every_language` reads the game's seven tables and fails if any of the
@@ -1776,9 +1777,9 @@ re-encode identical (2026-11-26).
   (the first unused); past them sit other tables (`0x788CA8`, `0x788D04`), so slots 25-42 read unrelated numbers and
   slots 43 on 0 (no `npc00` exists). The connection DLL raises the limit to 100 and gives both tables rows for slots
   25-99 (the timing row its donor body's; the background its `cutin_bg`, else its donor's: `model/npNNN/donor.txt`),
-  as it gives the model table room for 100. It also moves the NPC deck titles from id 250 (`0x5FB4 + 2 * id` is a
-  player title there; the three lookups at `0x4BB299`, `0x4BFE05`, `0x5174A8` call a stub giving `200000 + 2 * id`)
-  and raises the experience blob's bound (`0x51C68F`) from id 256 to 512. The limits per slot are in [custom NPCs](custom-npcs.md#how-many).
+  as it gives the model table room for 100. It also moves every NPC's deck title (the three
+  lookups at `0x4BB299`, `0x4BFE05`, `0x5174A8` read `200000 + 2 * id`, once the launcher's texts are there: `0x5FB4 + 2 * id`
+  names the preset's recipe too, and is a player title from id 250) and raises the experience blob's bound (`0x51C68F`) from id 256 to 512. The limits per slot are in [custom NPCs](custom-npcs.md#how-many).
   The duel's faces (`Duel_loadNpcFaces` `0x4F8080`: `data/face/np%03df0-4.png` at the duel's start, Yami Yugi's when
   absent) become the Flash images `data/game/face1<i>`.
 - **Our own bodies**: a new body keeps a game body's skeleton and its 53 animations and swaps the meshes, bound to its

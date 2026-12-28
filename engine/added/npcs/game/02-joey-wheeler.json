@@ -6,6 +6,7 @@
  "trump": "Graceful Dice",
  "levels": [
   {
+   "anime_title": "Time Wizard's Gamble",
    "anime_deck": [
     "Axe Raider",
     "Axe Raider",
@@ -101,6 +102,8 @@
    "anime_waiting": []
   },
   {
+   "title": "The Red-Eyes Legacy",
+   "classic_title": "Flight of the Red-Eyes",
    "deck": [
     "Red-Eyes B. Dragon",
     "Red-Eyes B. Dragon",

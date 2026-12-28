@@ -6,6 +6,7 @@
  "trump": "Ancient Forest",
  "levels": [
   {
+   "anime_title": "Dance of the Fairies",
    "anime_deck": [
     "Ancient Forest",
     "Book of Moon",
@@ -52,6 +53,7 @@
    "anime_waiting": []
   },
   {
+   "anime_title": "Spirits of the Fairy Dragon",
    "anime_deck": [
     "Ancient Forest",
     "Book of Moon",
@@ -100,6 +102,7 @@
    "anime_waiting": []
   },
   {
+   "title": "Song of the Spirit World",
    "deck": [
     "Ancient Forest",
     "Book of Moon",

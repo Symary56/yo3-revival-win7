@@ -12,6 +12,7 @@
  "levels": [
   {
    "title": "Genus Trials",
+   "classic_title": "Genex Trials",
    "deck": [
     "T.G. Striker",
     "T.G. Striker",
@@ -165,6 +166,7 @@
   },
   {
    "title": "Technical Genus Strike",
+   "classic_title": "Karakuri Clockwork Strike",
    "deck": [
     "T.G. Striker",
     "T.G. Striker",
@@ -328,6 +330,7 @@
   },
   {
    "title": "Halberd Cannon, the Final Genus",
+   "classic_title": "The Karakuri Assembly",
    "deck": [
     "T.G. Striker",
     "T.G. Striker",

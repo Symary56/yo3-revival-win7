@@ -1359,12 +1359,12 @@ were 0, 1, 2 until 2026-11-07, so every NPC opened on level 2); we send 100, 200
 series: NPCs 0–8 on tab 0, 9–16 on tab 1, 17–24 on tab 2 (**guess** from the names; the free NPCs, first ids 120,
 123, 126, 147, 150, 153, 171, 174, 177 at `0x79039C`, are three per series). An NPC is enabled when the login's
 `premium` isn't 0 or it is a free one (`0x4BF520`). NPC ids start at 120 (`0x78`), three per NPC: names are text
-`0x5208 + 2 * ((id - 120) / 3)` (`0x4BFE34`), deck titles text `0x5FB4 + 2 * id` (`0x4BFE05`), and each NPC deck
+`0x5208 + 2 * ((id - 120) / 3)` (`0x4BFE34`), deck titles text `0x5FB4 + 2 * id` (`0x4BFE05`; the connection DLL reads ours, `200000 + 2 * id`, [client internals](client-internals.md#our-ui-text-ids)), and each NPC deck
 preset (`deck_type` 3) carries that title id as `name_id`, which is how the server finds the ids: 25 NPCs (a 26th,
 ids 195–197, has decks but no name and would be a blank row, so it is left out). Hovering an NPC computes
 `sum(min(ex, need_ex)) * 1000 / sum(need_ex)` over its levels (`0x4BFDC4`, the Friendship Level bar): all-zero
 `need_ex` divides by zero. **Custom NPCs** ([custom NPCs](custom-npcs.md)) take slots 25-99 (first ids 195 to 417; Dartz is slot 25): the server adds their
-levels to the roster with their tab (any tab: the list takes any character on any of its three), and the launcher and DLL supply their texts, body, portrait and faces (from id 250 the deck title is text `200000 + 2 * id`: the DLL moves the three lookups, as `0x5FB4 + 2 * id` is a player title there); live
+levels to the roster with their tab (any tab: the list takes any character on any of its three), and the launcher and DLL supply their texts, body, portrait and faces; live
 2026-11-26. Seto Kaiba, Yami Marik, Alexis Rhodes and Jack Atlas (first ids 123, 141, 153, 174) refuse
 to duel ("Who the hell are you?", speech kind 36) unless the record's `pbin` has bits `0x250`–`0x253` (`pbin[74]`
 bits 0–3, `0x4BDAB0` state 2); the server sets them in every record.

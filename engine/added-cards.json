@@ -78281,6 +78281,7 @@
    "levels": [
     {
      "title": "The Seal of Orichalcos",
+     "classic_title": "The Stone Army of Atlantis",
      "deck": [
       "Giant Soldier of Stone",
       "Giant Soldier of Stone",
@@ -78454,7 +78455,8 @@
      ]
     },
     {
-     "title": "The Great Leviathan Awakens",
+     "title": "The Power of Orichalcos",
+     "classic_title": "The King of Atlantis",
      "deck": [
       "Orichalcos Shunoros",
       "Orichalcos Shunoros",
@@ -79241,7 +79243,8 @@
      ]
     },
     {
-     "title": "Knuckles and Armor",
+     "title": "Fists and Armor",
+     "anime_title": "Knuckles and Armor",
      "deck": [
       "Gearfried the Iron Knight",
       "Gearfried the Iron Knight",
@@ -79328,7 +79331,7 @@
      ]
     },
     {
-     "title": "The Full Armor Duelist",
+     "title": "Fists of the Six Samurai",
      "deck": [
       "Legendary Six Samurai - Kageki",
       "Legendary Six Samurai - Kageki",
@@ -79696,7 +79699,8 @@
      ]
     },
     {
-     "title": "Tanks and Fortresses",
+     "title": "Tanks and War Machines",
+     "anime_title": "Tanks and Fortresses",
      "deck": [
       "Jinzo",
       "Cannon Soldier",
@@ -79789,7 +79793,8 @@
      ]
     },
     {
-     "title": "The Air Fortress Ziggurat",
+     "title": "The Cyber Dragon Armada",
+     "anime_title": "The Air Fortress Ziggurat",
      "deck": [
       "Cyber Dragon",
       "Cyber Dragon",
@@ -80699,7 +80704,7 @@
      ]
     },
     {
-     "title": "The Forbidden One",
+     "title": "Guardians of Necrovalley",
      "deck": [
       "Gravekeeper's Spy",
       "Gravekeeper's Spy",
@@ -81141,6 +81146,7 @@
     },
     {
      "title": "Perfectly Ultimate Great Moth",
+     "classic_title": "The Insect Queen's Swarm",
      "deck": [
       "Petit Moth",
       "Petit Moth",
@@ -81623,7 +81629,7 @@
      ]
     },
     {
-     "title": "The Tyranno Pride",
+     "title": "The Jurrac Stampede",
      "deck": [
       "Jurrac Guaiba",
       "Jurrac Guaiba",
@@ -81907,6 +81913,7 @@
    "levels": [
     {
      "title": "The Prince of the Nibelung",
+     "classic_title": "Maidens of the Nordic Sky",
      "deck": [
       "Valkyrie Dritte",
       "Valkyrie Dritte",
@@ -82035,7 +82042,9 @@
      ]
     },
     {
-     "title": "Wotan's Judgment",
+     "title": "Ride of the Valkyries",
+     "anime_title": "Wotan's Judgment",
+     "classic_title": "Beasts of the Nordic Gods",
      "deck": [
       "Valkyrie Dritte",
       "Valkyrie Dritte",
@@ -82173,7 +82182,8 @@
      ]
     },
     {
-     "title": "Valkyrie's Wrath",
+     "title": "Wrath of the Heavens",
+     "classic_title": "The Agents of Valhalla",
      "deck": [
       "Valkyrie Dritte",
       "Valkyrie Dritte",
@@ -87201,7 +87211,7 @@
      "anime_waiting": []
     },
     {
-     "title": "Fossil Fusion Awakened",
+     "title": "Fossils Awakened",
      "deck": [
       "Fossil Dyna Pachycephalo",
       "Fossil Dyna Pachycephalo",
@@ -87307,7 +87317,7 @@
      "anime_waiting": []
     },
     {
-     "title": "The Skull Convoy Rolls Out",
+     "title": "The Fossil Stampede",
      "deck": [
       "Fossil Dyna Pachycephalo",
       "Fossil Dyna Pachycephalo",
@@ -87774,7 +87784,7 @@
      "anime_extra": []
     },
     {
-     "title": "The Mystic Dragon's Promise",
+     "title": "The Maiden in Love's Promise",
      "deck": [
       "Maiden in Love",
       "Maiden in Love",
@@ -88140,7 +88150,7 @@
      ]
     },
     {
-     "title": "Sandaion's Standby",
+     "title": "Time Stands Still",
      "deck": [
       "Necrolancer the Timelord",
       "Necrolancer the Timelord",
@@ -88739,6 +88749,8 @@
     },
     {
      "title": "The Wrath of Wiraqocha Rasca",
+     "anime_title": "The Immortals' Gravekeepers",
+     "classic_title": "The Immortals' Gravekeepers",
      "deck": [
       "Earthbound Prisoner Ground Keeper",
       "Earthbound Prisoner Ground Keeper",
@@ -89270,6 +89282,7 @@
     },
     {
      "title": "The Meklord Emperors ∞",
+     "classic_title": "The Emperors' Machina Fortress",
      "deck": [
       "Meklord Army of Wisel",
       "Meklord Army of Wisel",
@@ -89762,6 +89775,7 @@
     },
     {
      "title": "Primo, Guardian of the Future",
+     "classic_title": "Gadgets of the Meklord",
      "deck": [
       "Meklord Army of Wisel",
       "Meklord Army of Wisel",
@@ -90077,6 +90091,7 @@
    "levels": [
     {
      "title": "Genus Trials",
+     "classic_title": "Genex Trials",
      "deck": [
       "T.G. Striker",
       "T.G. Striker",
@@ -90230,6 +90245,7 @@
     },
     {
      "title": "Technical Genus Strike",
+     "classic_title": "Karakuri Clockwork Strike",
      "deck": [
       "T.G. Striker",
       "T.G. Striker",
@@ -90393,6 +90409,7 @@
     },
     {
      "title": "Halberd Cannon, the Final Genus",
+     "classic_title": "The Karakuri Assembly",
      "deck": [
       "T.G. Striker",
       "T.G. Striker",
@@ -91868,7 +91885,7 @@
      ]
     },
     {
-     "title": "Thorns of the Noble Rose",
+     "title": "Thorns of the Rose",
      "deck": [
       "Fleur Synchron",
       "Fleur Synchron",
@@ -92482,6 +92499,8 @@
     },
     {
      "title": "Chacu Challhua, the Fury of Earth",
+     "anime_title": "Chacu Challhua and the Gravekeepers",
+     "classic_title": "Chacu Challhua and the Gravekeepers",
      "deck": [
       "Earthbound Prisoner Ground Keeper",
       "Earthbound Prisoner Ground Keeper",
@@ -92998,7 +93017,7 @@
      "anime_waiting": []
     },
     {
-     "title": "Gate Guardian, Sector Security's Pride",
+     "title": "Sector Security's Machina",
      "deck": [
       "Machina Gearframe",
       "Machina Gearframe",
@@ -93462,7 +93481,8 @@
      ]
     },
     {
-     "title": "The Great Sphinx Rises",
+     "title": "The Pharaoh's Gravekeepers",
+     "anime_title": "The Great Sphinx Rises",
      "deck": [
       "Gravekeeper's Spy",
       "Gravekeeper's Spy",
@@ -93729,7 +93749,8 @@
    "trump": "Cubic Karma",
    "levels": [
     {
-     "title": "The Cubic Seed",
+     "title": "The Seed of the Plana",
+     "classic_title": "The Steelswarm Seed",
      "deck": [
       "Vijam the Cubic Seed",
       "Vijam the Cubic Seed",
@@ -93859,6 +93880,7 @@
     },
     {
      "title": "Rise of the Cubic Kings",
+     "classic_title": "Rise of the Steelswarm",
      "deck": [
       "Vijam the Cubic Seed",
       "Vijam the Cubic Seed",
@@ -93988,6 +94010,7 @@
     },
     {
      "title": "The Dark Cubic Lord",
+     "classic_title": "The Dark Steelswarm",
      "deck": [
       "Vijam the Cubic Seed",
       "Vijam the Cubic Seed",
@@ -94495,6 +94518,7 @@
     },
     {
      "title": "The Truth of Malefic",
+     "classic_title": "The Malefic Cyber End",
      "deck": [
       "Malefic Paradox Gear",
       "Malefic Paradox Gear",
@@ -94822,6 +94846,7 @@
    "trump": "Dark Magic Attack",
    "levels": [
     {
+     "anime_title": "Charge of the Fierce Knight",
      "anime_deck": [
       "Celtic Guardian",
       "Celtic Guardian",
@@ -94871,6 +94896,7 @@
      "anime_waiting": []
     },
     {
+     "anime_title": "The Pharaoh's Magicians",
      "anime_deck": [
       "Dark Magician",
       "Dark Magician",
@@ -94922,6 +94948,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Dark Magician's Legacy",
      "deck": [
       "Dark Magician",
       "Dark Magician",
@@ -95244,6 +95271,8 @@
      "anime_waiting": []
     },
     {
+     "title": "Legacy of the White Dragon",
+     "classic_title": "White Dragon Onslaught",
      "deck": [
       "Blue-Eyes White Dragon",
       "Blue-Eyes White Dragon",
@@ -95413,6 +95442,7 @@
    "trump": "Graceful Dice",
    "levels": [
     {
+     "anime_title": "Time Wizard's Gamble",
      "anime_deck": [
       "Axe Raider",
       "Axe Raider",
@@ -95508,6 +95538,8 @@
      "anime_waiting": []
     },
     {
+     "title": "The Red-Eyes Legacy",
+     "classic_title": "Flight of the Red-Eyes",
      "deck": [
       "Red-Eyes B. Dragon",
       "Red-Eyes B. Dragon",
@@ -95715,6 +95747,7 @@
      "anime_waiting": []
     },
     {
+     "anime_title": "Harpies and Amazoness",
      "anime_deck": [
       "Harpie Lady",
       "Harpie Lady",
@@ -95761,6 +95794,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Harpies on the Hunt",
      "deck": [
       "Harpie Lady",
       "Harpie Lady",
@@ -95962,6 +95996,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Machina Arsenal",
      "deck": [
       "Machina Gearframe",
       "Machina Gearframe",
@@ -96152,6 +96187,7 @@
      "anime_waiting": []
     },
     {
+     "anime_title": "Toons and Thousand Eyes",
      "anime_deck": [
       "Toon World",
       "Toon World",
@@ -96200,6 +96236,8 @@
      "anime_waiting": []
     },
     {
+     "title": "Toon World Extravaganza",
+     "classic_title": "The Toon Invasion",
      "deck": [
       "Toon Cannon Soldier",
       "Toon Cannon Soldier",
@@ -96435,6 +96473,8 @@
      "anime_waiting": []
     },
     {
+     "title": "Court of the Archfiends",
+     "classic_title": "The Shadow of Necrofear",
      "deck": [
       "Highness Archfiend",
       "Highness Archfiend",
@@ -96666,6 +96706,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Wrath of Ra",
      "deck": [
       "The Winged Dragon of Ra",
       "The Winged Dragon of Ra - Sphere Mode",
@@ -96898,6 +96939,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Silent Magic, Magnet Power",
      "deck": [
       "Silent Magician LV4",
       "Silent Magician LV4",
@@ -97119,6 +97161,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Power of Neos",
      "deck": [
       "Elemental Hero Neos",
       "Elemental Hero Neos",
@@ -97464,6 +97507,8 @@
      "anime_waiting": []
     },
     {
+     "title": "Thunder of the Armed Dragon",
+     "classic_title": "Unions and Armed Dragons",
      "deck": [
       "Thunder Dragon",
       "Thunder Dragon",
@@ -97732,6 +97777,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Dance of the Cyber Angels",
      "deck": [
       "Cyber Petit Angel",
       "Cyber Petit Angel",
@@ -97947,6 +97993,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Cyber Dragons and Roids",
      "deck": [
       "Cyber Dragon",
       "Cyber Dragon",
@@ -98226,6 +98273,8 @@
      "anime_waiting": []
     },
     {
+     "title": "The Kaiser's Cyber Dragons",
+     "classic_title": "The Cyber Dragon Fortress",
      "deck": [
       "Cyber Dragon",
       "Cyber Dragon",
@@ -98504,6 +98553,8 @@
      "anime_waiting": []
     },
     {
+     "title": "March of the Ancient Gears",
+     "classic_title": "The Geartown Factory",
      "deck": [
       "Ancient Gear",
       "Ancient Gear",
@@ -98800,6 +98851,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Heroes of Destiny",
      "deck": [
       "Destiny Hero - Disk Commander",
       "Destiny Hero - Malicious",
@@ -99287,6 +99339,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Stardust Road",
      "deck": [
       "Dimensional Prison",
       "Effect Veiler",
@@ -99610,6 +99663,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Red Dragon's Resonance",
      "deck": [
       "Archfiend Giant",
       "Archfiend Giant",
@@ -99836,6 +99890,8 @@
      "anime_waiting": []
     },
     {
+     "title": "The Black Rose's Garden",
+     "classic_title": "Bloom of the Black Rose",
      "deck": [
       "Basal Rose Shoot",
       "Basal Rose Shoot",
@@ -100103,6 +100159,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Power Tool, Assemble!",
      "deck": [
       "Morphtronic Scopen",
       "Morphtronic Scopen",
@@ -100224,6 +100281,7 @@
    "trump": "Ancient Forest",
    "levels": [
     {
+     "anime_title": "Dance of the Fairies",
      "anime_deck": [
       "Ancient Forest",
       "Book of Moon",
@@ -100270,6 +100328,7 @@
      "anime_waiting": []
     },
     {
+     "anime_title": "Spirits of the Fairy Dragon",
      "anime_deck": [
       "Ancient Forest",
       "Book of Moon",
@@ -100318,6 +100377,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Song of the Spirit World",
      "deck": [
       "Ancient Forest",
       "Book of Moon",
@@ -100649,6 +100709,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Blackwing Tempest",
      "deck": [
       "Black Whirlwind",
       "Black Whirlwind",
@@ -100870,6 +100931,7 @@
      "anime_waiting": []
     },
     {
+     "title": "The Fortune Ladies' Vision",
      "deck": [
       "Apprentice Magician",
       "Apprentice Magician",
@@ -101169,6 +101231,7 @@
      "anime_waiting": []
     },
     {
+     "title": "Infernity's Empty Hand",
      "deck": [
       "Infernity Archfiend",
       "Infernity Archfiend",

@@ -142,8 +142,8 @@ pub fn roster(world: &World, choice: Option<Choice>, you: Option<&str>, banlist:
     for id in &ids {
         let Some(name) = world.npc_names.get(id) else { continue };
         let series = series(&world.npc_series, *id);
-        let title = world.npc_titles.get(id).map(String::as_str).unwrap_or("");
-        out.push_str(&format!("{id}|{}|{}|{series}|{}|{}\n", slot(*id), (id - FIRST_NPC) % 3, clean(name), clean(title)));
+        let title = world.npc_title(*id).unwrap_or_default();
+        out.push_str(&format!("{id}|{}|{}|{series}|{}|{}\n", slot(*id), (id - FIRST_NPC) % 3, clean(name), clean(&title)));
     }
     let slot_of = |name: &str| ids.iter().find(|id| world.npc_names.get(id).is_some_and(|n| n == name)).map(|id| slot(*id));
     for (leader, partner) in ANIME_PAIRS {
@@ -178,7 +178,7 @@ pub fn decks(world: &World, slot: u32) -> String {
     for level in 0..3 {
         let id = FIRST_NPC + 3 * slot + level;
         let Some(deck) = world.npc_deck(id).map(|d| world.place_deck(&d)) else { continue };
-        out.push_str(&format!("deck|{level}|{}\n", clean(world.npc_titles.get(&id).map(String::as_str).unwrap_or(""))));
+        out.push_str(&format!("deck|{level}|{}\n", clean(&deck.name)));
         let mut counts = [0u32; 10];
         for (tag, rows) in [("m", &deck.main), ("e", &deck.extra), ("s", &deck.side)] {
             for row in rows.iter() {
@@ -274,10 +274,9 @@ mod tests {
             world.card_kinds.insert(cid, kind);
             world.card_arts.insert(row, art);
         }
-        world.npc_titles.insert(123, "Blue-Eyes".into());
-        let deck = |main: Vec<u16>, extra: Vec<u16>| crate::front::Deck { id: 0, name: String::new(), main, extra, side: vec![5], protector: 0 };
-        world.npc_decks.insert(123, deck(vec![1, 1, 2, 3], vec![4]));
-        world.npc_decks.insert(125, deck(vec![2], vec![]));
+        let deck = |name: &str, main: Vec<u16>, extra: Vec<u16>| crate::front::Deck { id: 0, name: name.into(), main, extra, side: vec![5], protector: 0 };
+        world.npc_decks.insert(123, deck("Blue-Eyes", vec![1, 1, 2, 3], vec![4]));
+        world.npc_decks.insert(125, deck("", vec![2], vec![]));
         assert_eq!(decks(&world, 1), "deck|0|Blue-Eyes\nm|1|4007_1\nm|1|4007_1\nm|2|4041_2\nm|3|5000_1\ne|4|6000_1\ns|5|7000_1\n\
             count|4|2|1|0|1|0|1|0|1|1\ndeck|2|\nm|2|4041_2\ns|5|7000_1\ncount|1|0|1|0|0|0|0|0|0|1\n");
     }

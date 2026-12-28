@@ -461,6 +461,19 @@ pub fn player_card_sources(data: &yo3_data::GameData, prizes: &prizes::Prizes) -
     all
 }
 
+/// The game's own NPCs: their names, and each level's preset deck called by the client's title for it.
+pub fn add_game_npcs(world: &mut World, data: &yo3_data::GameData) {
+    world.npcs = data.npc_ids();
+    for &id in &world.npcs {
+        if let Some(name) = data.npc_name(id) { world.npc_names.insert(id, name.to_string()); }
+        let title = data.npc_deck_title(id).unwrap_or_default().trim().to_string();
+        if let Some(d) = data.npc_deck(id) {
+            world.npc_decks.insert(id, Deck { id: d.id, name: title.clone(), main: d.main.clone(), extra: d.extra.clone(), side: d.side.clone(), protector: 0 });
+        }
+        world.npc_preset_titles.insert(id, title);
+    }
+}
+
 /// The custom NPCs (`engine/added/npcs/`, in the added cards): their levels' ids in the roster, names, bot styles,
 /// tabs and decks, each card by its English name (its first artwork's row), and the game's own NPCs' anime decks
 /// (`game_npcs`). A name the server has no card for is left out, with a warning.
@@ -497,18 +510,23 @@ pub fn add_custom_npcs(world: &mut World, data: &yo3_data::GameData) {
         };
         for (id, level) in npc.ids().into_iter().zip(&npc.levels) {
             if !world.npcs.contains(&id) { continue }
-            let printed = world.npc_decks.get(&id).map_or(id * 100, |d| d.id);
-            let deck = |main: &[String], extra: &[String]| Deck { id: printed, name: String::new(), main: rows(main), extra: rows(extra), side: vec![], protector: 0 };
+            let (printed, preset) = world.npc_decks.get(&id).map_or((id * 100, String::new()), |d| (d.id, d.name.clone()));
+            // Each deck is called by its own title, else the level's, else the preset's (`World::npc_title`).
+            let own = level.title.clone().unwrap_or(preset);
+            let titled = |title: &Option<String>| title.clone().unwrap_or_else(|| own.clone());
+            let deck = |name: String, main: &[String], extra: &[String]| Deck { id: printed, name, main: rows(main), extra: rows(extra), side: vec![], protector: 0 };
             // A deck of ours keeps the client's preset for when it retires (`World::npc_deck`).
-            if !level.deck.is_empty() && let Some(preset) = world.npc_decks.insert(id, deck(&level.deck, &level.extra)) {
+            if !level.deck.is_empty() && let Some(preset) = world.npc_decks.insert(id, deck(own.clone(), &level.deck, &level.extra)) {
                 world.npc_presets.insert(id, preset);
             }
             if !level.classic_deck.is_empty() {
-                world.npc_classic_decks.insert(id, deck(&level.classic_deck, &level.classic_extra));
+                world.npc_classic_decks.insert(id, deck(titled(&level.classic_title), &level.classic_deck, &level.classic_extra));
+            } else if let Some(title) = &level.classic_title {
+                world.npc_stand_in_titles.insert(id, title.clone());
             }
             if level.anime_deck.is_empty() { continue }
             let (main, extra) = level.anime_cards(|name| row_of.contains_key(name));
-            world.npc_anime_decks.insert(id, deck(&main, &extra));
+            world.npc_anime_decks.insert(id, deck(titled(&level.anime_title), &main, &extra));
         }
     }
     // Their names for titles (a custom NPC that is one of the client's characters earns its titles: `titles::CUSTOM_NPCS`).
@@ -527,18 +545,20 @@ pub fn add_custom_npcs(world: &mut World, data: &yo3_data::GameData) {
             if world.npcs.contains(&id) { continue }
             world.npcs.push(id);
             world.npc_names.insert(id, npc.name.clone());
-            world.npc_titles.insert(id, level.title.clone());
             world.npc_styles.insert(id, npc::style(&npc.name));
             world.npc_series.insert(id, npc.series);
-            let deck = |main: &[String], extra: &[String]| Deck { id: id * 100, name: String::new(), main: rows(main), extra: rows(extra), side: vec![], protector: 0 };
-            world.npc_decks.insert(id, deck(&level.deck, &level.extra));
+            let titled = |title: &Option<String>| title.clone().unwrap_or_else(|| level.title.clone());
+            let deck = |name: String, main: &[String], extra: &[String]| Deck { id: id * 100, name, main: rows(main), extra: rows(extra), side: vec![], protector: 0 };
+            world.npc_decks.insert(id, deck(level.title.clone(), &level.deck, &level.extra));
             if !level.classic_deck.is_empty() {
-                world.npc_classic_decks.insert(id, deck(&level.classic_deck, &level.classic_extra));
+                world.npc_classic_decks.insert(id, deck(titled(&level.classic_title), &level.classic_deck, &level.classic_extra));
+            } else if let Some(title) = &level.classic_title {
+                world.npc_stand_in_titles.insert(id, title.clone());
             }
             if !level.anime_deck.is_empty() {
                 // A later batch's card plays once the server has it (`anime_waiting`), its stand-in until then.
                 let (main, extra) = level.anime_cards(|name| row_of.contains_key(name));
-                world.npc_anime_decks.insert(id, deck(&main, &extra));
+                world.npc_anime_decks.insert(id, deck(titled(&level.anime_title), &main, &extra));
             }
         }
     }
@@ -741,19 +761,13 @@ fn world(cfg: &Config, duel_port: u16, http_port: u16) -> anyhow::Result<World> 
             test_replay: cfg.duel_replay.clone(),
             test_times: cfg.duel_time,
             duel_check: cfg.duel_check,
-            npcs: data.npc_ids(),
-            npc_names: data.npc_ids().into_iter().filter_map(|id| Some((id, data.npc_name(id)?.to_string()))).collect(),
-            npc_titles: data.npc_ids().into_iter().filter_map(|id| Some((id, data.npc_deck_title(id)?.to_string()))).collect(),
+            npcs: vec![],
+            npc_names: Default::default(),
+            npc_preset_titles: Default::default(),
+            npc_stand_in_titles: Default::default(),
+            npc_decks: Default::default(),
             tag_choices: Default::default(),
             npc_styles: data.npc_ids().into_iter().map(|id| (id, npc::style(data.npc_name(id).unwrap_or_default()))).collect(),
-            npc_decks: data
-                .npc_ids()
-                .into_iter()
-                .filter_map(|id| {
-                    let d = data.npc_deck(id)?;
-                    Some((id, Deck { id: d.id, name: String::new(), main: d.main.clone(), extra: d.extra.clone(), side: d.side.clone(), protector: 0 }))
-                })
-                .collect(),
             npc_anime_decks: std::collections::HashMap::new(),
             npc_classic_decks: std::collections::HashMap::new(),
             npc_signatures: std::collections::HashMap::new(),
@@ -807,6 +821,7 @@ fn world(cfg: &Config, duel_port: u16, http_port: u16) -> anyhow::Result<World> 
             let base = profile::CardView { cards: world.cards.clone(), card_kinds: world.card_kinds.clone(),
                 extra_deck_rows: world.extra_deck_rows.clone(), tuners: world.tuners.clone(), ..Default::default() };
             world.profiles = profile::Profiles::load(&base, data.cards.iter(), world.engine_dir.as_deref());
+            add_game_npcs(&mut world, &data);
             add_custom_npcs(&mut world, &data);
             if let Some(dir) = &cfg.data_dir {
                 add_host_banlists(&mut world, &data, dir);

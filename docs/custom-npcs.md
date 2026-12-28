@@ -44,7 +44,7 @@ the connection DLL does about it:
 | What | Where | The game's bound | Now |
 | --- | --- | --- | --- |
 | Names and help, text `0x5208 + 2k` | `txttbl_*.bin` | free up to slot 99 (slot 25's are placeholders: "main NPC name" in J and K, empty elsewhere); slots 100-102 are other texts | **the limit: slot 99**. Past it, move the base at `0x51CC56` and `0x4BFE45` (`lea [r+r+imm32]`), or skip 100-102 (free again to 499) |
-| Deck titles, text `0x5FB4 + 2·id` | lookups at `0x4BB299`, `0x4BFE05`, `0x5174A8` | free up to id 248 (slot 42), but for slot 25's (ids 195-197: the game's unlisted 26th NPC's) and 24896 (a placeholder in J and K); id 250's text is a player title | each lookup's `lea` is a call to the DLL's stub: the game's text below id 250, `200000 + 2·id` from there (`yo3_data::added::deck_title_text`) |
+| Deck titles, text `0x5FB4 + 2·id` | lookups at `0x4BB299`, `0x4BFE05`, `0x5174A8` | also names the preset's recipe (its `name_id`), and from id 250 is a player title | the DLL makes each lookup's `lea` read `200000 + 2·id` (`yo3_data::added::deck_title_text`), which the launcher writes for every NPC, the game's too: the title follows the deck the level plays ([deck titles](npc-decks.md#deck-titles)) |
 | The players' experience (`npcbin`) | `0x51C680` (`cmp esi,0x400` at `0x51C68F`, `esi = 4·(id − 1)`) | id 256 (slot 44); past it the stars and the record read 0 (no crash) | raised to id 512 (`NPC_MAX_ID`); the server sends 4096 bytes |
 | Lines, text `50000 + 100·id + kind` (slot k's from `62000 + 300k`) | `txttbl_*.bin` | free above 69486, so every slot from 25 | |
 | Bodies (`0x7F5B48`), cut-in timing (`0x78BBF8`), the cut-in's limit (`0x4E3C1D`), its background (`0x788C40`) | the connection DLL's own tables | 25 (the background table 26 entries) | `NPC_SLOTS` (100) in `tools/mod/card-profile.h`; the limit is a signed byte (127 without a stub) |
@@ -206,7 +206,7 @@ shows what each means and marks a mistake as you type. `task npcs -- check` chec
 | `ace`, `trump` | its ace monster and trump card by card name (each in one of its decks): the client plays the ace's own summon and attack cut-ins and the trump card's own activation for them |
 | `cutin_bg` | the duel cut-in's background, `data/gfx/cutin_bg_npc01.swf` to `10` (optional; absent: the body's) |
 | `levels[].anime_waiting` | anime-only cards of a later batch the anime deck wants (optional): `[{"card": "…", "instead": "…"}]`, each in place of one copy of `instead` (in `anime_deck`, or `anime_extra` for an Extra Deck card) until the server has the card, then swapped in by itself (`AddedNpcLevel::anime_cards`) |
-| `levels` | three, easiest first: a deck `title` (text `0x5FB4 + 2·id`, from id 250 `200000 + 2·id`), the printed `deck` (and optional `extra`), and an `anime_deck` (and `anime_extra`) played while an Episodes group or `anime-effects` is on; 40-60 cards, each by its exact English name as the server knows it (the game's cards and the added ones) |
+| `levels` | three, easiest first: a deck `title` (text `200000 + 2·id`; `anime_title` and `classic_title` where those decks need [their own](npc-decks.md#deck-titles)), the printed `deck` (and optional `extra`), and an `anime_deck` (and `anime_extra`) played while an Episodes group or `anime-effects` is on; 40-60 cards, each by its exact English name as the server knows it (the game's cards and the added ones) |
 | `lines` | what they say, by line number (below) |
 
 Then run `python3 tools/engine/added-cards.py` (writes `added-cards.json`), add the character's bot style to

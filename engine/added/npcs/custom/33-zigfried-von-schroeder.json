@@ -12,6 +12,7 @@
  "levels": [
   {
    "title": "The Prince of the Nibelung",
+   "classic_title": "Maidens of the Nordic Sky",
    "deck": [
     "Valkyrie Dritte",
     "Valkyrie Dritte",
@@ -140,7 +141,9 @@
    ]
   },
   {
-   "title": "Wotan's Judgment",
+   "title": "Ride of the Valkyries",
+   "anime_title": "Wotan's Judgment",
+   "classic_title": "Beasts of the Nordic Gods",
    "deck": [
     "Valkyrie Dritte",
     "Valkyrie Dritte",
@@ -278,7 +281,8 @@
    ]
   },
   {
-   "title": "Valkyrie's Wrath",
+   "title": "Wrath of the Heavens",
+   "classic_title": "The Agents of Valhalla",
    "deck": [
     "Valkyrie Dritte",
     "Valkyrie Dritte",

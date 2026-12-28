@@ -19,6 +19,9 @@
     "additionalProperties": false,
     "required": ["anime_deck"],
     "properties": {
+     "title": {"type": "string", "minLength": 1, "description": "What `deck` is called, and the others without a title of their own. Absent: the client's title for its preset, for a deck that still is what that says."},
+     "anime_title": {"type": "string", "minLength": 1, "description": "What `anime_deck` is called, where the level's title doesn't fit it."},
+     "classic_title": {"type": "string", "minLength": 1, "description": "What `classic_deck` is called (without one: `deck` with its stand-ins while the Legacy Boosters are off)."},
      "deck": {
       "$ref": "npc.schema.json#/$defs/cards",
       "description": "The printed deck this level plays instead of the client's preset (a Boss deck); the preset stays its first-win recipe. Empty or absent: the preset."

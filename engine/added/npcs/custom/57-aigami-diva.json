@@ -11,7 +11,8 @@
  "trump": "Cubic Karma",
  "levels": [
   {
-   "title": "The Cubic Seed",
+   "title": "The Seed of the Plana",
+   "classic_title": "The Steelswarm Seed",
    "deck": [
     "Vijam the Cubic Seed",
     "Vijam the Cubic Seed",
@@ -141,6 +142,7 @@
   },
   {
    "title": "Rise of the Cubic Kings",
+   "classic_title": "Rise of the Steelswarm",
    "deck": [
     "Vijam the Cubic Seed",
     "Vijam the Cubic Seed",
@@ -270,6 +272,7 @@
   },
   {
    "title": "The Dark Cubic Lord",
+   "classic_title": "The Dark Steelswarm",
    "deck": [
     "Vijam the Cubic Seed",
     "Vijam the Cubic Seed",

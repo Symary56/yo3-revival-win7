@@ -6,6 +6,7 @@
  "trump": "Dark Magic Attack",
  "levels": [
   {
+   "anime_title": "Charge of the Fierce Knight",
    "anime_deck": [
     "Celtic Guardian",
     "Celtic Guardian",
@@ -55,6 +56,7 @@
    "anime_waiting": []
   },
   {
+   "anime_title": "The Pharaoh's Magicians",
    "anime_deck": [
     "Dark Magician",
     "Dark Magician",
@@ -106,6 +108,7 @@
    "anime_waiting": []
   },
   {
+   "title": "The Dark Magician's Legacy",
    "deck": [
     "Dark Magician",
     "Dark Magician",

@@ -170,16 +170,16 @@ static void card_content_ask(void) {
     free(reply);
 }
 /* Kaiba Corporation's slots the DLL makes room for: the game's 25 (0-24), then custom NPCs in 25 to NPC_SLOTS - 1.
- * 99 is the last custom slot: slot 100's name (text 0x5208 + 2 * slot) is another text of the game's. Past slot 42 the
- * deck titles move (npc_titles_install) and the players' NPC experience reaches further (NPC_MAX_ID) (docs/custom-npcs.md). */
+ * 99 is the last custom slot: slot 100's name (text 0x5208 + 2 * slot) is another text of the game's. The
+ * players' NPC experience reaches further (NPC_MAX_ID) (docs/custom-npcs.md). */
 #define NPC_SLOTS 100
 /* The highest NPC id the experience blob (npcbin, 0x51C680) covers: the game's bound is 256 (`cmp esi,0x400` at 0x51C68F,
  * esi = 4 * (id - 1)); slot 99's last level is id 419. The server sends 8 * NPC_MAX_ID bytes (front.rs NPCBIN_LEN). */
 #define NPC_MAX_ID 512
-/* An NPC deck's title is text 0x5FB4 + 2 * id (read at 0x4BB299, 0x4BFE05, 0x5174A8); from id 250 those are player
- * titles, so higher ids' titles are NPC_HIGH_TITLE + 2 * id (yo3_data::added::deck_title_text). */
-#define NPC_FIRST_HIGH_TITLE_ID 250
-#define NPC_HIGH_TITLE 200000
+/* An NPC deck's title is text 0x5FB4 + 2 * id (read at 0x4BB299, 0x4BFE05, 0x5174A8), which also names the preset's
+ * recipe and from id 250 is a player title. The deck a level plays follows the server's cards, so its title is a text of
+ * its own, NPC_TITLE + 2 * id, that the launcher writes for every NPC (yo3_data::added::deck_title_text). */
+#define NPC_TITLE 200000
 #define NPC_CUSTOM (NPC_SLOTS - 25)
 /* The NPC bodies' table (npc_models_install): the game's 25 paths, then the custom slots. A custom NPC's body is a file
  * the launcher wrote, which the resource manager's load (vtable +0x58, which looks in the archives before any open) can
@@ -193,7 +193,31 @@ static int32_t npc_cutin_timing[NPC_SLOTS * 10];
  * 0x51789E): the game's 25 slots' entries, then each custom slot's, the second number of its `donor.txt` (1-10), else
  * its donor's. The game's table has 26 entries; past them sit other tables' numbers (0x788CA8 on). */
 static int32_t npc_cutin_bg[NPC_SLOTS + 1];
+/* The three deck title lookups' `lea R,[S+S+0x5FB4]`: the displacement (the last four of its seven bytes) becomes
+ * NPC_TITLE. */
+static int npc_title_patch(uintptr_t at, const unsigned char was[7]) {
+    unsigned char *site = (unsigned char *)game_address(at);
+    if (memcmp(site, was, 7)) return 0;
+    DWORD previous, ignored;
+    if (!VirtualProtect(site, 7, PAGE_EXECUTE_READWRITE, &previous)) return 0;
+    uint32_t title = NPC_TITLE;
+    memcpy(site + 3, &title, 4);
+    FlushInstructionCache(GetCurrentProcess(), site, 7); VirtualProtect(site, 7, previous, &ignored);
+    return 1;
+}
+/* Once the launcher's files are there: without them (a server that adds nothing, files that could not be made) the game
+ * keeps its own titles. */
+static void npc_titles_point(const char *folder) {
+    static const unsigned char edi_edi[] = { 0x8d, 0xbc, 0x3f, 0xb4, 0x5f, 0x00, 0x00 }, ebx_esi[] = { 0x8d, 0xb4, 0x1b, 0xb4, 0x5f, 0x00, 0x00 },
+        eax_esi[] = { 0x8d, 0xb4, 0x00, 0xb4, 0x5f, 0x00, 0x00 };
+    char file[MAX_PATH * 2 + 32];
+    snprintf(file, sizeof file, "%s/text/txttbl_E.bin", folder);
+    if (GetFileAttributesA(file) == INVALID_FILE_ATTRIBUTES) return;
+    int titles = npc_title_patch(0x4BB299, edi_edi) + npc_title_patch(0x4BFE05, ebx_esi) + npc_title_patch(0x5174A8, eax_esi);
+    card_profile_log("[YO3 MOD] NPC deck titles: %d of 3 lookups read the server's", titles);
+}
 static void npc_models_point(const char *folder) {
+    npc_titles_point(folder);
     for (int i = 0; i < NPC_CUSTOM; ++i) {
         char file[MAX_PATH * 2 + 32];
         snprintf(file, sizeof file, "%s/model/np%03d/np%03d.mdl", folder, 25 + i, 25 + i);
@@ -381,31 +405,10 @@ static int npc_models_install(void) {
     card_profile_log("[YO3 MOD] custom NPC: room for %d NPC bodies", NPC_SLOTS);
     return npc_ids_install();
 }
-/* The three deck title lookups: `lea R,[S+S+0x5FB4]` (7 bytes) becomes `call stub; nop; nop`, the stub keeping the
- * game's text below id 250 and NPC_HIGH_TITLE + 2 * id from there. lea leaves the flags alone, the stubs don't: each
- * site's next instruction is a call, which doesn't read them. */
-#define YO3_NPC_TITLE(name, in, out) __asm__(".text\n.globl _" #name "\n_" #name ":\n cmp $250,%" #in "\n jge 1f\n" \
-    " lea 0x5fb4(%" #in ",%" #in "),%" #out "\n ret\n1:\n lea 200000(%" #in ",%" #in "),%" #out "\n ret\n")
-void npc_title_edi_edi(void); void npc_title_ebx_esi(void); void npc_title_eax_esi(void);
-YO3_NPC_TITLE(npc_title_edi_edi, edi, edi); YO3_NPC_TITLE(npc_title_ebx_esi, ebx, esi); YO3_NPC_TITLE(npc_title_eax_esi, eax, esi);
-_Static_assert(NPC_FIRST_HIGH_TITLE_ID == 250 && NPC_HIGH_TITLE == 200000, "the stubs' numbers");
-static int npc_call_patch(uintptr_t at, const unsigned char was[7], void (*stub)(void)) {
-    unsigned char *site = (unsigned char *)game_address(at);
-    if (memcmp(site, was, 7)) return 0;
-    DWORD previous, ignored;
-    if (!VirtualProtect(site, 7, PAGE_EXECUTE_READWRITE, &previous)) return 0;
-    int32_t rel = (int32_t)((uintptr_t)stub - ((uintptr_t)site + 5));
-    site[0] = 0xE8; memcpy(site + 1, &rel, 4); site[5] = 0x90; site[6] = 0x90;
-    FlushInstructionCache(GetCurrentProcess(), site, 7); VirtualProtect(site, 7, previous, &ignored);
-    return 1;
-}
-/* Past slot 42: the deck titles' lookups (above) and the experience blob's bound (the imm32 of `cmp esi,0x400` at
+/* Past slot 42: the experience blob's bound (the imm32 of `cmp esi,0x400` at
  * 0x51C68F) to NPC_MAX_ID. */
 static int npc_ids_install(void) {
-    static const unsigned char edi_edi[] = { 0x8d, 0xbc, 0x3f, 0xb4, 0x5f, 0x00, 0x00 }, ebx_esi[] = { 0x8d, 0xb4, 0x1b, 0xb4, 0x5f, 0x00, 0x00 },
-        eax_esi[] = { 0x8d, 0xb4, 0x00, 0xb4, 0x5f, 0x00, 0x00 }, bound[] = { 0x81, 0xfe, 0x00, 0x04, 0x00, 0x00 };
-    int titles = npc_call_patch(0x4BB299, edi_edi, npc_title_edi_edi) + npc_call_patch(0x4BFE05, ebx_esi, npc_title_ebx_esi)
-        + npc_call_patch(0x5174A8, eax_esi, npc_title_eax_esi);
+    static const unsigned char bound[] = { 0x81, 0xfe, 0x00, 0x04, 0x00, 0x00 };
     unsigned char *cmp = (unsigned char *)game_address(0x51C68F);
     int experience = 0; DWORD previous, ignored;
     if (!memcmp(cmp, bound, sizeof bound) && VirtualProtect(cmp + 2, 4, PAGE_EXECUTE_READWRITE, &previous)) {
@@ -414,8 +417,8 @@ static int npc_ids_install(void) {
         FlushInstructionCache(GetCurrentProcess(), cmp, 6); VirtualProtect(cmp + 2, 4, previous, &ignored);
         experience = 1;
     }
-    if (experience) card_profile_log("[YO3 MOD] custom NPC: %d of 3 deck title lookups moved, experience to id %d", titles, NPC_MAX_ID);
-    else card_profile_log("[YO3 MOD] custom NPC: %d of 3 deck title lookups moved, experience left at id 256 (not the expected code)", titles);
+    if (experience) card_profile_log("[YO3 MOD] custom NPC: experience to id %d", NPC_MAX_ID);
+    else card_profile_log("[YO3 MOD] custom NPC: experience left at id 256 (not the expected code)");
     return 1;
 }
 static int card_art_install(void) {

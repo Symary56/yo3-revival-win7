@@ -554,7 +554,15 @@ pub struct AddedNpc {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AddedNpcLevel {
+    /// The title of `deck`, and of the others without their own. What the server serves is the title of the deck the level
+    /// plays now (`World::npc_deck`).
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anime_title: Option<String>,
+    /// The title of `classic_deck`, or, without one, of `deck` with its stand-ins while the Legacy
+    /// Boosters are off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classic_title: Option<String>,
     pub deck: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<String>,
@@ -622,6 +630,14 @@ pub struct GameNpc {
 /// client's preset when one is given (a Boss deck: the preset stays its first-win recipe).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GameNpcLevel {
+    /// The titles of our decks, as [`AddedNpcLevel`]'s; without one, a deck keeps the client's own title for its preset (in
+    /// the player's language). What the server serves is the title of the deck the level plays now, if it isn't the preset's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anime_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub classic_title: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deck: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -676,25 +692,21 @@ pub fn check_game_npcs(npcs: &[GameNpc]) -> Result<(), String> {
 
 /// The first NPC id (0x4BFE34): NPC k's levels are `FIRST_NPC_ID + 3k` to `+ 2`.
 pub const FIRST_NPC_ID: u32 = 120;
-/// Text ids: NPC k's name `0x5208 + 2k` and help `+ 1` (0x4BFE34); NPC id i's deck title `0x5FB4 + 2i` (0x4BFE05).
+/// Text ids: NPC k's name `0x5208 + 2k` and help `+ 1` (0x4BFE34); NPC id i's preset's title `0x5FB4 + 2i` (0x4BFE05).
 pub const NPC_NAME_TEXT: u32 = 0x5208;
 pub const NPC_DECK_TITLE_TEXT: u32 = 0x5FB4;
 /// NPC k's lines: texts `62000 + 300k` on (Pegasus's "My turn now!" is 63501).
 pub const NPC_LINES_TEXT: u32 = 62000;
 /// The Kaiba Corporation slots a custom NPC can take: past the game's 25 (0-24), up to 99, the last whose name
 /// (`NPC_NAME_TEXT + 2 * slot`) is a free text (slot 100's is another of the game's). The connection DLL makes room for
-/// as many (`NPC_SLOTS` in tools/mod/card-profile.h), moves the deck titles from id 250 ([`deck_title_text`]) and reads
+/// as many (`NPC_SLOTS` in tools/mod/card-profile.h), moves the deck titles ([`deck_title_text`]) and reads
 /// the players' NPC experience (the record's `npcbin`, 0x51C680) up to id 512. docs/custom-npcs.md has the limits.
 pub const CUSTOM_NPC_SLOTS: std::ops::RangeInclusive<u32> = 25..=99;
-/// The first NPC id whose deck title the connection DLL looks up at [`NPC_HIGH_DECK_TITLE_TEXT`]: the game's
-/// `NPC_DECK_TITLE_TEXT + 2 * id` is a player title from there (text 25000, "THE AFRO KAISER").
-pub const FIRST_HIGH_TITLE_ID: u32 = 250;
-pub const NPC_HIGH_DECK_TITLE_TEXT: u32 = 200_000;
-
-/// NPC id `id`'s deck title text: the game's below [`FIRST_HIGH_TITLE_ID`], the DLL's moved one from there
-/// (tools/mod/card-profile.h `npc_ids_install`, at the three lookups 0x4BB299, 0x4BFE05, 0x5174A8).
+/// NPC id `id`'s deck title text: the connection DLL moves the game's three lookups of it (0x4BB299, 0x4BFE05, 0x5174A8;
+/// tools/mod/card-profile.h `npc_ids_install`) from `NPC_DECK_TITLE_TEXT + 2 * id`, which also names the preset's recipe
+/// (its `name_id`) and from id 250 is a player title (text 25000, "THE AFRO KAISER"). The launcher writes every NPC's.
 pub fn deck_title_text(id: u32) -> u32 {
-    if id < FIRST_HIGH_TITLE_ID { NPC_DECK_TITLE_TEXT + 2 * id } else { NPC_HIGH_DECK_TITLE_TEXT + 2 * id }
+    200_000 + 2 * id
 }
 
 /// Checks the custom NPCs: each in [`CUSTOM_NPC_SLOTS`], one per slot, on a game body (0-24), three levels, a cut-in
@@ -1270,8 +1282,8 @@ pub const MAP_PICTURES: [(&str, &[u8]); 1] = [
 /// pictures, 10 the map's "coming soon" picture, 11 the official decks' recipes, catalogue rows and texts, 12 the packs of
 /// printed cards ([`PRINTED_PACKS`]) with their texts, 13 the Special Packs ([`SPECIAL_PACKS`]) with theirs, 14
 /// the Duel Menu with Tag Duel and the tag duel lobby's pictures, 15 the kit of the game's own parts ([`KIT`]),
-/// 16 the Special Packs' bonus in their descriptions.
-const FILES_FORMAT: &str = "files 16 ";
+/// 16 the Special Packs' bonus in their descriptions, 17 every NPC deck's title as a text of its own ([`deck_title_text`]).
+const FILES_FORMAT: &str = "files 17 ";
 
 /// The Anime Collection pack (pack id [`ANIME_PACK`]): Blister's sells it while the server has anime cards on.
 pub const ANIME_PACK: u32 = 300;
@@ -1501,6 +1513,9 @@ pub fn text_files(read: &impl Fn(&str) -> Option<Vec<u8>>, added: &Added) -> Res
     for npc in &added.npcs {
         texts.extend(npc.texts());
     }
+    // The game's NPCs' deck titles: the deck of ours a level plays now, else the preset's own in each language (below).
+    let ours: std::collections::HashMap<u32, &String> = added.game_npcs.iter()
+        .flat_map(|n| n.ids().into_iter().zip(&n.levels)).filter_map(|(id, l)| Some((id, l.title.as_ref()?))).collect();
     texts.extend(added.banlists.iter().map(|b| (b.name_id, b.name.clone())));
     texts.extend(added.avatar_items.iter().map(|i| (i.text_id, i.name.clone())));
     texts.extend(added.official_decks.iter().flat_map(|d| [(d.name_text(), d.name.clone()), (d.description_text(), d.description.clone())]));
@@ -1511,7 +1526,11 @@ pub fn text_files(read: &impl Fn(&str) -> Option<Vec<u8>>, added: &Added) -> Res
         let game = crate::parse_texts(&table);
         let help = ACTIVATION_MESSAGE_TEXTS.iter().filter_map(|id| Some((*id, format!("{}\n\n{}", game.get(id)?, chain_stop_help(lang)))))
             .chain(game.get(&NO_VALID_DECKS_TEXT).map(|t| (NO_VALID_DECKS_TEXT, format!("{t}\n{}", no_valid_decks_help(lang)))));
-        let all: Vec<(u32, String)> = texts.iter().cloned().chain(help).collect();
+        let titles = (FIRST_NPC_ID..FIRST_NPC_ID + 3 * CUSTOM_NPC_SLOTS.start()).filter_map(|id| {
+            let title = ours.get(&id).copied().or_else(|| game.get(&(NPC_DECK_TITLE_TEXT + 2 * id)))?;
+            Some((deck_title_text(id), title.clone()))
+        });
+        let all: Vec<(u32, String)> = texts.iter().cloned().chain(help).chain(titles).collect();
         if all.is_empty() {
             continue;
         }
@@ -2359,13 +2378,13 @@ mod tests {
 
     fn npc(slot: u32) -> AddedNpc {
         AddedNpc { slot, name: format!("N{slot}"), help: "H".into(), series: 0, body: 3, figure: None, cutin_bg: None, ace: None, trump: None,
-            levels: (0..3).map(|_| AddedNpcLevel { title: "T".into(), deck: vec![], extra: vec![], anime_deck: vec![], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] }).collect(),
+            levels: (0..3).map(|_| AddedNpcLevel { title: "T".into(), anime_title: None, classic_title: None, deck: vec![], extra: vec![], anime_deck: vec![], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] }).collect(),
             lines: Default::default() }
     }
 
     #[test]
     fn game_npcs_anime_decks_take_the_games_slots_once_with_three_levels() {
-        let level = GameNpcLevel { deck: vec![], extra: vec![], anime_deck: vec!["A".into()], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] };
+        let level = GameNpcLevel { title: None, anime_title: None, classic_title: None, deck: vec![], extra: vec![], anime_deck: vec!["A".into()], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] };
         let npc = |slot| GameNpc { slot, name: "N".into(), ace: None, trump: None, levels: vec![level.clone(); 3] };
         assert!(check_game_npcs(&[npc(0), npc(24)]).is_ok());
         assert!(check_game_npcs(&[npc(25)]).unwrap_err().contains("(0-24)"));
@@ -2373,7 +2392,7 @@ mod tests {
         assert!(check_game_npcs(&[GameNpc { levels: vec![], ..npc(2) }]).is_err());
         let extra_only = GameNpcLevel { extra: vec!["E".into()], ..level.clone() };
         assert!(check_game_npcs(&[GameNpc { levels: vec![level.clone(), level.clone(), extra_only], ..npc(3) }]).unwrap_err().contains("no printed deck"));
-        let waiting = GameNpcLevel { deck: vec![], extra: vec![], anime_deck: vec!["Old".into(), "Old".into()], anime_extra: vec![],
+        let waiting = GameNpcLevel { title: None, anime_title: None, classic_title: None, deck: vec![], extra: vec![], anime_deck: vec!["Old".into(), "Old".into()], anime_extra: vec![],
             anime_waiting: vec![AnimeWaiting { card: "New".into(), instead: "Old".into() }], classic_deck: vec![], classic_extra: vec![] };
         assert_eq!(waiting.anime_cards(|n| n == "New").0, vec!["New".to_string(), "Old".into()]);
         assert_eq!(waiting.anime_cards(|_| false).0, vec!["Old".to_string(), "Old".into()]);
@@ -2417,19 +2436,29 @@ mod tests {
     }
 
 
+    /// The three lookups read `200000 + 2 * id` for every NPC: a game NPC's level says the deck of ours it plays, else its
+    /// preset's title in the player's language, and the preset's recipe keeps its own name (text `0x5FB4 + 2 * id`).
     #[test]
-    fn deck_titles_move_from_id_250() {
-        // Below 250 the game's own (0x5FB4 + 2 * id: Dartz's first level, id 195, is 24890); from 250 the DLL's.
-        assert_eq!((deck_title_text(195), deck_title_text(249)), (24890, 24998));
-        assert_eq!((deck_title_text(250), deck_title_text(419)), (200_500, 200_838));
-        let titles: Vec<u32> = npc(99).texts().into_iter().map(|(id, _)| id).filter(|&id| id >= NPC_HIGH_DECK_TITLE_TEXT).collect();
+    fn every_npc_deck_title_has_its_own_text() {
+        assert_eq!((deck_title_text(120), deck_title_text(195), deck_title_text(419)), (200_240, 200_390, 200_838));
+        let titles: Vec<u32> = npc(99).texts().into_iter().map(|(id, _)| id).filter(|&id| id >= 200_000).collect();
         assert_eq!(titles, [200_834, 200_836, 200_838], "slot 99's levels, ids 417-419");
+        let level = |title: Option<&str>| GameNpcLevel { title: title.map(String::from), anime_title: None, classic_title: None, deck: vec![], extra: vec![],
+            anime_deck: vec![], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] };
+        let added = Added { game_npcs: vec![GameNpc { slot: 1, name: "Seto Kaiba".into(), ace: None, trump: None,
+            levels: vec![level(None), level(None), level(Some("Legacy of the White Dragon"))] }], ..Added::default() };
+        let table = with_texts(&[0u8; 8], &[(24_746, "Roar"), (24_750, "Obelisk")]).unwrap();
+        let out = text_files(&|name| name.ends_with("txttbl_E.bin").then(|| table.clone()), &added).unwrap();
+        let texts = crate::parse_texts(&out[0].1);
+        let text = |id: u32| texts.get(&id).map(String::as_str);
+        assert_eq!((text(200_246), text(200_250)), (Some("Roar"), Some("Legacy of the White Dragon")));
+        assert_eq!((text(24_746), text(24_750)), (Some("Roar"), Some("Obelisk")), "the recipes' names");
     }
 
 
     #[test]
     fn a_waiting_anime_card_plays_once_the_server_has_it() {
-        let level = AddedNpcLevel { title: "T".into(), deck: vec![], extra: vec![],
+        let level = AddedNpcLevel { title: "T".into(), anime_title: None, classic_title: None, deck: vec![], extra: vec![],
             anime_deck: vec!["A".into(), "Stand-in".into(), "Stand-in".into()], anime_extra: vec!["Fusion".into()],
             anime_waiting: vec![AnimeWaiting { card: "New".into(), instead: "Stand-in".into() },
                 AnimeWaiting { card: "New Fusion".into(), instead: "Fusion".into() },

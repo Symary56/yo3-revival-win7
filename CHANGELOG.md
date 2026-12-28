@@ -18,6 +18,8 @@ Older entries describe their release at the time. For current setup, use the [RE
 - **In a tag duel you see your partner's hand** while they play, and a click on their Extra Deck lists its cards. Your partner sees
   yours too; the opponents never do. The host can turn this off in the lobby, with the eye at the top.
 - **In a tag duel you see the swords** over the monsters your partner can attack with, in their Battle Phase.
+- **The computer's decks are called what they are.** Many kept the name of the deck they had in 2011 (Kaiba's Blue-Eyes deck was
+  "The Reign of Obelisk"). The name now follows your Card pool settings, as the deck does; press Play again after changing them.
 - **The Graveyard keeps its order.** Cards no longer jump to the top of the pile one after another when something there can be used.
 - **Nothing in a pile activates by surprise.** Clicking a lit Graveyard, banished pile or Deck opens a list of the cards you can use,
   even if there is only one, so you can hover it and read it first. Right-click goes back.

@@ -73,6 +73,21 @@ Stand-ins for the other decks are in `engine/added/native.tsv`. Mark a row `chec
 that works without its archetype (removal, a battle Trap, a good Level 4) beats one that shares a name or Type and does
 nothing alone.
 
+## Deck titles
+
+A level's title is the title of the deck it plays now, so it changes with the [card switches](added-cards.md#the-card-switches)
+as the deck does. Each deck carries its own (`World::npc_title` reads the name of the deck `World::npc_deck` deals):
+
+- `title` is `deck`'s, `anime_title` the `anime_deck`'s, `classic_title` the `classic_deck`'s. A deck without one takes `title`,
+  and a game NPC's level without a `title` keeps the game's own for its preset, in the player's language.
+- A `classic_title` with no `classic_deck` is for `deck` with its stand-ins while the Legacy Boosters are off, where `title` names
+  cards that are out then (Dartz's "The Seal of Orichalcos").
+- Write a title when a deck shares under half its cards with the one its title was written for, and name only cards the deck
+  holds with any of the switches. `npc_titles.rs` checks both for every level, with all 16 combinations of the groups.
+- The Tag Duel Hall and its lobby get the title when they open; Kaiba Corporation and the duel read it from the texts the
+  launcher wrote when the game started, so there a change shows after Play again, as the banlists do. The first-win recipe is
+  the preset's and keeps the preset's name.
+
 ## Measuring difficulty
 
 `task check:difficulty` (`tests/npc_difficulty.rs`) plays every NPC level against a fixed gauntlet of the client's preset

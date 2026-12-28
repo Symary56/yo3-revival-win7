@@ -41,7 +41,9 @@
    "additionalProperties": false,
    "required": ["title", "deck"],
    "properties": {
-    "title": {"type": "string", "description": "The level's name in the picker."},
+    "title": {"type": "string", "description": "What `deck` is called in the picker and the duel, and the others without a title of their own."},
+    "anime_title": {"type": "string", "minLength": 1, "description": "What `anime_deck` is called, where `title` doesn't fit it."},
+    "classic_title": {"type": "string", "minLength": 1, "description": "What `classic_deck` is called (without one: `deck` with its stand-ins while the Legacy Boosters are off)."},
     "deck": {"$ref": "#/$defs/cards", "description": "The main deck by card names (40-60)."},
     "extra": {"$ref": "#/$defs/cards"},
     "anime_deck": {"$ref": "#/$defs/cards", "description": "Played instead while the server has anime cards on."},

@@ -171,7 +171,7 @@ fn a_game_npc_plays_its_anime_deck_with_anime_cards_on_and_its_preset_otherwise(
     let mut added = yo3_data::added::Added::load(&engine).unwrap();
     let mut data = yo3_data::GameData::load(&game).unwrap();
     data.cards.add(&added).unwrap();
-    let level = |deck: Vec<&str>| yo3_data::added::GameNpcLevel { deck: vec![], extra: vec![], anime_deck: deck.into_iter().map(String::from).collect(), anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] };
+    let level = |deck: Vec<&str>| yo3_data::added::GameNpcLevel { title: None, anime_title: None, classic_title: None, deck: vec![], extra: vec![], anime_deck: deck.into_iter().map(String::from).collect(), anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] };
     added.game_npcs = vec![yo3_data::added::GameNpc { slot: 0, name: "Yami Yugi".into(), ace: None, trump: None,
         levels: vec![level(vec!["Orichalcos Gigas"; 40]), level(vec![]), yo3_data::added::GameNpcLevel {
             deck: vec!["Blue-Eyes White Dragon".into(); 40], extra: vec!["Blue-Eyes Ultimate Dragon".into()], ..level(vec!["Dark Magician"; 40]) }] }];

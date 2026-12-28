@@ -715,7 +715,7 @@ pub struct World {
     pub free_items: Vec<u16>,
     /// NPC opponents, every level of each (three consecutive ids per NPC, from 120).
     pub npcs: Vec<u32>,
-    /// Each NPC's deck (from its preset), by npc_id.
+    /// Each NPC's deck (from its preset, or ours), by npc_id. An NPC deck's `name` is its title, here and in the three below.
     pub npc_decks: HashMap<u32, Deck>,
     /// An NPC's anime deck (`engine/added/npcs/`), played instead while NPCs play their anime decks
     /// (`Switches::anime_decks`) and it can.
@@ -734,8 +734,12 @@ pub struct World {
     pub npc_styles: HashMap<u32, serde_json::Value>,
     /// Each NPC's name (the same for its three levels), by npc_id.
     pub npc_names: HashMap<u32, String>,
-    /// Each NPC id's deck title (its level's, as Kaiba Corporation lists them).
-    pub npc_titles: HashMap<u32, String>,
+    /// The client's own title for each game NPC level's preset: a level whose deck has it is not renamed
+    /// ([`added_render`](World::added_render)). What a level's deck is called now: [`npc_title`](World::npc_title).
+    pub npc_preset_titles: HashMap<u32, String>,
+    /// The title of an NPC level's own deck while the Legacy Boosters are off and it plays with stand-ins, where the
+    /// title names cards that are out then (`classic_title` without a `classic_deck`).
+    pub npc_stand_in_titles: HashMap<u32, String>,
     /// Refused BOOSTERPASS codes, per account and per network.
     pub code_guesses: std::sync::Mutex<CodeGuesses>,
     /// Each account's Tag Duel Hall choice (`tag.rs`, #97).
@@ -900,13 +904,18 @@ impl World {
     }
 
     /// The added-cards file the launcher reads (with the card switches `switches`), with the players' banlists after the
-    /// host's, each with its name's text id.
+    /// host's, each with its name's text id, and each NPC level's title that of the deck it plays then.
     pub fn added_render(&self, switches: &yo3_data::added::Switches) -> String {
         let store = crate::player_banlists::locked(&self.player_banlists);
-        if store.all().is_empty() {
-            return self.added.render_for(switches);
-        }
         let mut added = (*self.added).clone();
+        for (id, level) in added.npcs.iter_mut().flat_map(|n| n.ids().into_iter().zip(&mut n.levels)) {
+            if let Some(title) = self.npc_title_for(id, switches) { level.title = title }
+            (level.anime_title, level.classic_title) = (None, None);
+        }
+        for (id, level) in added.game_npcs.iter_mut().flat_map(|n| n.ids().into_iter().zip(&mut n.levels)) {
+            level.title = self.npc_title_for(id, switches).filter(|t| self.npc_preset_titles.get(&id) != Some(t));
+            (level.anime_title, level.classic_title) = (None, None);
+        }
         let first = yo3_data::added::BANLIST_NAME_TEXT + added.banlists.len() as u32;
         let room = yo3_data::added::MAX_BANLISTS.saturating_sub(added.banlists.len());
         added.banlists.extend(store.all().iter().take(room).enumerate().map(|(i, l)| l.added(first + i as u32)));
@@ -917,7 +926,8 @@ impl World {
     /// else its deck; the cards out of play, and the copies past Revival Season's limits (stricter with both Boosters
     /// groups off), replaced by their stand-ins (`Added::resolve`). A deck too far out of play
     /// retires: the level plays its 2011 deck (`npc_classic_decks`, which also comes first while both Boosters groups are
-    /// off), else a game NPC's plays the client's preset and a custom NPC's none (not offered then).
+    /// off), else a game NPC's plays the client's preset and a custom NPC's none (not offered then). Its `name` is the
+    /// title of the deck it is.
     pub fn npc_deck(&self, id: u32) -> Option<Deck> {
         self.npc_deck_for(id, &self.settings.now().cards)
     }
@@ -932,9 +942,24 @@ impl World {
         };
         let anime = switches.anime_decks().then(|| self.npc_anime_decks.get(&id).and_then(now)).flatten();
         let classic = || self.npc_classic_decks.get(&id).and_then(now);
-        let own = || self.npc_decks.get(&id).and_then(now);
+        let own = || self.npc_decks.get(&id).and_then(now).map(|d| match self.npc_stand_in_titles.get(&id) {
+            Some(title) if !switches.legacy_boosters => Deck { name: title.clone(), ..d },
+            _ => d,
+        });
         let printed = if switches.no_boosters() { classic().or_else(own) } else { own().or_else(classic) };
         anime.or(printed).or_else(|| self.npc_presets.get(&id).map(|d| now(d).unwrap_or_else(|| d.clone())))
+    }
+
+    /// What NPC level `id`'s deck is called now: the title of the deck [`npc_deck`](Self::npc_deck) deals (a retired
+    /// level's own). Every screen, list and text that names the deck asks this.
+    pub fn npc_title(&self, id: u32) -> Option<String> {
+        self.npc_title_for(id, &self.settings.now().cards)
+    }
+
+    /// [`npc_title`](Self::npc_title) with the card switches `switches`.
+    pub fn npc_title_for(&self, id: u32, switches: &yo3_data::added::Switches) -> Option<String> {
+        let title = self.npc_deck_for(id, switches).or_else(|| self.npc_decks.get(&id).cloned())?.name;
+        (!title.is_empty()).then_some(title)
     }
 
     /// Whether NPC level `id` retires now: it has a deck, but none plays with the cards in play.
@@ -1026,7 +1051,8 @@ impl World {
             field_pictures: Default::default(),
             npc_styles: HashMap::new(),
             npc_names: HashMap::new(),
-            npc_titles: HashMap::new(),
+            npc_preset_titles: HashMap::new(),
+            npc_stand_in_titles: HashMap::new(),
             code_guesses: Default::default(),
             tag_choices: Default::default(),
             npc_signatures: HashMap::new(),

@@ -132,7 +132,7 @@ fn the_anime_collection_pack_holds_the_anime_only_cards_and_names_itself_in_ever
         let texts = yo3_data::parse_texts(table);
         assert_eq!(texts.get(&23120).map(String::as_str), Some("Anime Collection"), "{name}");
         let before = yo3_data::parse_texts(&ypk.read(name).unwrap().unwrap());
-        assert_eq!(texts.len(), before.len() + 2 + 2 * yo3_data::added::SPECIAL_PACKS.len(), "{name}: the game's texts all kept");
+        assert_eq!(texts.len(), before.len() + 2 + 2 * yo3_data::added::SPECIAL_PACKS.len() + 75, "{name}: the game's texts all kept, and its 75 NPC decks' titles");
         assert_eq!(texts.get(&23000), before.get(&23000), "{name}: pack 1's name unchanged");
     }
 }
@@ -207,24 +207,22 @@ fn every_card_of_the_post_5ds_batches_is_in_a_pack() {
 }
 
 /// The custom NPC slots (`CUSTOM_NPC_SLOTS`, 25-99) have their texts to themselves in every language: the name and help
-/// (`0x5208 + 2 * slot`), each level's deck title (`deck_title_text`: the game's `0x5FB4 + 2 * id` below id 250, the
-/// DLL's moved one from there) and the 300 lines (`62000 + 300 * slot`). The next slot's name is a text the game has,
-/// which `with_texts` would overwrite.
+/// (`0x5208 + 2 * slot`), each level's deck title (`deck_title_text`) and the 300 lines
+/// (`62000 + 300 * slot`). The next slot's name is a text the game has, which `with_texts` would overwrite.
 #[test]
 fn the_custom_npc_slots_texts_are_free_in_every_language() {
     use yo3_data::added::{AddedNpc, AddedNpcLevel, CUSTOM_NPC_SLOTS, LANGUAGES};
     let Some(ypk) = game() else { return };
     let npc = |slot: u32| AddedNpc { slot, name: "N".into(), help: "H".into(), series: 0, body: 0, figure: None, cutin_bg: None, ace: None, trump: None,
-        levels: (0..3).map(|_| AddedNpcLevel { title: "T".into(), deck: vec![], extra: vec![], anime_deck: vec![], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] }).collect(),
+        levels: (0..3).map(|_| AddedNpcLevel { title: "T".into(), anime_title: None, classic_title: None, deck: vec![], extra: vec![], anime_deck: vec![], anime_extra: vec![], anime_waiting: vec![], classic_deck: vec![], classic_extra: vec![] }).collect(),
         lines: (0..300).map(|n| (n.to_string(), "L".into())).collect() };
     for lang in LANGUAGES {
         let texts = yo3_data::parse_texts(&ypk.read(&format!("data/text/txttbl_{lang}.bin")).unwrap().unwrap());
         let taken = |id: &u32| texts.get(id).is_some_and(|t| !t.is_empty());
         // The game's unlisted 26th NPC's texts, which no screen shows (the roster leaves it out; Dartz has taken them
-        // since he came): its name and help (21050-21051, "メインNPC名前" in J and K, empty elsewhere), its deck titles
-        // (ids 195-197, 24890-24894) and a placeholder after them (24896, "NPCデッキ名" in J, "레시피" in K). Neither the
-        // client's code nor its Flash screens name any of them (checked 2026-11-27).
-        let placeholder = |id: u32| matches!(id, 21050 | 21051 | 24890 | 24892 | 24894 | 24896);
+        // since he came): its name and help (21050-21051, "メインNPC名前" in J and K, empty elsewhere). Neither the
+        // client's code nor its Flash screens name either (checked 2026-11-27).
+        let placeholder = |id: u32| matches!(id, 21050 | 21051);
         for slot in CUSTOM_NPC_SLOTS {
             for (id, _) in npc(slot).texts().into_iter().filter(|(id, _)| !placeholder(*id)) {
                 assert!(!taken(&id), "{lang}: slot {slot}'s text {id} is the game's {:?}", texts[&id]);
