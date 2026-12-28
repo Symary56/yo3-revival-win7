@@ -1127,20 +1127,40 @@ fn seal_board(hand: &[u16]) -> Option<Scenario> {
 }
 
 /// The Seal of Orichalcos, "Once per turn, this card cannot be destroyed": the opponent activating another Field Spell
-/// counts as that turn's attempt (a player's report, 2026-12-27; the owner's rule). The Seal stays with its effects beside
-/// the other one, and its protection is back the next turn.
+/// counts as that turn's attempt (a player's report, 2026-12-27; the owner's rule). The Seal stays with its effects, the other
+/// one is destroyed, and the protection is back the next turn.
 #[test]
 fn the_seal_of_orichalcos_survives_the_opponents_field_spell_once_a_turn() {
     let (seal, sogen, storm) = (card("The Seal of Orichalcos"), card("Sogen"), card("Mystical Space Typhoon"));
     let Some(mut s) = seal_board(&[sogen, storm]) else { return };
     assert_eq!(s.attack_of(1, WARWOLF), Some(2500), "the Seal's 500: {}", s.state());
     s.run(&[Activate(sogen)]).unwrap();
-    assert_eq!((s.count(1, "szone", seal), s.count(0, "szone", sogen)), (1, 1), "both stay: {}", s.context());
-    assert_eq!(s.attack_of(1, WARWOLF), Some(2700), "the Seal still works, and so does Sogen (200): {}", s.state());
+    assert_eq!((s.count(1, "szone", seal), s.count(0, "szone", sogen), s.count(0, "grave", sogen)), (1, 0, 1), "{}", s.context());
+    assert_eq!(s.attack_of(1, WARWOLF), Some(2500), "the Seal still works, Sogen doesn't: {}", s.state());
     // The second attempt of the turn.
     s.prefer(&[(1, seal)]);
     s.run(&[Activate(storm)]).unwrap();
     assert_eq!((s.count(1, "szone", seal), s.count(1, "grave", seal)), (0, 1), "{}", s.context());
+    clean(&s);
+}
+
+/// Two Field Spells in one turn: the first is destroyed, the second takes the Seal's place.
+#[test]
+fn the_seal_of_orichalcos_falls_to_the_second_field_spell_of_a_turn() {
+    let (seal, sogen, yami) = (card("The Seal of Orichalcos"), card("Sogen"), card("Yami"));
+    let Some(mut s) = seal_board(&[sogen, yami]) else { return };
+    s.run(&[Activate(sogen), Activate(yami)]).unwrap();
+    assert_eq!((s.count(1, "grave", seal), s.count(0, "grave", sogen), s.count(0, "szone", yami)), (1, 1, 1), "{}", s.context());
+    clean(&s);
+}
+
+/// The opponent's own Seal is another Field Spell like any: the one already face-up stays.
+#[test]
+fn the_seal_of_orichalcos_stands_against_the_opponents_own() {
+    let seal = card("The Seal of Orichalcos");
+    let Some(mut s) = seal_board(&[seal]) else { return };
+    s.run(&[Activate(seal)]).unwrap();
+    assert_eq!((s.count(1, "szone", seal), s.count(0, "szone", seal), s.count(0, "grave", seal)), (1, 0, 1), "{}", s.context());
     clean(&s);
 }
 

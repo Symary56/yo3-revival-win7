@@ -429,7 +429,7 @@ def card_text(desc):
 OUR_RULES = {
     48179391: ('Once per turn, this card cannot be destroyed by card effects.',
                'Once per turn, this card cannot be destroyed by card effects, or by your opponent activating another Field Spell '
-               '(both then stay on the field).'),
+               '(that Field Spell is destroyed instead).'),
     511000506: ('Both players draw 3 cards.', 'Both players draw 3 cards. (A player who cannot draw does not.)'),
 }
 

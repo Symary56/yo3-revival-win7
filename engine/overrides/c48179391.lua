@@ -3,8 +3,8 @@
 -- YO3 Revival (the owner's rule, 2026-12-27): the opponent activating another Field Spell is an attempt to destroy the
 -- Seal like any other, so the Seal's once-per-turn protection stops it. Only one Field Spell can be face-up under the
 -- duel's 2011 rules: the core switches the older one off as the new one resolves and then destroys it by the rule
--- (processor.cpp, solve_chain), which upstream's protection (effects only) let through. A Seal that survives stays, with
--- its effects, beside the new Field Spell; a second attempt that turn destroys it.
+-- (processor.cpp, solve_chain), which upstream's protection (effects only) let through. Here the Seal faces that rule first:
+-- if it survives, the new Field Spell is destroyed instead; a second attempt that turn destroys the Seal.
 local s,id=GetID()
 function s.initial_effect(c)
 	--Activate
@@ -53,18 +53,13 @@ function s.initial_effect(c)
 	c:RegisterEffect(e5)
 	--clock lizard
 	aux.addContinuousLizardCheck(c,LOCATION_FZONE)
-	--The core has switched this card off when a Field Spell the opponent activated resolves: on again before the rule
-	--would destroy it, and marked as this attempt until the chain's next link
+	--A Field Spell the opponent activated has resolved, and the core is about to destroy this card by the rule
 	aux.GlobalCheck(s,function()
 		local ge1=Effect.GlobalEffect()
 		ge1:SetType(EFFECT_TYPE_FIELD+EFFECT_TYPE_CONTINUOUS)
 		ge1:SetCode(EVENT_CHAIN_SOLVED)
 		ge1:SetOperation(s.attempt)
 		Duel.RegisterEffect(ge1,0)
-		local ge2=ge1:Clone()
-		ge2:SetCode(EVENT_CHAIN_SOLVING)
-		ge2:SetOperation(s.attemptend)
-		Duel.RegisterEffect(ge2,0)
 	end)
 end
 function s.sealof(p)
@@ -76,14 +71,13 @@ function s.attempt(e,tp,eg,ep,ev,re,r,rp)
 	if not (re:IsHasType(EFFECT_TYPE_ACTIVATE) and fc:IsType(TYPE_FIELD) and fc:IsLocation(LOCATION_FZONE)) then return end
 	local tc=s.sealof(1-fc:GetControler())
 	if not tc then return end
+	--The core switched it off as the other one resolved: its protection works again for this attempt, marked by the flag
 	tc:SetStatus(STATUS_EFFECT_ENABLED,true)
 	tc:RegisterFlagEffect(id,RESET_EVENT+RESETS_STANDARD+RESET_CHAIN,0,1)
-end
-function s.attemptend(e,tp,eg,ep,ev,re,r,rp)
-	for p=0,1 do
-		local tc=s.sealof(p)
-		if tc then tc:ResetFlagEffect(id) end
-	end
+	Duel.Destroy(tc,REASON_RULE)
+	if not (tc:IsLocation(LOCATION_FZONE) and tc:IsFaceup()) then return end
+	tc:ResetFlagEffect(id)
+	Duel.Destroy(fc,REASON_RULE)
 end
 function s.desfilter(c)
 	return c:IsSpecialSummoned()
