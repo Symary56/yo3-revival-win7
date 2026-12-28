@@ -13,7 +13,7 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
-## Unreleased
+## v0.1.81 (2026-12-28)
 
 - **In a tag duel you see your partner's hand** while they play, and a click on their Extra Deck lists its cards. Your partner sees
   yours too; the opponents never do. The host can turn this off in the lobby, with the eye at the top.
