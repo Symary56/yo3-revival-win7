@@ -12,6 +12,7 @@ archetypes "in"). The characters themselves are in [Custom NPCs](custom-npcs.md)
 - [Deck titles](#deck-titles)
 - [Signature plays](#signature-plays)
 - [Measuring difficulty](#measuring-difficulty)
+  - [Comparing NPC luck](#comparing-npc-luck)
 - [Building a Boss deck](#building-a-boss-deck)
 - [Anime decks](#anime-decks)
 - [The Boss plan](#the-boss-plan)
@@ -131,6 +132,42 @@ character, `YO3_BENCH_MODE=anime|both` the anime decks, `2011` a new server's (n
 The first numbers (2026-12-13, Seto Kaiba, 32 duels a level): level 1 0.77, level 2 0.75, his old level 3 0.78 (16
 duels), his Boss deck 0.94. The gauntlet is too weak to tell the strong decks apart: once a few Boss decks exist, the
 gauntlet takes the strongest of them as its top, so a Boss deck has to beat other Boss decks to score high.
+
+### Comparing NPC luck
+
+`task check:luck` plays each deal twice under the duel check. Both games use the same seat, decks, opponent and seed.
+Only the tested NPC's luck changes. Other skills, including Heart of the Cards, stay on. The two versions alternate
+which goes first in the test run. The bot has a time budget, so repeating a seed can still produce a different play.
+
+The default is all eight eligible characters at level 3, all four pools, the four presets above and Seto Kaiba's
+third deck. Two pairs per opponent put the NPC in each seat once. To focus on one character, for example, run
+`YO3_NPC_ONLY=Sartorius YO3_BENCH_MODE=anime YO3_BENCH_DUELS=10 task check:luck`. Set `YO3_BENCH_LEVELS=1,2,3`
+to include the earlier decks. The pool names are `2011` (neither), `printed` (More Cards), `episodes` (Anime Cards),
+`anime` (both on) and `all`. Set `YO3_BENCH_RIVALS` to a comma-separated list of NPCs to change the extra opponents.
+
+The three reports in Cargo's test temporary directory (usually `target/tmp/`) include the deck title, level, pool
+and luck flag (0 off, 1 on).
+
+- `npc-luck.tsv` counts wins, draws and stalls separately. Its win percentage is outright wins divided by games.
+  The duel check stops a game that would go past turn 24 and reports a stall.
+- `npc-luck-duels.tsv` pairs the results by opponent, seed and seat. It also counts coin calls and hits, dice and
+  sixes, The True Name reveals and hits, and Shooting Star Dragon reveals, total Tuners and sets of five.
+- `npc-luck-cards.tsv` counts activations by card, including ones later negated. A missing card had no activations.
+
+**Level 3 sample, 2026-12-28.** Across the four pools the NPCs won 266 of 320 deals with luck off and 272 with
+it on. Eleven of the 640 games reached the turn limit. Yami Yugi hit 0 of 8 declarations with The True Name
+without luck and 8 of 8 with it. With luck on, Shooting Star Dragon revealed five Tuners 5 times in 6 tries,
+and three Tuners the other time. Without luck it revealed seven Tuners across four tries. Count the five-card
+reveals for this comparison, since its other effects also appear as activations. Miracle Draw activated just
+once across the two runs and Berserker Soul never did. Their individual scenarios are in `tests/npc_luck.rs`.
+
+A separate run paired Sartorius against the level 3 decks of Seto Kaiba, Yusei Fudo, Jack Atlas,
+Yami Yugi and Joey Wheeler with both card options on. He won 13 of 30 deals with luck off and 19 with it on.
+Four of the six extra wins came against Yusei. Against the four weaker presets he won 23 of 24 either way.
+Six pairs per rival are useful for picking matchups to study, too few to justify weakening his deck.
+
+To repeat that comparison, run
+`YO3_NPC_ONLY=Sartorius YO3_BENCH_MODE=anime YO3_BENCH_RIVALS="Seto Kaiba,Yusei Fudo,Jack Atlas,Yami Yugi,Joey Wheeler" YO3_BENCH_DUELS=6 task check:luck`.
 
 ## Building a Boss deck
 

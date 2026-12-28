@@ -961,6 +961,8 @@ pub mod selfplay {
     /// activated an effect (MSG_CHAINING) or was summoned.
     #[derive(Debug, Default)]
     pub struct Played {
+        /// Public luck results per engine team, including each card's activations.
+        pub luck: [crate::signatures::Counts; 2],
         pub steps: usize,
         pub turns: u32,
         pub ended: bool,
@@ -1621,6 +1623,7 @@ pub mod selfplay {
             None => engine.new_duel_with(seed, lp, [(&m0, &e0), (&m1, &e1)], &data.names, &skills),
         };
         let mut played = Played::default();
+        let mut luck = crate::signatures::Tracker::default();
         let mut links = super::promises::Links::default();
         let mut effects = Effects::default();
         // The random brains (#119): one for each team, each following the engine's messages as the live duel's brain does.
@@ -1684,6 +1687,10 @@ pub mod selfplay {
             for e in &events {
                 marks.observe(e, client_team as u64);
                 links.observe(e, &mut played.effects);
+                if let Some((team, play)) = luck.observe(e, |cid| data.tuners.contains(&cid))
+                    && let Some(counts) = played.luck.get_mut(team as usize) {
+                    counts.record(play);
+                }
                 match e {
                     Event::Chaining(c) => *played.activated.entry(c.loc.cid.unwrap_or(0) as u16).or_default() += 1,
                     Event::Summoning(s) | Event::SpSummoning(s) | Event::FlipSummoning(s) => *played.summoned.entry(s.loc.cid.unwrap_or(0) as u16).or_default() += 1,

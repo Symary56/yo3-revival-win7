@@ -81,6 +81,19 @@ tasks:
       YO3_BENCH_DUELS: "4"
       YO3_NPC_JOBS: "11"
 
+  check:luck:
+    desc: "Compare NPC luck off and on with the same decks, seats and seeds (docs/npc-decks.md)"
+    cmds:
+      - cargo build --release -p yo3-engine
+      - cargo nextest run --release -p yo3-server --test npc_difficulty --run-ignored only --no-capture
+    env:
+      YO3_BENCH_LUCK: "1"
+      YO3_BENCH_MODE: '{{.YO3_BENCH_MODE | default "all"}}'
+      YO3_BENCH_LEVELS: '{{.YO3_BENCH_LEVELS | default "3"}}'
+      YO3_BENCH_RIVALS: '{{.YO3_BENCH_RIVALS | default "Seto Kaiba"}}'
+      YO3_BENCH_DUELS: '{{.YO3_BENCH_DUELS | default "2"}}'
+      YO3_NPC_JOBS: '{{.YO3_NPC_JOBS | default "3"}}'
+
   check:balance:
     desc: "How balanced the official decks are: each plays every other, the bot on both sides, the score its share of wins (YO3_ROBIN_DUELS=n a pair, YO3_ROBIN_ONLY=Name, YO3_ROBIN_DECKS=FILE your own decks against them, YO3_ROBIN_MODE=anime)"
     cmds:
