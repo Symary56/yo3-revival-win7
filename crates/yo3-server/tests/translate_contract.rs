@@ -333,12 +333,25 @@ fn a_lock_on_on_a_graveyard_card_under_the_top_puts_it_on_the_pile_first() {
     t.events(&[json!({ "type": 50, "cid": 4103, "reason": 0x10, "from": loc(0, 2, 0, 10), "to": at(0, 8, 0) })]);
     let out = cmds(&t.events(&[
         json!({ "type": 70, "controller": 0, "location": 8, "sequence": 0, "position": 1, "cid": 4103, "chain_size": 1, "description": 0 }),
-        json!({ "type": 83, "cards": [at(0, 16, 0), at(0, 16, 2)] }),
+        json!({ "type": 83, "cards": [at(0, 16, 0)] }),
     ]));
     let lock = out.iter().position(|c| *c == (0x19, [0, 0xE, 0, 0])).expect("the lock-on on the oldest");
     assert_eq!(out[lock - 1], (0x18, [0, 0xE, uid_of_oldest, 0]), "{out:?}");
-    let top = out.iter().position(|c| *c == (0x19, [0, 0xE | 2 << 8, 0, 0])).expect("the lock-on on the top card");
-    assert_ne!(out[top - 1].0, 0x18, "the top card has its object: {out:?}");
+    // The pile as it lies again right after (it stayed on top until the pile next changed: the player's report, 2026-12-28).
+    assert_eq!(out[lock + 1], (0x18, [0, 0xE, moves[2].1[0], 0]), "{out:?}");
+}
+
+#[test]
+fn lock_ons_that_name_no_single_buried_card_leave_the_graveyard_as_it_lies() {
+    // The top card has its object, and several targets in one pile (Pot of Avarice) would each jump to its top in turn.
+    let at = |c, l, s| json!({ "controller": c, "location": l, "sequence": s, "position": 1 });
+    for targets in [vec![2], vec![0, 1], vec![0, 1, 2]] {
+        let (mut t, _) = three_in_the_graveyard();
+        let cards: Vec<_> = targets.iter().map(|&i| at(0, 16, i)).collect();
+        let out = cmds(&t.events(&[json!({ "type": 83, "cards": cards })]));
+        assert_eq!(out.iter().filter(|c| c.0 == 0x19).count(), targets.len(), "{out:?}");
+        assert!(!out.iter().any(|c| c.0 == 0x18), "{out:?}");
+    }
 }
 
 #[test]
@@ -1810,10 +1823,11 @@ fn a_forced_chain_of_several_is_clicked_on_the_field() {
 }
 
 #[test]
-fn a_graveyard_effect_is_activated_on_its_lit_pile() {
-    // The one usable card of the Graveyard is put on its top (GraveTop 0x18) while the pile is lit, so the click activates
-    // the card in sight, and the pile's own top goes back after. Several: the click lists only those. The opponent's
-    // Graveyard, with nothing to activate, can still be looked through (See Details, bit 1: no light, 0x50A690).
+fn a_graveyard_effect_is_activated_from_its_lit_piles_list() {
+    // The player's call (2026-12-28): the usable card jumped to the pile's top at each question and one click activated it
+    // unread. The pile stays as it lies, and its click lists the usable cards, even one: hovering it shows its text, the
+    // pick activates it. The opponent's Graveyard, with nothing to activate, can still be looked through (See Details, bit
+    // 1: no light, 0x50A690).
     let mut t = with_cards();
     let to_grave = |p: u32, from: u32, seq: u32, at: u32, cid: u32| json!({ "type": 50, "cid": cid, "from": loc(p, from, seq, 10), "to": loc(p, 0x10, at, 1) });
     t.events(&[to_grave(0, 2, 0, 0, 4100)]);
@@ -1824,64 +1838,56 @@ fn a_graveyard_effect_is_activated_on_its_lit_pile() {
     let out = on_field(&mut t, &buried);
     assert_eq!(lit(&out).0, [(0xE << 8, CONFIRM), (1 | 0xE << 8, 1 << 1)]);
     let shown = client_commands(out);
-    let (0x18, [0, 0xE, uid, 0]) = shown[0] else { panic!("the usable card on top: {shown:?}") };
-    assert_eq!(t.command(grave), Some(Prompt::Answer(json!({ "type": 8, "index": 0 }))));
+    assert!(!shown.iter().any(|c| c.0 == 0x18), "the pile as it lies: {shown:?}");
+    let list = client_commands(t.command(grave).expect("the list"));
+    assert!(list.contains(&(0x3F2, [100, 0, 0, 0])) && list.contains(&(0x3F1, [0x4E, 0, 0, 0])), "{list:?}");
+    // Closed with no pick: the field again. Picked: activated, and nothing to put back.
+    assert_eq!(lit(&t.dialog_result(0).expect("the field again")).0[0], (0xE << 8, CONFIRM));
+    t.command(grave);
+    t.pick(0);
+    assert_eq!(t.dialog_result(1), Some(Prompt::Answer(json!({ "type": 8, "index": 0 }))));
     let after: Vec<_> = t.events(&[]).iter().map(cmd).collect();
-    let Some((_, [0, 0xE, top, 0])) = after.iter().find(|c| c.0 == 0x18) else { panic!("the pile's own top again: {after:?}") };
-    assert_ne!(*top, uid);
+    assert!(!after.iter().any(|c| c.0 == 0x18), "{after:?}");
     // Looking through the opponent's Graveyard goes back to the lit cards.
     on_field(&mut t, &buried);
     let Some(view) = t.command(CardCommand { command: 1, player: 1, zone: 0xE, index: 0 }) else { panic!("the view") };
     assert_eq!(client_commands(view).last(), Some(&(0x37, [0, 1, 1, 0])));
     assert_eq!(lit(&t.dialog_result(0).expect("the field again")).0[0], (0xE << 8, CONFIRM));
-    // Two usable cards: nothing raised, the list of both (newest first), and closing it goes back to the field.
-    let both = select_chain(1, false, json!([card_at(0, 0x10, 0, 4100), card_at(0, 0x10, 1, 4101)]));
-    let out = client_commands(on_field(&mut t, &both));
-    assert!(!out.iter().any(|c| c.0 == 0x18), "{out:?}");
+    // Two usable cards: both listed, newest first.
+    on_field(&mut t, &select_chain(1, false, json!([card_at(0, 0x10, 0, 4100), card_at(0, 0x10, 1, 4101)])));
     let list = client_commands(t.command(grave).expect("the list"));
     assert!(list.contains(&(0x3F2, [101, 100, 0, 0])) && list.contains(&(0x3F1, [0x4E, 0x4E, 0, 0])), "{list:?}");
-    assert_eq!(lit(&t.dialog_result(0).expect("the field again")).0[0], (0xE << 8, CONFIRM));
-    t.command(grave);
     t.pick(1);
     assert_eq!(t.dialog_result(1), Some(Prompt::Answer(json!({ "type": 8, "index": 0 }))));
 }
 
 #[test]
-fn in_the_main_phase_a_graveyards_one_usable_card_is_on_top() {
-    // The player's call (2026-12-17): what the Graveyard offers showed only under the pointer. The connection DLL lights
-    // the pile from the command map's bits (2 Special Summon, 3 Activate; usable-lights.h), and the card it is for, when
-    // it lies under others, is shown on top (GraveTop 0x18) until the duel goes on.
+fn in_the_main_phase_a_piles_usable_card_stays_in_place_and_is_listed_first() {
+    // The connection DLL lights the pile from the command map's bits (2 Special Summon, 3 Activate; usable-lights.h). The
+    // card it is for stays where it lies, and Activate Effect or Special Summon lists it, even alone, so its text can be
+    // read before anything happens (the player's call, 2026-12-28).
     let mut t = with_cards();
-    let to_grave = |at: u32, cid: u32| json!({ "type": 50, "cid": cid, "from": loc(0, 2, 0, 10), "to": loc(0, 0x10, at, 1) });
-    t.events(&[to_grave(0, 4100)]);
-    t.events(&[to_grave(1, 4101)]);
+    t.events(&[json!({ "type": 90, "player": 0, "drawn": [{ "cid": 4102 }] })]);
+    let to = |at: u32, cid: u32, pile: u32| json!({ "type": 50, "cid": cid, "from": loc(0, 2, 0, 10), "to": loc(0, pile, at, 1) });
+    for (at, cid, pile) in [(0, 4100, 0x10), (1, 4101, 0x10), (0, 4102, 0x20)] { t.events(&[to(at, cid, pile)]); }
     let idle = |activates: serde_json::Value, summons: serde_json::Value| json!({ "type": 11, "player": 0, "summons": [], "special_summons": summons,
         "pos_changes": [], "monster_sets": [], "spell_sets": [], "activates": activates, "to_bp": true, "to_ep": true, "shuffle": false });
-    let raised = |out: &[(u32, [u32; 4])]| out.iter().filter(|c| c.0 == 0x18).map(|c| c.1).collect::<Vec<_>>();
-    let buried = idle(json!([card_at(0, 0x10, 0, 4100)]), json!([]));
-    let out = client_commands(t.prompt(&buried));
-    let [[0, 0xE, uid, 0]] = raised(&out)[..] else { panic!("the usable card on top: {out:?}") };
-    // The pile looked through and closed: the same question, the card still there.
-    let view = t.command(CardCommand { command: 11, player: 0, zone: 0xE, index: 0 });
-    assert!(view.is_some());
-    assert!(raised(&client_commands(t.dialog_result(0).expect("the field again"))).is_empty());
-    // The duel goes on: the pile's own top first, once.
-    let after: Vec<_> = t.events(&[]).iter().map(cmd).collect();
-    let [[0, 0xE, top, 0]] = raised(&after)[..] else { panic!("the pile's own top again: {after:?}") };
-    assert_ne!(top, uid);
-    assert!(t.events(&[]).is_empty());
-    // A Special Summon from there too; the same card for both counts once.
-    let both = idle(json!([card_at(0, 0x10, 0, 4100)]), json!([card_at(0, 0x10, 0, 4100)]));
-    assert_eq!(raised(&client_commands(t.prompt(&both))).len(), 1);
-    t.events(&[]);
-    // Two usable cards, the top one, or none: the pile as it lies.
-    for m in [
-        idle(json!([card_at(0, 0x10, 0, 4100), card_at(0, 0x10, 1, 4101)]), json!([])),
-        idle(json!([card_at(0, 0x10, 1, 4101)]), json!([])),
-        idle(json!([]), json!([])),
+    let (grave, banished) = (card_at(0, 0x10, 0, 4100), card_at(0, 0x20, 0, 4102));
+    for (m, command, zone, row, action) in [
+        (idle(json!([grave]), json!([])), 3, 0xE, 100, 5),
+        (idle(json!([]), json!([grave])), 2, 0xE, 100, 1),
+        (idle(json!([banished]), json!([])), 3, 0xF, 102, 5),
     ] {
-        assert!(raised(&client_commands(t.prompt(&m))).is_empty());
-        assert!(t.events(&[]).is_empty());
+        let out = client_commands(t.prompt(&m));
+        assert!(!out.iter().any(|c| c.0 == 0x18), "the pile as it lies: {out:?}");
+        let click = CardCommand { command, player: 0, zone, index: 0 };
+        let Some(list) = t.command(click).map(client_commands) else { panic!("no list for command {command} on zone {zone}: {out:?}") };
+        assert!(list.contains(&(0x3F2, [row, 0, 0, 0])), "{list:?}");
+        assert!(matches!(t.dialog_result(0), Some(Prompt::Client(_))), "closed: the same question");
+        t.command(click);
+        t.pick(0);
+        assert_eq!(t.dialog_result(1), Some(Prompt::Answer(json!({ "type": 1, "action": action, "index": 0 }))));
+        assert!(t.events(&[]).is_empty(), "nothing to put back");
     }
 }
 
@@ -2952,7 +2958,7 @@ fn a_summon_from_the_deck_is_offered_on_the_deck_pile() {
     // (from the hand or the Deck) are listed by the engine at location 1 (Deck). The client has no place for a card in
     // the Deck, so the command was never offered and the duel stopped there (the preset-deck coverage). Like the other
     // piles', the command goes on the Deck pile (zone 0xD, index 0), which is clickable (Surrender's menu is on it):
-    // one card answers at once, several open the card list. The pile isn't highlighted (0x50A690 lights 0x808 only);
+    // the card list says which, even one (2026-12-28). The pile isn't highlighted (0x50A690 lights 0x808 only);
     // that the original offered Deck summons on the pile is a guess (its logs hold only the server's side).
     let mut t = with_cards();
     let deck = |cid: u32| json!({ "controller": 0, "location": 1, "sequence": 3, "cid": cid, "code": cid });
@@ -2962,7 +2968,9 @@ fn a_summon_from_the_deck_is_offered_on_the_deck_pile() {
     let bits = command_bits(&out);
     assert!(bits.iter().any(|&(p, b)| p == 0xD << 8 && b & 1 << 2 != 0), "the Deck pile offers Special Summon: {bits:?}");
     let summon = CardCommand { command: 2, player: 0, zone: 0xD, index: 0 };
-    assert_eq!(t.command(summon), Some(Prompt::Answer(json!({ "type": 1, "action": 1, "index": 0 }))));
+    assert!(client_commands(t.command(summon).expect("the card list")).contains(&(0x3F2, [101, 0, 0, 0])));
+    t.pick(0);
+    assert_eq!(t.dialog_result(1), Some(Prompt::Answer(json!({ "type": 1, "action": 1, "index": 0 }))));
     // Two cards in the Deck: the list asks which, and the pick answers with its entry.
     let Prompt::Client(_) = t.prompt(&idle(vec![deck(4101), deck(4102)])) else { panic!("the client chooses") };
     let Some(Prompt::Client(list)) = t.command(summon) else { panic!("the card list") };
@@ -4552,9 +4560,8 @@ fn a_tribute_summons_tributes_are_clicked_on_the_field() {
 #[test]
 fn a_ritual_tribute_in_the_graveyard_is_picked_on_its_pile() {
     // Chaos Form may banish a Blue-Eyes White Dragon from the Graveyard instead of Tributes: a sum candidate in a pile is
-    // picked on the pile (Confirm at its index 0, where the client looks a pile's commands up). One candidate there: the
-    // click picks it; several: a card list of them, whose pick picks one (no mark: a pile's card has no object of its
-    // own).
+    // picked on the pile (Confirm at its index 0, where the client looks a pile's commands up): a card list of its
+    // candidates, even of one (2026-12-28), whose pick picks one (no mark: a pile's card has no object of its own).
     let (mut t, _) = translator();
     t.events(&[json!({ "type": 90, "player": 0, "drawn": [{ "cid": 4100 }, { "cid": 4101 }, { "cid": 4103 }] })]);
     t.events(&[json!({ "type": 50, "cid": 4103, "from": loc(0, 2, 2, 10), "to": loc(0, 16, 0, 1) })]);
@@ -4567,7 +4574,9 @@ fn a_ritual_tribute_in_the_graveyard_is_picked_on_its_pile() {
     assert_eq!(map_bits(&out), [(14 << 8, 1 << 11)]);
     assert_eq!(t.unreachable_answers(), Vec::<String>::new());
     let pile = CardCommand { command: 11, player: 0, zone: 14, index: 0 };
-    assert_eq!(t.command(pile), Some(Prompt::Answer(json!({ "type": 14, "indicies": [1] }))));
+    assert!(client_commands(t.command(pile).expect("the list")).contains(&(0x3F2, [103, 0, 0, 0])));
+    t.pick(0);
+    assert_eq!(t.dialog_result(1), Some(Prompt::Answer(json!({ "type": 14, "indicies": [1] }))));
     // Two in the Graveyard: the pile's click lists them, newest first, and a pick there picks it.
     t.events(&[json!({ "type": 50, "cid": 4101, "from": loc(0, 2, 1, 10), "to": loc(0, 16, 1, 1) })]);
     let two = json!({ "type": 23, "player": 0, "amount": 8, "select_max": 1, "min": 0, "max": 0, "selects_must": [],
@@ -4611,10 +4620,8 @@ fn a_piles_list_names_the_cards_already_picked_there() {
 }
 
 #[test]
-fn a_buried_graveyard_pick_given_back_puts_the_piles_top_back() {
-    // A pick under the Graveyard's top is shown on top (GraveTop 0x18, its own face-up object) so the pile shows the
-    // card a click there picks; given back, the pile's own top goes back on top (it stayed shown until the pile next
-    // changed before, 2026-12-12).
+fn picking_and_giving_back_graveyard_cards_leaves_the_pile_as_it_lies() {
+    // The player's call (2026-12-28): each pick put its card on the pile's top, and giving it back put the top back.
     let (mut t, _) = translator();
     t.events(&[json!({ "type": 90, "player": 0, "drawn": [{ "cid": 4100 }, { "cid": 4101 }] })]);
     t.events(&[json!({ "type": 50, "cid": 4100, "from": loc(0, 2, 0, 10), "to": loc(0, 16, 0, 1) })]);
@@ -4625,17 +4632,21 @@ fn a_buried_graveyard_pick_given_back_puts_the_piles_top_back() {
     t.events(&[json!({ "type": 2, "hint_type": 3, "player": 0, "hint": 500 })]);
     t.prompt(&sum);
     let pile = CardCommand { command: 11, player: 0, zone: 14, index: 0 };
-    let grave_tops = |out: Prompt| client_commands(out).into_iter().filter(|c| c.0 == 0x18).map(|c| c.1).collect::<Vec<_>>();
-    // The list is newest first: its second card is the buried one.
+    let no_top = |out: Prompt| assert!(!client_commands(out).iter().any(|c| c.0 == 0x18));
+    // The list is newest first: its second card is the buried one, picked and then given back.
+    for _ in 0..2 {
+        t.command(pile);
+        t.pick(1);
+        no_top(t.dialog_result(1).expect("the clicks again"));
+    }
+    // Both: the answer, with nothing to put back.
     t.command(pile);
     t.pick(1);
-    let raised = grave_tops(t.dialog_result(1).expect("more to pick"));
-    let [[0, 14, buried, 0]] = raised[..] else { panic!("the buried card on top: {raised:?}") };
+    no_top(t.dialog_result(1).expect("one more"));
     t.command(pile);
-    t.pick(1);
-    let back = grave_tops(t.dialog_result(1).expect("the clicks again"));
-    let [[0, 14, top, 0]] = back[..] else { panic!("the pile's top back: {back:?}") };
-    assert_ne!(top, buried);
+    t.pick(0);
+    assert!(matches!(t.dialog_result(1), Some(Prompt::Answer(_))));
+    assert!(!t.events(&[]).iter().any(|m| cmd(m).0 == 0x18));
 }
 
 #[test]
@@ -4691,7 +4702,7 @@ fn a_tribute_lights_only_the_monsters_that_still_fit() {
 fn an_effects_cards_on_the_field_and_in_the_graveyard_are_clicked_there() {
     // The player asked (2026-12-12): an effect whose cards are on the field and in a pile went to the card list as soon
     // as one was in the pile. The Graveyard and banished piles are clicked as a Tribute's are: the field card lit and
-    // clicked where it lies, the pile at its index 0 (one candidate there: the click picks it; several: a list of them).
+    // clicked where it lies, the pile at its index 0, for a list of its candidates.
     // A choice from piles alone (Monster Reborn's) keeps the list, the natural view of a stack.
     let (mut t, _) = translator();
     t.events(&[json!({ "type": 90, "player": 0, "drawn": [{ "cid": 4100 }, { "cid": 4101 }, { "cid": 4102 }] })]);
@@ -4720,11 +4731,10 @@ fn an_effects_cards_on_the_field_and_in_the_graveyard_are_clicked_there() {
 }
 
 #[test]
-fn a_lone_graveyard_candidate_shows_on_its_pile_and_flashes_when_picked() {
-    // Chaos Form (live, 2026-12-12): its Blue-Eyes lay under another card, so the Graveyard pile showed a card the click
-    // didn't pick, and a picked pile card had no mark (the Tribute mark shows nothing there). The one Graveyard candidate
-    // gets GraveTop (0x18 {player, 0xE, uid}: its face-up object on the pile) as the pick starts; picked, its lock-on
-    // flashes there (0x19 {player, 0xE | index << 8}) and the chat line names it.
+fn a_lone_graveyard_candidate_is_listed_and_flashes_on_its_pile_when_picked() {
+    // Chaos Form (live, 2026-12-12): its Blue-Eyes lay under another card, and a picked pile card had no mark (the Tribute
+    // mark shows nothing there). The pile's click lists the one candidate, the pile as it lies (it was put on top until
+    // 2026-12-28); picked, its lock-on flashes there (0x19 {player, 0xE | index << 8}) and the chat line names it.
     let (mut t, _) = translator();
     t.set_hints(true);
     t.events(&[json!({ "type": 90, "player": 0, "drawn": [{ "cid": 4100 }, { "cid": 4101 }, { "cid": 4102 }] })]);
@@ -4735,11 +4745,13 @@ fn a_lone_graveyard_candidate_shows_on_its_pile_and_flashes_when_picked() {
     let buried = json!({ "code": 4101, "cid": 4101, "controller": 0, "location": 16, "sequence": 0, "position": 1 });
     let two = json!({ "type": 15, "player": 0, "can_cancel": false, "min": 2, "max": 2, "selects": [field, buried] });
     let out = client_commands(t.prompt(&two));
-    let tops: Vec<_> = out.iter().filter(|(id, _)| *id == 0x18).collect();
-    assert_eq!(tops.len(), 1, "the buried candidate on top: {out:?}");
-    assert_eq!(tops[0].1[..2], [0, 14]);
+    assert!(!out.iter().any(|(id, _)| *id == 0x18), "the pile as it lies: {out:?}");
     t.take_notes();
-    let picked = client_commands(t.command(CardCommand { command: 11, player: 0, zone: 14, index: 0 }).expect("picked"));
+    let list = client_commands(t.command(CardCommand { command: 11, player: 0, zone: 14, index: 0 }).expect("the list"));
+    assert!(list.contains(&(0x3F2, [101, 0, 0, 0])), "{list:?}");
+    t.pick(0);
+    let picked = client_commands(t.dialog_result(1).expect("picked"));
+    assert!(!picked.iter().any(|(id, _)| *id == 0x18), "{picked:?}");
     assert!(picked.contains(&(0x19, [0, 14, 0, 0])), "its lock-on on the pile: {picked:?}");
     assert!(!picked.iter().any(|(id, _)| *id == 0x2A), "no Tribute mark there: {picked:?}");
     assert!(t.take_notes().iter().any(|n| n.starts_with("Picked ") && n.contains("from the Graveyard")));

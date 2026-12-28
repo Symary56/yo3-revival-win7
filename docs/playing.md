@@ -49,10 +49,9 @@ and a Ritual's banner lights a star per Level until the total is reached. The ba
 one whose Levels must add up to **exactly** its number (Dragon Eyes Max Dragon's), or one that takes that number **or more**
 (Black Luster Ritual's). Only the cards that can still make the total stay lit, so a Ritual never goes past it: after a
 Level 4 for an exact 6, the other Level 4s go dark and the Level 2s stay lit. Click a card again to take it back; a card
-in the Graveyard is clicked on the Graveyard pile, and when several there can be used, their list's title names the ones
-you already picked.
-An effect that picks from the field and the Graveyard works the same way (click the Graveyard pile for its card: the
-pile shows it on top, and the chat line names it once picked); one
+in the Graveyard is picked from the list a click on the Graveyard pile opens, whose title names the ones you already picked.
+An effect that picks from the field and the Graveyard works the same way (click the Graveyard pile for a
+list of its cards that fit; the chat line names the one you pick); one
 that picks only from the Graveyard shows a list. An effect that lets you look at your opponent's hand (Confiscation)
 turns it face up where it is, lit: click the card; it turns back and is shuffled afterwards. A card picked at random
 from a hand (Delinquent Duo) is shown by the outline running along the hand and stopping on it. A right-click finishes an "up to" choice with the cards picked so far, or cancels when nothing is picked and the card
@@ -62,7 +61,8 @@ on only; before it the game says so. A host can turn Surrender off in Create Due
 
 In your Main and Battle Phase, what you could easily miss lights up by itself. **Gold** means a Special Summon is possible:
 your Extra Deck, a pile, or a card in your hand such as Cyber Dragon. **Blue** means an effect can be activated from that
-pile, usually your Graveyard. If only one card there can be used, it shows on top of the pile; click the pile to use it. A
+pile, usually your Graveyard. Choosing **Activate Effect** or **Special Summon** on a pile lists the cards that can be
+used, even if there is only one: hover it to read it, click it to use it, or right-click to go back. A
 dark pile has nothing to use right now; click it anyway to look through it (**See Details** on the Extra Deck). White lights
 are different: the game is asking you to pick one of those cards.
 
@@ -75,9 +75,9 @@ opponent's Main Phase, the Battle Step); Manual asks at all of those too, and Au
 button makes the game ask anyway, holding the right one skips.
 
 When the game asks, every card you can activate lights up where it is: in your hand, on the field, or the Graveyard or
-banished pile it is in. **Click a lit card to activate it, or right-click to pass**; a line at the top says what you would
-be chaining to, and under it what each lit card would do ("Shooting Star Dragon: Negate attack"), when its effect has a name. If one card in your Graveyard can be used, it shows on top of the pile; if several can, clicking the pile
-lists just those. You can open any other pile while you decide.
+banished pile it is in. **Click a lit card to activate it, or right-click to pass** (a lit pile opens a list of
+the cards you can use, even one, so you can read it first); a line at the top says what you would
+be chaining to, and under it what each lit card would do ("Shooting Star Dragon: Negate attack"), when its effect has a name. You can open any other pile while you decide.
 
 When a list of cards does open, each card has its place written over it (**Hand**, **Deck**, **Graveyard**…), with the cards
 in your hand first. A blue label is your card, a red one your opponent's.

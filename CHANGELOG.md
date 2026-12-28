@@ -15,6 +15,9 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 ## Unreleased
 
+- **The Graveyard keeps its order.** Cards no longer jump to the top of the pile one after another when something there can be used.
+- **Nothing in a pile activates by surprise.** Clicking a lit Graveyard, banished pile or Deck opens a list of the cards you can use,
+  even if there is only one, so you can hover it and read it first. Right-click goes back.
 - Settings → Singleplayer → Card pool says what **Game's era** and **Legacy** really hold: the Duel Monsters, GX and 5D's decks with
   their newer support, not only cards printed back then.
 - **Card pictures** download three at a time, so a first download takes about a third of the time, and the bar shows the speed. The

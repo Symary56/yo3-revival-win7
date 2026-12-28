@@ -4,9 +4,9 @@
 //! the client's own, movable, never in the pointer's way) says what is responded to and how to pass, so a duel waiting for
 //! the player never looks stuck.
 //!
-//! A card in the Graveyard, banished, or in a Deck or Extra Deck lights its pile. The one usable card of a Graveyard is
-//! shown on top of it, and the click activates it; of several, the click lists only those. A card with two effects it can
-//! activate asks which, by their texts.
+//! A card in the Graveyard, banished, or in a Deck or Extra Deck lights its pile, which stays as it lies, and the click
+//! lists the usable ones, even one: hovering it shows its text before anything happens (the player's call, 2026-12-28).
+//! A card with two effects it can activate asks which, by their texts.
 //!
 //! Whether the player is asked at all stays the game's own Activation Message option, which only the client knows: the
 //! question is still sent as the Effect dialog, marked `dialog::ON_FIELD`, and the connection DLL
@@ -49,7 +49,7 @@ impl Translator {
         }
     }
 
-    /// The chain chance on the field: the lone usable Graveyard card on top of its pile, the banner, then the lit cards.
+    /// The chain chance on the field: the banner, then the lit cards.
     /// The other piles can still be looked through (their "See Details", which lights nothing).
     pub(super) fn chain_field(&mut self, chain: &SelectChain) -> Vec<Message> {
         self.asking = Asking::Chain(ChainStep::Field);
@@ -67,9 +67,8 @@ impl Translator {
                 map.push((place, 1 << menu::DETAILS));
             }
         }
-        let mut out: Vec<Message> = self.raise_usable(&chain.selects.iter().map(|e| &e.loc).collect::<Vec<_>>());
         // One more than no stars "to go": the banner closes itself once its stars are all lit (0x4C6D00).
-        out.push(command(cmd::COUNTS, [1, 0, 0, 0]));
+        let mut out = vec![command(cmd::COUNTS, [1, 0, 0, 0])];
         let mut entries = match self.chaining.as_ref().map(|link| link.loc.cid.unwrap_or(0) as u32) {
             Some(cid) => vec![entry::TEXT | self.text(&mut out, chain_to_words(self.lang)), entry::CARD_NAME | cid],
             None => self.chain_question(),
@@ -120,32 +119,6 @@ impl Translator {
         }
     }
 
-    /// The Graveyards whose one usable card (of `usable`) lies under others show it on top, so a lit pile says what it is
-    /// lit for; what is shown already stays as it is.
-    pub(super) fn raise_usable(&mut self, usable: &[&Loc]) -> Vec<Message> {
-        let mut out = vec![];
-        for player in [CLIENT, CPU] {
-            let mut cards: Vec<&Loc> = vec![];
-            for &card in usable {
-                if self.engine_place(card).is_some_and(|p| p.zone == zone::GRAVE && p.player == player) && !cards.iter().any(|c| same_card(c, card)) {
-                    cards.push(card);
-                }
-            }
-            let [card] = cards[..] else { continue };
-            let (Some(shown), Some(uid)) = (self.grave_shown(card), self.grave_uid(card)) else { continue };
-            if !self.raised.contains(&(player, uid)) {
-                self.raised.push((player, uid));
-                out.push(shown);
-            }
-        }
-        out
-    }
-
-    /// The raised cards' piles as they lie again.
-    pub(super) fn lower_raised(&mut self) -> Vec<Message> {
-        std::mem::take(&mut self.raised).into_iter().filter_map(|(player, _)| self.grave_top_of(player)).collect()
-    }
-
     /// A click while a chain chance is on the field: a lit card's activation, a pile's usable cards or any other pile's
     /// view.
     pub(super) fn chain_click(&mut self, m: &Json, cmd: CardCommand) -> Option<Prompt> {
@@ -172,8 +145,8 @@ impl Translator {
         }
         match cards.len() {
             0 => None,
-            // A Deck or Extra Deck card isn't in sight: even one is listed, so the player sees what the click activates.
-            1 if !matches!(cmd.zone, zone::DECK | zone::EXTRA) => Some(self.chain_card(&chain, cards.remove(0))),
+            // A pile's card isn't in sight: even one is listed, so the player reads what the pick activates.
+            1 if cmd.zone < zone::EXTRA => Some(self.chain_card(&chain, cards.remove(0))),
             _ => Some(self.chain_listing(&chain, cards)),
         }
     }
@@ -231,7 +204,7 @@ impl Translator {
         (!chain.forced).then(|| self.chain_answer(None))
     }
 
-    /// The engine's answer. Ahead of what follows: the banner closed (and the raised Graveyards as they lie, `events`).
+    /// The engine's answer. Ahead of what follows: the banner closed.
     fn chain_answer(&mut self, index: Option<usize>) -> Prompt {
         self.ahead.extend([command(cmd::TRIBUTE_RESET, [CLIENT, 0, 0, 0]), command(cmd::COUNTS, [0, 0, 0, 0])]);
         self.asking = Asking::Prompt;

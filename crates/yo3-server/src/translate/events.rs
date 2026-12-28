@@ -21,7 +21,6 @@ impl Translator {
         let staged = self.staged.take();
         let mut out = self.unstage_n(staged);
         out.append(&mut self.ahead);
-        out.extend(self.lower_raised());
         for (i, m) in messages.iter().enumerate() {
             if m["type"] == crate::ocg::msg::TAG_SWAP {
                 out.extend(self.tag_swap(m));
@@ -482,18 +481,22 @@ impl Translator {
         let link = self.chaining.clone();
         let source = link.as_ref().and_then(|c| uid_at(self, &Loc { location: c.loc.location & !loc::OVERLAY, ..c.loc.clone() }));
         let mut out = vec![];
-        for loc in targets {
-            let Some(place) = self.engine_place(loc).filter(|p| !matches!(p.zone, zone::DECK | zone::EXTRA)) else { continue };
-            if place.zone == zone::GRAVE
-                && let Some(pile) = self.sides[place.player as usize].zones.get(&zone::GRAVE)
-                && place.index + 1 < pile.len()
-                && let Some(card) = pile.get(place.index)
-            {
-                // Only a card with an object takes the lock-on (0x4FF000 case 0x19), and in a Graveyard only the top has
-                // one: GraveTop first gives the target its own face-up object on the pile, as Konami's server did.
-                out.push(command(cmd::GRAVE_TOP, [place.player, zone::GRAVE, card.uid, 0]));
+        let places: Vec<Option<Place>> = targets.iter().map(|loc| self.engine_place(loc)).collect();
+        for (loc, place) in targets.iter().zip(&places) {
+            let Some(place) = place.filter(|p| !matches!(p.zone, zone::DECK | zone::EXTRA)) else { continue };
+            let lock_on = command(cmd::CARD_LOCKON, [place.player, place.zone | (place.index as u32) << 8, 0, 0]);
+            // Only a card with an object takes the lock-on (0x4FF000 case 0x19), and in a Graveyard only the top has one:
+            // GraveTop first gives the target its own face-up object on the pile, as Konami's server did, and the pile's
+            // own top goes back right after. Several targets in one pile leave it as it lies (they jumped up in turn).
+            let alone = places.iter().flatten().filter(|p| p.zone == zone::GRAVE && p.player == place.player).count() == 1;
+            let pile = self.sides[place.player as usize].zones.get(&zone::GRAVE).filter(|_| place.zone == zone::GRAVE && alone);
+            match pile.and_then(|p| Some((p.get(place.index)?.uid, p.last()?.uid))) {
+                Some((card, top)) if card != top => {
+                    let on_top = |uid| command(cmd::GRAVE_TOP, [place.player, zone::GRAVE, uid, 0]);
+                    out.extend([on_top(card), lock_on, on_top(top)]);
+                }
+                _ => out.push(lock_on),
             }
-            out.push(command(cmd::CARD_LOCKON, [place.player, place.zone | (place.index as u32) << 8, 0, 0]));
             if !marked {
                 continue;
             }

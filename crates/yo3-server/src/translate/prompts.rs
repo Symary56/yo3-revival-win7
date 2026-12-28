@@ -59,18 +59,9 @@ impl Translator {
                 self.add_surrender(&mut map);
                 let flags: Vec<(u8, u8)> = buttons.into_iter().filter(|(on, _)| *on).map(|(_, b)| (b, 1)).collect();
                 // The piles with something to activate or Special Summon light up (the connection DLL, usable-lights.h, from
-                // these bits), and a Graveyard's one such card lies on top meanwhile.
-                let usable: Vec<&Loc> = command_lists(&ask)
-                    .0
-                    .iter()
-                    .filter(|(_, bit, _)| matches!(*bit, menu::SPECIAL_SUMMON | menu::ACTIVATE))
-                    .flat_map(|&(list, _, _)| command_list(&ask, list))
-                    .map(|(loc, _)| loc)
-                    .collect();
-                let mut out = self.raise_usable(&usable);
-                out.extend([command_data(&map, &flags), command(cmd::INPUT, [mode, CLIENT, 0, 0])]);
+                // these bits).
                 self.pending = Some(m.clone());
-                Prompt::Client(out)
+                Prompt::Client(vec![command_data(&map, &flags), command(cmd::INPUT, [mode, CLIENT, 0, 0])])
             }
             Ask::EffectYn(_) | Ask::YesNo(_) => {
                 let (description, description_cid, description_text) = match &ask {

@@ -2104,7 +2104,8 @@ even moved face up). The server sets the flag (`uid | 1 << 24`) on Graveyard and
 leaves a pile from under its top, sends the renumbered entries before the move, so the redraw finds the new top.
 GraveTop `0x18` {player, zone `0xE`, uid} (`0x4FF501`) instead makes a separate face-up card object at the top of a
 Graveyard; tried first for the top card, it went stale (live: a back once a card left from under the top), so it shows
-the top no more. It is sent only before a lock-on on a Graveyard card under the top (below, chain targets). Live
+the top no more. It is sent only around the lock-on of one Graveyard card under the top (below, chain targets), the pile's
+own top right after it; a question or a pick never moves a pile's cards (the player's call, 2026-12-28). Live
 (the flag): MST on a Set Spellbinding Circle, Black Rose Dragon's wipe and Monster Reborn taking Junk Synchron from
 under Spellbinding Circle left each Graveyard showing its top card with its count on both clients, and hovering one
 previewed it; field slots are zones 0–4 (monsters), 5–9 (Spell/Trap) and 10
@@ -2370,7 +2371,9 @@ pointed at the pile's top whatever was targeted (Premature Burial, Pot of Avaric
 card under the top, GraveTop `0x18` {player, `0xE`, uid} goes first: it gives that card its own face-up object on the
 pile (case `0x18`), as Konami's logs do (14 of their 23 Graveyard lock-ons; the other 9 at the pile's top, by our
 reading). **Live** (2026-12-05): Morphing Jar from the middle of six, and Pot of Avarice's five, each showed face up on
-the pile with the finger, and the pile's real top showed again once they left. A target that stays: Solemn Judgment
+the pile with the finger, and the pile's real top showed again once they left. Since 2026-12-28 (the player's call: a pile's
+cards jumped up one after another) only a target alone in its Graveyard is shown so, the pile's own top going back right
+after its lock-on; several targets in one pile lock on to the pile as it lies. A target that stays: Solemn Judgment
 negating Premature Burial on Morphing Jar left the pile showing Solemn Judgment with 8 cards, no copy of the target.
 The lock-on cannot reach a banished card under the top this way: case `0x18` takes the Graveyard (`0xE`) only. **Live** (Trap Hole on the player's summoned monster: the lock-on went out between the activation and the next command; that run held the lock-ons until a link's MSG_CHAINING, so a Call of the Haunted's target, chosen after it, showed none, which is why they are sent when MSG_BECOME_TARGET comes; the fixed order was not re-run live). Negations: Konami's logs resolve a negated
 link (Seven Tools of the Bandit on a Trap) through the same ChainSet/ChainRun and then `0x23`/CardVanish/move of the
@@ -2774,10 +2777,12 @@ with Special Summon gold. A pile that can only be looked through stays dark, and
 where nearly every card has some command. The colour is the light's entry in the game's table of effect pictures (`0x809380`,
 `0x30` bytes each, ARGB at `+0x24`; `0x59` and `0x5A` are grey `0x999999`), changed only while ours is made, and softer than
 a pick's white. The game takes its lights away on a card click (the field's event `0x2002`) but not on a phase button
-(`0x521180`), so the DLL also removes them once the input flag (`+0x284`) clears. The server puts a Graveyard's one usable
-card on top of its pile meanwhile (`raise_usable`, GraveTop `0x18`, as for a chain) and the pile's own top back with the next
-events. Status: **confirmed** (contract test `in_the_main_phase_a_graveyards_one_usable_card_is_on_top`,
-`usable-lights-test.c`; live under Wine 2026-12-17). The colours and which places light are the owner's and our design, not
+(`0x521180`), so the DLL also removes them once the input flag (`+0x284`) clears. The pile itself stays as it lies, and its
+Activate Effect or Special Summon opens the card list of what can be used, even one card (`pile_command`), so hovering it
+shows its text before anything happens (the player's call, 2026-12-28; until then the one usable card was put on top with
+GraveTop at every question, and a click activated it). Closed with no pick, the same question is asked again. Status:
+**confirmed** (contract test `in_the_main_phase_a_piles_usable_card_stays_in_place_and_is_listed_first`,
+`usable-lights-test.c`; live under Wine 2026-12-17 and 2026-12-28). The colours and which places light are the owner's and our design, not
 Konami's.
 
 **An effect's cards picked by clicks.** A card choice of the client's (MSG_SELECT_CARD, not an attack target) whose
@@ -2786,11 +2791,10 @@ several picks, a hand card among them), is picked as Tributes are (`field_picks`
 marks it (the Tribute mark) or takes it back, and the picks answer once they reach the choice's most (or are every
 candidate and enough). A candidate in the Graveyard or banished pile is picked on its pile as a Tribute's is, when at least
 one candidate is in the hand or on the field (2026-12-12; a choice from piles alone keeps the list, contract test
-`an_effects_cards_on_the_field_and_in_the_graveyard_are_clicked_there`); one in the Extra Deck keeps the list. A lone
-Graveyard candidate under the pile's top gets GraveTop as the pick starts, so the pile shows the card a click there
-picks; a picked Graveyard card flashes its lock-on on the pile and the chat line names it ("Picked Blue-Eyes White
+`an_effects_cards_on_the_field_and_in_the_graveyard_are_clicked_there`); one in the Extra Deck keeps the list. A pile's
+click lists its candidates, even one, and the pile stays as it lies (2026-12-28); a picked Graveyard card flashes its lock-on on the pile and the chat line names it ("Picked Blue-Eyes White
 Dragon from the Graveyard"), since the Tribute mark shows nothing on a pile (live, Chaos Form with Blue-Eyes under a
-Giant Orc, 2026-12-12; contract test `a_lone_graveyard_candidate_shows_on_its_pile_and_flashes_when_picked`). The line
+Giant Orc, 2026-12-12; contract test `a_lone_graveyard_candidate_is_listed_and_flashes_on_its_pile_when_picked`). The line
 names the Graveyard and banished cards when the sum has candidates there. A
 candidate in the opponent's hand is clicked there (the player's call, 2026-12-12: an effect on the opponent's hand acts
 on the hand, not a list). The cards MSG_CONFIRM_CARDS showed the player this turn (`seen_hand`) are held face up where
@@ -2892,9 +2896,9 @@ monster beside only Double Coston, for a Tribute of 2, is never lit). Up to 16 c
 that the sums the other cards can still add are counted (`sum_completes`, `tribute_open`), with the same answer (unit
 test against trying every pick; contract test `past_sixteen_candidates_only_the_cards_that_still_fit_stay_lit`).
 `sum_choice` past 16 candidates builds a fitting pick the same way: before 2026-12-12 it answered every card there, a
-pick the core refuses, so such a sum never reached the player. A buried Graveyard pick raised on its pile by GraveTop
-goes back under it when it is given back or the picks are cleared: GraveTop of the pile's own top card (contract test
-`a_buried_graveyard_pick_given_back_puts_the_piles_top_back`). A pile's list of several candidates is titled by the server ("Pick a card from the
+pick the core refuses, so such a sum never reached the player. Picking a
+Graveyard card or giving it back leaves the pile as it lies (contract test
+`picking_and_giving_back_graveyard_cards_leaves_the_pile_as_it_lies`). A pile's list of candidates is titled by the server ("Pick a card from the
 Graveyard."), naming the pile's picked ones ("Picked: …, pick it again to take it back"): the list's marks
 (`0x3F3`'s low bits, dlg_cardlist.swf's `CardAttr` frames `e0`–`e11`) are place and state icons, none a pick. The right-click no longer opens the card list (2026-12-11,
 the player's call: it only undid the clicks). `right_click_works` decides whether the map carries other-flag 6: a
@@ -3026,9 +3030,8 @@ count one past them so it never closes itself, `0x4C6D00`), which names the card
 those two, in the same server text, name each lit card's effect where it has a text ("Shooting Star Dragon: Negate attack", at
 most four; `chain_effects`): the DLL's `flash/chain-banner` moves them into the star box's place, cut to their height (live,
 2026-12-27). A click
-activates; the field's right-click (other flag 6, `duelRequestName 5`) passes; every other pile can be looked through. The
-only usable card of a Graveyard is put on top of it (as a lone pick is, above); of several, and for a Deck or Extra Deck
-card, the click lists the usable ones; a card with two effects asks which by their texts. The banner closes with `0x2B`. A
+activates; the field's right-click (other flag 6, `duelRequestName 5`) passes; every other pile can be looked through. A
+pile stays as it lies, and its click lists the usable cards, even one (2026-12-28); a card with two effects asks which by their texts. The banner closes with `0x2B`. A
 forced chain of several is asked on the field at once, with no right-click. A chance with a card that can't be clicked (an
 Xyz material) keeps the dialog and the list, and so does a client whose DLL doesn't know the mark.
 Three things the DLL does around it, each seen to matter live: it masks the banner's empty star box away

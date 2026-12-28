@@ -95,18 +95,7 @@ impl Translator {
             out.extend(self.ritual_banner(ask, &[]));
         }
         out.extend(self.hand_opened(&cards));
-        // A Graveyard with one candidate shows it on top (Chaos Form's Blue-Eyes under other cards): the click there picks
-        // the card the pile shows. Several: the pile's list says which.
         let open = open_picks(m, ask, &[]);
-        for player in [CLIENT, 1 - CLIENT] {
-            let in_grave: Vec<&Loc> = (0..cards.len())
-                .filter(|&i| open[i] && self.engine_place(&cards[i]).is_some_and(|p| p.zone == zone::GRAVE && p.player == player))
-                .map(|i| &cards[i])
-                .collect();
-            if let [card] = in_grave[..] {
-                out.extend(self.grave_shown(card));
-            }
-        }
         out.extend(self.pick_map(&cards, &open, right_click_works(ask)));
         Some(out)
     }
@@ -126,10 +115,11 @@ impl Translator {
         let at: Vec<usize> = (0..cards.len()).filter(|&i| open[i] && self.pick_key(&cards[i]) == Some(key)).collect();
         let index = match at[..] {
             [] => return None,
-            [i] => i,
+            [i] if cmd.zone < zone::EXTRA => i,
             _ => {
-                // Several candidates in a pile: which one, in the card list (a pick takes or gives it back), its title
-                // naming the pile's picked ones (the list can't mark them: its marks are place icons, dlg_cardlist.swf).
+                // A pile's candidates, even one (the pile doesn't show which): picked in the card list (a pick takes or
+                // gives it back), its title naming the pile's picked ones (the list can't mark them: its marks are place
+                // icons, dlg_cardlist.swf).
                 let selects: Vec<Loc> = at.iter().map(|&i| cards[i].clone()).collect();
                 let grave = self.engine_place(&cards[at[0]]).is_some_and(|p| p.zone == zone::GRAVE);
                 let names: Vec<String> = at.iter().filter(|i| picked.contains(i)).map(|&i| self.card_name(&cards[i])).collect();
@@ -141,8 +131,8 @@ impl Translator {
                 return Some(Prompt::Client(out));
             }
         };
-        let taken_back = picked.contains(&index).then_some(index);
-        if taken_back.is_some() {
+        let taken_back = picked.contains(&index);
+        if taken_back {
             picked.retain(|&i| i != index);
         } else {
             picked.push(index);
@@ -163,8 +153,8 @@ impl Translator {
             self.asking = Asking::FieldPicks { hint, banner, picked, listing: None };
             return Some(Prompt::Client(self.pick_map(&cards, &open, right_click_works(&ask))));
         };
-        let taken_back = picked.contains(&index).then_some(index);
-        if taken_back.is_some() {
+        let taken_back = picked.contains(&index);
+        if taken_back {
             picked.retain(|&i| i != index);
         } else {
             picked.push(index);
@@ -175,7 +165,7 @@ impl Translator {
     /// After a pick changed: the engine's answer when the picks make the choice (the marks and the banner's count
     /// cleared ahead of what follows), else the marks, the banner and the clicks again.
     #[allow(clippy::too_many_arguments, reason = "the choice, its cards and the picking state, read once each")]
-    fn picked(&mut self, m: &Json, ask: &Ask, cards: &[Loc], hint: u64, banner: bool, picked: Vec<usize>, taken_back: Option<usize>) -> Prompt {
+    fn picked(&mut self, m: &Json, ask: &Ask, cards: &[Loc], hint: u64, banner: bool, picked: Vec<usize>, taken_back: bool) -> Prompt {
         let done = match ask {
             Ask::Tribute(c) => tribute_done(m, c, &picked),
             Ask::Sum(s) => sum_fits(s, &picked),
@@ -186,7 +176,7 @@ impl Translator {
         if done {
             let marked = matches!(ask, Ask::UnselectCard(u) if !u.unselect_cards.is_empty());
             if banner || marked || !matches!(ask, Ask::UnselectCard(_)) {
-                let cleared = self.picks_cleared(banner, cards, &picked);
+                let cleared = self.picks_cleared(banner);
                 self.ahead.extend(cleared);
             } else {
                 let closed = self.hand_closed();
@@ -202,12 +192,9 @@ impl Translator {
             });
         }
         let mut out = vec![];
-        if let Some(back) = taken_back {
+        if taken_back {
             // Reset clears every mark (and closes the banner): the others are marked again.
             out.push(command(cmd::TRIBUTE_RESET, [CLIENT, 0, 0, 0]));
-            // A buried Graveyard card given back leaves the pile: its real top card goes back on top (before any other
-            // buried pick there is raised again by its mark).
-            out.extend(self.grave_shown(&cards[back]).and_then(|_| self.grave_top_back(&cards[back])));
             out.extend(picked.iter().flat_map(|&i| self.pick_mark(&cards[i])));
             if banner {
                 out.extend(self.ritual_banner(ask, &picked));
@@ -254,8 +241,7 @@ impl Translator {
         };
         let marked = matches!(&ask, Ask::UnselectCard(u) if !u.unselect_cards.is_empty());
         if banner || marked || !matches!(ask, Ask::UnselectCard(_)) {
-            let cards = pick_candidates(&ask).unwrap_or_default();
-            let cleared = self.picks_cleared(banner, &cards, &picked);
+            let cleared = self.picks_cleared(banner);
             self.ahead.extend(cleared);
         } else {
             let closed = self.hand_closed();
@@ -278,12 +264,11 @@ impl Translator {
             let list = Prompt::Client(self.choice_list(&m, &choice, hint));
             return Some(self.with_ids(list));
         }
-        let Asking::FieldPicks { hint, banner, picked, .. } = self.asking.clone() else { return None };
+        let Asking::FieldPicks { hint, banner, .. } = self.asking.clone() else { return None };
         let m = self.pending.clone()?;
         let ask = Ask::lenient(&m).ok()??;
         self.asking = Asking::Prompt;
-        let cards = pick_candidates(&ask).unwrap_or_default();
-        let mut out = self.picks_cleared(banner, &cards, &picked);
+        let mut out = self.picks_cleared(banner);
         match &ask {
             Ask::Tribute(c) => out.extend(self.choice_list(&m, &tribute_view(&m, c), hint)),
             Ask::Sum(s) => out.extend(self.sum_list(&m, s, hint)),
@@ -295,17 +280,8 @@ impl Translator {
     }
 
     /// Clearing what the picks left on the client: the marks (Reset, which also closes the banner) and the banner's count.
-    /// A buried Graveyard card a pick raised on its pile goes back under it: the pile's own top on top again.
-    fn picks_cleared(&mut self, banner: bool, cards: &[Loc], picked: &[usize]) -> Vec<Message> {
+    fn picks_cleared(&mut self, banner: bool) -> Vec<Message> {
         let mut out = vec![command(cmd::TRIBUTE_RESET, [CLIENT, 0, 0, 0])];
-        for &i in picked {
-            if let Some(card) = cards.get(i).filter(|c| self.grave_shown(c).is_some())
-                && let Some(back) = self.grave_top_back(card)
-                && !out.contains(&back)
-            {
-                out.push(back);
-            }
-        }
         if banner {
             out.push(command(cmd::COUNTS, [0, 0, 0, 0]));
         }
@@ -387,8 +363,8 @@ impl Translator {
     }
 
     /// A picked card's Tribute mark {player, zone, uid, 0} (DuelSummon 0x5165A0: the white glow on the field, its own
-    /// in the hand). A Graveyard card has no mark there (live, Chaos Form, 2026-12-12: none showed on the pile): it is
-    /// shown on its pile (`grave_shown`) and flashed by its lock-on, and the chat line names it (`picked`). None for a
+    /// in the hand). A Graveyard card has no mark there (live, Chaos Form, 2026-12-12: none showed on the pile): the
+    /// pile is flashed by its lock-on, and the chat line names it (`picked`). None for a
     /// card in another pile, which has no object of its own.
     fn pick_mark(&self, card: &Loc) -> Vec<Message> {
         let Some(place) = self.engine_place(card) else { return vec![] };
@@ -399,38 +375,9 @@ impl Translator {
             return vec![];
         };
         if place.zone == zone::GRAVE {
-            let mut out: Vec<Message> = self.grave_shown(card).into_iter().collect();
-            out.push(command(cmd::CARD_LOCKON, [place.player, zone::GRAVE | (place.index as u32) << 8, 0, 0]));
-            return out;
+            return vec![command(cmd::CARD_LOCKON, [place.player, zone::GRAVE | (place.index as u32) << 8, 0, 0])];
         }
         vec![command(cmd::TRIBUTE_SET, [place.player, place.zone, uid, 0])]
-    }
-
-    /// The Graveyard's own top card back on top of the pile `card` lies in (GraveTop of the top card's uid), after a card
-    /// under it was shown there ([`grave_shown`](Self::grave_shown)) and given back.
-    pub(super) fn grave_top_back(&self, card: &Loc) -> Option<Message> {
-        self.grave_top_of(self.engine_place(card).filter(|p| p.zone == zone::GRAVE)?.player)
-    }
-
-    /// GraveTop of the Graveyard's own top card.
-    pub(super) fn grave_top_of(&self, player: u32) -> Option<Message> {
-        let top = self.sides[player as usize].zones.get(&zone::GRAVE)?.last()?;
-        Some(command(cmd::GRAVE_TOP, [player, zone::GRAVE, top.uid, 0]))
-    }
-
-    /// The uid of a Graveyard card.
-    pub(super) fn grave_uid(&self, card: &Loc) -> Option<u32> {
-        let place = self.engine_place(card).filter(|p| p.zone == zone::GRAVE)?;
-        self.sides[place.player as usize].zones.get(&zone::GRAVE)?.get(place.index).map(|c| c.uid)
-    }
-
-    /// A Graveyard card under the pile's top given its own face-up object on the top (GraveTop, as a target's lock-on
-    /// does): the pile shows the card a click there picks. None for the top card (it has its object) or another place.
-    pub(super) fn grave_shown(&self, card: &Loc) -> Option<Message> {
-        let place = self.engine_place(card).filter(|p| p.zone == zone::GRAVE)?;
-        let pile = self.sides[place.player as usize].zones.get(&zone::GRAVE)?;
-        let c = pile.get(place.index).filter(|_| place.index + 1 < pile.len())?;
-        Some(command(cmd::GRAVE_TOP, [place.player, zone::GRAVE, c.uid, 0]))
     }
 }
 

@@ -295,10 +295,10 @@ impl Translator {
         Some(Prompt::Answer(Response::Card(None).json()))
     }
 
-    /// A command on a pile (sent at index 0, where the client found it): the one card of the pile it fits, or with
-    /// several, the card list asks which (the original's "Select the monster(s) to Special Summon from your Extra
-    /// Deck.", 26). The Extra Deck asks even for one (#92: a lone Synchro went straight to its materials, unnamed, with
-    /// no way back); closed with no pick, it asks the pending prompt again.
+    /// A command on a pile (sent at index 0, where the client found it): the card list asks which card of the pile (the
+    /// original's "Select the monster(s) to Special Summon from your Extra Deck.", 26), even for one (#92: a lone Synchro
+    /// went straight to its materials, unnamed, with no way back; a Graveyard effect was activated unread, the player's
+    /// call, 2026-12-28). Closed with no pick, it asks the pending prompt again.
     pub(super) fn pile_command(&mut self, m: &Json, cmd: CardCommand) -> Option<Prompt> {
         let ask = Ask::lenient(m).ok()??;
         let (lists, kind) = command_lists(&ask);
@@ -312,10 +312,6 @@ impl Translator {
             .collect();
         match candidates[..] {
             [] => None,
-            [(index, _)] if cmd.zone != zone::EXTRA => {
-                self.pending = None;
-                Some(Prompt::Answer(Response::command(kind, action, Some(index)).json()))
-            }
             _ => {
                 let text = match (cmd.command, cmd.zone) {
                     (2, zone::EXTRA) => text::SPSUMMON_EXTRA,

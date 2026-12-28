@@ -72,7 +72,7 @@ fn chaos_forms_tributes_are_clicked_in_the_hand_and_on_the_field() {
 
 #[test]
 fn chaos_form_can_banish_the_blue_eyes_clicked_on_the_graveyard() {
-    // The same Ritual, the Blue-Eyes White Dragon in the Graveyard clicked on its pile (Confirm at index 0): it counts 8.
+    // The same Ritual, the Blue-Eyes White Dragon in the Graveyard picked from its pile's list (Confirm at index 0): it counts 8.
     let [form, max] = ["Chaos Form", "Blue-Eyes Chaos MAX Dragon"].map(card);
     let Some(dir) = engine_dir() else { return };
     let decks = [(&[FILLER; 40][..], &[][..]), (&[FILLER; 40][..], &[][..])];
@@ -80,7 +80,8 @@ fn chaos_form_can_banish_the_blue_eyes_clicked_on_the_graveyard() {
     let mut s = Scenario::start_field(&dir, 7, 8000, decks, &field).unwrap();
     s.run_to(&[Activate(form)], |p| p["type"] == msg::SELECT_SUM).unwrap();
     s.windows(0).expect("the player's sum");
-    assert_eq!(s.click(0, 0, 14, 0).unwrap(), None, "the Blue-Eyes alone answers");
+    assert!(s.click(0, 0, 14, 0).unwrap().is_some(), "the pile's list, of the Blue-Eyes alone");
+    s.answer_in_windows(0, &[0], 1).unwrap();
     s.run(&[]).unwrap();
     clean(&s);
     assert_eq!((s.count(0, "mzone", max), s.count(0, "removed", BEWD)), (1, 1), "{}", s.context());
