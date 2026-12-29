@@ -137,10 +137,10 @@ impl Hub {
     }
 
     /// Whether `me` could join a room: open to all or invited, with a place left, its host on neither's ignore list. Not
-    /// one nobody is in now: its one person duels the computers, whom someone new would replace, or is in another screen.
+    /// one whose people duel its computers now, whom someone new would replace.
     fn may_join(&self, room: &Room, me: u32) -> bool {
         let invited = room.invited.iter().any(|i| i.player == me);
-        (room.open && !room.empty_lobby() || invited) && (invited || room.place().is_some())
+        (room.open && !room.plays_computers() || invited) && (invited || room.place().is_some())
             && !self.social.ignores(room.host, me) && !self.social.ignores(me, room.host)
     }
 
@@ -157,7 +157,7 @@ impl Hub {
         let state = |r: &Room| if r.invited.iter().any(|i| i.player == me) { (0, "invited") }
             else if r.phase != Phase::Open { (2, "duel") } else if self.may_join(r, me) { (1, "join") } else { (3, "full") };
         let mut rooms: Vec<&Room> = self.tag_rooms.all.iter().filter(|r| r.seat_of(me).is_none())
-            .filter(|r| r.open && (r.phase != Phase::Open || !r.empty_lobby()) || r.invited.iter().any(|i| i.player == me))
+            .filter(|r| r.open && (r.phase != Phase::Open || !r.plays_computers()) || r.invited.iter().any(|i| i.player == me))
             .filter(|r| !self.social.ignores(r.host, me) && !self.social.ignores(me, r.host)).collect();
         rooms.sort_by_key(|r| (state(r).0, r.id));
         let mut out = "list\n".to_string();

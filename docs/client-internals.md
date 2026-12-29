@@ -1033,7 +1033,8 @@ show: its update (`0x4573B0`, vtable entry 6) redraws through `0x455E00` when `+
 when it opens (`0x448EA0`, with `+0x5C` 0 and `+0x88` -1) and 1 when it closes (`0x4496C0`); the map's is 5. `+0x38` holds
 the mode. The movie's `mode_set` (`infowin.swf`, frame 1) sets the layout numbers (`open_ypos`, `close_ypos`,
 `card_text_height`, the card's place) only for modes 0-4, so mode 5 keeps the previous mode's: going back from 2 to 5
-leaves the card showing unless they are put back. `0x452140` is the sleeve (setProtector), not the card.
+leaves the card showing unless they are put back. `0x452140` is the sleeve (setProtector), not the card. Edit Deck and the other card screens set 2 or 3 as they
+open; from the tag lobby, which folds this window, that is where the DLL opens it again (`tag-hall.h`).
 
 **The Premium Duelist emblem** at the map's top left is `info_icon.swf` (its `mcdp` icon; a click calls `premHelp`),
 with the mail and trade notices. The game invokes `enableIcon(0, …)` on it at sign-in, which is how the DLL finds its

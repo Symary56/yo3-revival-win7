@@ -22,9 +22,10 @@ pub const SETTLE: Duration = Duration::from_secs(2);
 pub const START: Duration = Duration::from_secs(15);
 /// The lobby screen says it is open every five seconds: someone not heard of for this long is away (another screen).
 pub const AWAY: Duration = Duration::from_secs(13);
-/// A host away for this long hands the lobby to someone who is there; a lobby nobody was in for [`FORGOTTEN`] is gone.
+/// A host away for this long hands the lobby to someone who is there; a lobby nobody was in for [`FORGOTTEN`] is gone
+/// (long enough to build a deck in Edit Deck meanwhile).
 pub const HOST_AWAY: Duration = Duration::from_secs(120);
-pub const FORGOTTEN: Duration = Duration::from_secs(900);
+pub const FORGOTTEN: Duration = Duration::from_secs(3600);
 
 pub(super) const TEAMS: [&str; 2] = ["Blue", "Red"];
 
@@ -175,9 +176,10 @@ impl Room {
         self.members().next().is_none() || !self.lobby && !self.shared() && self.invited.is_empty() && self.npcs.iter().all(Option::is_none)
     }
 
-    /// Nobody has the lobby's screen now.
-    pub fn empty_lobby(&self) -> bool {
-        self.lobby && self.members().all(|m| m.away)
+    /// Everyone of the lobby duels its computers now, whom someone new would replace. One whose people are in another
+    /// screen (Edit Deck, a shop) stays open: they come back to it.
+    pub fn plays_computers(&self) -> bool {
+        self.lobby && self.members().all(|m| m.playing)
     }
 
     pub fn taken(&self) -> usize {

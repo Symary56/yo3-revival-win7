@@ -249,9 +249,22 @@ fn the_list_shows_open_lobbies_and_invitations_only() {
     assert_eq!(menu.get("tag_open"), Some(&Value::U32(1)));
 }
 
+#[test]
+fn an_open_lobby_stays_listed_while_its_host_edits_a_deck() {
+    // A player's report (2026-12-28): their open lobby was gone for others whenever they went to Edit Deck.
+    let (server, mut c) = open_lobby(0);
+    let id = lobby(&mut c[0]).id().to_string();
+    tick(&server, 20);
+    assert!(texts(&c[0].pushed()).last().unwrap().contains("|away|"), "their lobby screen is closed");
+    assert!(ask(&mut c[2], "list")[0].contains(&format!("table|{id}|Duelist 0|1|join|")));
+    assert_eq!(one(c[2].send(req_with(0x17FC, &[]))).get("tag_open"), Some(&Value::U32(1)));
+    ask(&mut c[2], &format!("join|{id}"));
+    assert_eq!(line_up(&mut c[2]), "0? - 2 -");
+}
+
 /// Live 2026-12-24: two strangers joined while the host duelled the computers, took their seats and led the lobby.
 #[test]
-fn nobody_joins_a_lobby_whose_people_are_all_elsewhere() {
+fn nobody_joins_a_lobby_whose_people_duel_its_computers() {
     let (_server, mut c) = open_lobby(0);
     for (seat, npc) in [(1, 120), (2, 123), (3, 126)] { ask(&mut c[0], &format!("npc|{seat}|{npc}")); }
     let l = lobby(&mut c[0]);

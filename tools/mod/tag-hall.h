@@ -378,7 +378,9 @@ static void *tag_deck_movie;
 static DWORD tag_deck_at;
 static int tag_fold_info, tag_fold_chat;
 static int tag_frame_600;
-static void tag_unfold(int duel);
+enum { TAG_LEFT_LOBBY, TAG_LEFT_FOR_DUEL, TAG_LEFT_FOR_SCREEN };
+static void tag_unfold(int left);
+static int tag_card_saved_mode;
 static void tag_hall_after_invoke(void *movie,const char *name,const void *args,unsigned count) {
     if(tag_deck_movie && (int)(GetTickCount()-tag_deck_at)>=0) {
         void *holder=tag_deck_movie; tag_deck_movie=NULL;
@@ -416,6 +418,12 @@ static void tag_hall_after_invoke(void *movie,const char *name,const void *args,
     }
     if(method && !strcmp(method,"setResult") && tag_who_known) tag_result_names(movie);
     if(method && (!strcmp(method,"setCardText") || !strcmp(method,"mode_set"))) tag_info_movie=movie;
+    /* Another screen with cards opens from the lobby (Edit Deck, Card Album: 0x452610 with 2 or 3): the map goes without
+     * the lobby closing, and the card's text shows in the info window. */
+    if(method && !strcmp(method,"mode_set") && count>=2 && (((const GfxValue *)args)[1].type & 0x8f)==3 && tag_card_saved_mode<0 && (tag_fold_info || tag_fold_chat)) {
+        int layout=(int)((const GfxValue *)args)[1].v.number;
+        if(layout==2 || layout==3) { tag_unfold(TAG_LEFT_FOR_SCREEN); starter_log("[YO3 MOD] tag lobby: another screen opens: the info window and chat as before\r\n"); }
+    }
     if(method && (!strcmp(method,"cppbak") || !strcmp(method,"SetTabList"))) tag_chat_movie=movie;
     /* The bubble from the first one who thinks: the partners' own marker comes later, and the game's "Now Thinking" flashed. */
     if(method && !strcmp(method,"setThinkingPlayer") && tag_who_known) {
@@ -426,7 +434,7 @@ static void tag_hall_after_invoke(void *movie,const char *name,const void *args,
     }
     if(method && !strcmp(method,"setActivePlayer") && count>=2 && (((const GfxValue *)args)[1].type & 0x8f)==3) {
         tag_box_active(movie,(unsigned)((const GfxValue *)args)[1].v.number);
-        if(movie==tag_cockpit_movie && (tag_fold_info || (tag_fold_chat && !tag_frame_600))) { tag_unfold(1); starter_log("[YO3 MOD] tag lobby: the duel is on: the info window and chat as before\r\n"); }
+        if(movie==tag_cockpit_movie && (tag_fold_info || (tag_fold_chat && !tag_frame_600))) { tag_unfold(TAG_LEFT_FOR_DUEL); starter_log("[YO3 MOD] tag lobby: the duel is on: the info window and chat as before\r\n"); }
         if(movie==tag_cockpit_movie) duel_thinking_glow((unsigned)((const GfxValue *)args)[1].v.number);
     }
     if(method && (!strcmp(method,"enableIcon") || !strcmp(method,"disableIcon")) && tag_icon_movie!=movie) {
@@ -742,15 +750,16 @@ static void tag_fold_late(void) {
     if(since>TAG_FOLD_LATE_MS || (since>TAG_FOLD_KEEP_MS && tag_fold_done)) { tag_shown=0; return; }
     if(tag_info_open()) { tag_fold_done=tag_fold_info=1; tag_info_fold(1); }
 }
-/* Both windows as they were before the lobby. At its close, or at the duel's start (tag_hall_after_invoke): the map goes
- * for a duel without the lobby closing. In a 1024x600 frame the open chat covers the hand: it stays folded for the duel,
+/* Both windows as they were before the lobby. At its close, or at the start of a duel or another screen
+ * (tag_hall_after_invoke): the map goes for those without the lobby closing. In a 1024x600 frame the open chat covers the hand: it stays folded for the duel,
  * and opens when the lobby closes after it. */
-static void tag_unfold(int duel) {
+static void tag_unfold(int left) {
+    int duel=left==TAG_LEFT_FOR_DUEL;
     int info=tag_fold_info, chat=duel && tag_frame_600 ? 0 : tag_fold_chat;
     double mode=0;
     tag_shown=0; tag_fold_info=0;
-    /* At a duel's start the map and its icons are gone. */
-    if(duel) { tag_icon_movie=NULL; tag_notices_lobby=0; } else tag_notices_place(0);
+    /* The map and its icons are gone when a duel or another screen starts. */
+    if(left!=TAG_LEFT_LOBBY) { tag_icon_movie=NULL; tag_notices_lobby=0; } else tag_notices_place(0);
     if(!duel || !tag_frame_600) tag_fold_chat=0;
     if(info) tag_info_fold(0);
     if(chat && tag_chat_movie && gfx_number(tag_chat_movie,"_root.win_mode",&mode) && mode==0) {
@@ -772,7 +781,7 @@ static void __attribute__((cdecl,force_align_arg_pointer)) tag_hall_shown(BYTE *
         if(mode>0) { tag_fold_chat=(int)mode; GfxValue to=gfx_num(0); gfx_invoke(tag_chat_movie,"_root.ChatWindowMove",&to,1); }
         return;
     }
-    tag_unfold(0);
+    tag_unfold(TAG_LEFT_LOBBY);
 }
 
 /* YO3TagCardWindow(open): the team screen's Select Deck opened (true: the card window shows, in the game's Select Deck
