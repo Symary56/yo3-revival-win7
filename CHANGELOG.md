@@ -13,7 +13,7 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
-## Unreleased
+## v0.1.83 (2026-12-29)
 
 - **See Details at any time.** Point at a Graveyard, banished cards or your Extra Deck, on anyone's turn, and click **See
   Details** to look through the cards and read them. In a tag duel it works on your partner's Extra Deck too, unless the host hid
