@@ -17,7 +17,7 @@ Older entries describe their release at the time. For current setup, use the [RE
 
 - **See Details at any time.** Point at a Graveyard, banished cards or your Extra Deck, on anyone's turn, and click **See
   Details** to look through the cards and read them. In a tag duel it works on your partner's Extra Deck too, unless the host hid
-  partners' cards. Your screen waits while you read; the others play on.
+  partners' cards. The duel plays on around the list, which closes by itself when it is your move.
 - **Edit Deck from the tag lobby** shows card texts again, and your open lobby no longer disappears from the
   others' list while you are there.
 

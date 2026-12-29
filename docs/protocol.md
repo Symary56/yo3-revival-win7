@@ -3406,8 +3406,19 @@ tag partner's Extra Deck; it is ignored now.)
   game's own (`0x50AC20`), with DuelFieldManager `+0x1E3` set for the call.
 - *The list*: count, picks, rows and marks written as `0x3EF`, `0x3F2` and `0x3F3` leave them, the title as `0x3EC` and `0x3ED` do
   (`+0x288` 1, `+0x28C` `1 << 28 | text`; texts 582-589), then command `0x37` {side, 1, 1} through the dispatcher `0x514290`.
-- *While it is open* the scene's step `0x515A30` is held: this client's commands wait, everyone else's duel goes on, and the
-  asked player's clock runs as always.
+- *While it is open* the duel plays on around it; the list keeps the rows it opened with. Before each scene step the DLL reads the
+  queue ahead (engine `+0x54`, or `+0x1344` as `0x522A50` picks: list head `+0x14`, count `+0x18`, a node's command at `+8`).
+  Once the last command has played (`0x515300`), it closes the list for a dialog (`0x36`), a list (`0x37`), the wait for the player (4),
+  the end (2), or the list and message data a look borrows (`0x3EC`-`0x3F3`), as the game does for a notice: scene vtable `+0x3C` (7).
+  A batch may come in pieces, one message a frame, so an undecided one holds the scene step until 0.3 s after its last piece.
+- *Chain questions nobody is asked* come at nearly every step (`4` {2}, then `0x36` {3, _, level, 1}). Whether the option shows
+  one (`0x4C5560`) is asked ahead; for one it doesn't, the DLL answers No (`0x521A70`) as DuelEffectDialog's constructor `0x4C5120`
+  would, whose dialog would take the list's place. One shown on the field closes the list with its banner.
+- *Speeches* (`0x43`-`0x4E`) fill the screen and take component 7 away, so DuelCutin (`0x505A70`) doesn't get them while a list is open,
+  as with the duel option Speech off. The marks' resets (`0x2B`, `0x2E`, `0x31`) close whatever is in component 7, the Ritual
+  banner's place; the list is marked as closing (`+0x41`) for that call, which leaves it alone.
+- *A click as it closes*: a press on the field within 0.7 s of a list closing by itself counts for nothing, or the right-click
+  meant for the list would pass a question not seen yet.
 - *Its end*: the game's (`0x4C74F0`) sends `DLGResult` and, in `0x521A70`, ends the wait for input. A look's does neither, so a
   question that was up is still up.
 - *Not* over a dialog or list (component 7), a cut-in (DuelCutin `+0x94`), a replay, or once the end is played (DuelScene

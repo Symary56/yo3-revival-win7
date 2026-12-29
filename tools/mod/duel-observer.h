@@ -167,14 +167,19 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_disp
         duel_settle.seq=params[0];duel_settle.scene=(uint32_t)(uintptr_t)scene;duel_settle.started=GetTickCount();duel_settle.active=1;
         return;
     }
-    if(chain_field_command(id,params)) return;
+    if(chain_field_command(id,params) || pile_look_unasked(id,params)) return;
+    /* The marks' resets close the dialog of key 7, the Ritual banner (0x5165A0), by 0x4C2750, which leaves one alone whose
+     * +0x41 says it is closing: an open look's list. */
+    BYTE *look=pile_look.dialog && (id==0x2b || id==0x2e || id==0x31)?pile_look.dialog:NULL;
+    if(look) look[0x41]=1;
     ((void (__attribute__((fastcall)) *)(unsigned,uint32_t *,void *))game_address(0x514290))(id,params,scene);
+    if(look) look[0x41]=0;
 }
 static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_update(void *scene,void *unused) {
     (void)unused;
     usable_lights_frame(scene); /* before the commands: the next question's lights may come among them */
-    int looking=pile_look_holds(scene);
-    if(!looking && !tag_slide_holding && !hand_roulette_holding && !destiny_draw_holding && !attack_swords_holding) ((void (__attribute__((thiscall)) *)(void *))game_address(0x515a30))(scene);
+    int waits=pile_look_yield(scene);
+    if(!waits && !tag_slide_holding && !hand_roulette_holding && !destiny_draw_holding && !attack_swords_holding) ((void (__attribute__((thiscall)) *)(void *))game_address(0x515a30))(scene);
     tag_slide_holding=tag_slide_frame(scene);
     hand_roulette_holding=hand_roulette_frame(scene);
     destiny_draw_holding=destiny_draw_frame(scene);

@@ -36,16 +36,19 @@ __asm__(".text\n.globl yo3_chain_field_focus\nyo3_chain_field_focus:\n"
  * game's own way to be asked below the Activation Message level (0x4C5560), and three quick clicks are ours
  * (chain-stop.h), so a release right after the cards light up is usually the end of a press that began before: it
  * activated the card under the pointer (seen live, 2026-12-17). While a chain question is on the field, only a press
- * that began with it counts. */
+ * that began with it counts. Nor does one just after an open look closed by itself for the question (pile-look.h): it was
+ * meant for the list, and its right-click would pass what the player hasn't seen. */
 static LONG chain_field_question;   /* counts the questions, so a press belongs to one */
-static LONG chain_field_pressed[2]; /* the question each button was last pressed in; 0 none */
+static LONG chain_field_pressed[2]; /* the question each button was last pressed in; 0 none, -1 a press meant for a list */
 static int pile_look_mouse(const int *event); /* pile-look.h: a click on See Details over a pile */
+static int pile_look_just_closed(void);
 static int (__attribute__((thiscall)) *chain_field_mouse)(void *,void *,const int *);
 static int __attribute__((thiscall)) chain_field_mouse_hook(void *field,void *sender,const int *event) {
     if(event && (unsigned)event[1]<2) {
         LONG now=chain_field_up?chain_field_question:0;
-        if(event[0]==1) chain_field_pressed[event[1]]=now;
-        else if(event[0]==2 && now && chain_field_pressed[event[1]]!=now) return 0;
+        LONG *pressed=&chain_field_pressed[event[1]];
+        if(event[0]==1) *pressed=pile_look_just_closed()?-1:now;
+        else if(event[0]==2 && (*pressed==-1 || (now && *pressed!=now))) { *pressed=0; return 0; }
     }
     if(pile_look_mouse(event)) return 0;
     return chain_field_mouse(field,sender,event);
@@ -67,6 +70,13 @@ static int chain_field_install(void) {
     return yo3_detour(0x50b700,mouse,sizeof mouse,(void *)chain_field_mouse_hook,(void **)&chain_field_mouse);
 }
 
+/* The player's Activation Message option (and a held mouse button) shows a chain question of this level. */
+static int chain_field_asks(uint32_t level) {
+    uint32_t dialog[0x50/4]={0}; /* 0x4C5560 reads its level alone */
+    dialog[0x4c/4]=level;
+    return ((char (__attribute__((thiscall)) *)(void *))game_address(0x4c5560))(dialog)!=0;
+}
+
 /* 1 when the command was answered here, and the scene must not run it. */
 static int chain_field_command(unsigned id, const uint32_t *params) {
     if(id==YO3_BANNER_CLOSE) chain_field_up=0;
@@ -75,9 +85,7 @@ static int chain_field_command(unsigned id, const uint32_t *params) {
         if(chain_field_up && !++chain_field_question) ++chain_field_question;
     }
     if(id!=YO3_DIALOG_COMMAND || params[0]!=YO3_DIALOG_EFFECT || params[3]!=YO3_DIALOG_ON_FIELD) return 0;
-    uint32_t dialog[0x50/4]={0}; /* 0x4C5560 reads its level alone */
-    dialog[0x4c/4]=params[2];
-    if(!((char (__attribute__((thiscall)) *)(void *))game_address(0x4c5560))(dialog)) return 0;
+    if(!chain_field_asks(params[2])) return 0;
     return ((int (__cdecl *)(uint32_t,uint32_t))game_address(0x521a70))(YO3_SHOWN_ON_FIELD,0)!=0;
 }
 #endif

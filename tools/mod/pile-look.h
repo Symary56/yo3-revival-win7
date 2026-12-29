@@ -15,8 +15,8 @@
  *   its end    a list's end (its vtable's 0x4C74F0) answers the server and ends the input wait (0x521A70). A look's
  *              end does neither: the question asked meanwhile, if any, is still there.
  *
- * The duel's commands wait while the list is open (duel-observer.h), as for the tag swap's slide: they would overwrite
- * the list's cards in the engine state, and a question would come up under it. Everyone else's duel goes on. */
+ * The duel plays on around the open list, which keeps showing the pile as it was. It closes by itself when the next
+ * command needs the player or the engine state's list (yo3_look_ends), so a question comes up at once. */
 #include "detour.h"
 #include "pile-look-logic.h"
 static struct {
@@ -27,7 +27,16 @@ static struct {
     BYTE *dialog;       /* the open list, or NULL */
     int field;          /* the field took clicks as the list opened */
     uint32_t kept[5];   /* the engine's words of `pile_look_kept` before it */
-} pile_look={NULL,-1,-1,-1,NULL,0,{0}};
+    unsigned coming;    /* how much is here of a batch whose rest the duel's commands wait for, or 0 */
+    DWORD since;        /* when its last piece came */
+    int late;           /* one closed for a question, */
+    DWORD closed;       /* then */
+    int place;          /* what it shows */
+    unsigned count;
+    uint32_t rows[YO3_LOOK_CARDS];
+} pile_look={NULL,-1,-1,-1,NULL,0,{0},0,0,0,0,-1,0,{0}};
+#define YO3_LOOK_WAIT 300u  /* ms */
+#define YO3_LOOK_LATE 700u  /* ms */
 /* The engine state's list count, picks and +0x2A0, and the message's length and first entry. */
 enum { YO3_LOOK_KEPT=5 };
 static const unsigned pile_look_kept[YO3_LOOK_KEPT]={0x2a8,0x9b8,0x2a0,0x288,0x28c};
@@ -132,8 +141,24 @@ static int pile_look_mouse(const int *event) {
     return click;
 }
 
+static int pile_look_just_closed(void) { return pile_look.late && GetTickCount()-pile_look.closed<YO3_LOOK_LATE; }
+
 /* A press while the duel plays: whether it is a look's, not one of the stop request's clicks (chain-stop.h). */
 static int pile_look_press(void) { return pile_look.dialog || pile_look.hovered>=0; }
+
+/* The engine state's list and message as the look's. */
+static void pile_look_fill(void) {
+    BYTE *engine=pile_look_engine(); unsigned n=pile_look.count; int place=pile_look.place;
+    /* The list as commands 0x3EF, 0x3F2 and 0x3F3 leave it: the count, no picks, the rows and the marks. */
+    *(uint32_t *)(engine+0x2a8)=n; *(uint32_t *)(engine+0x9b8)=0; *(uint32_t *)(engine+0x2a0)=0;
+    for(unsigned i=0;i<n;++i) {
+        ((uint32_t *)(engine+0x9bc))[i]=pile_look.rows[i];
+        ((uint32_t *)(engine+0xe6c))[i]=place&1?YO3_LOOK_THEIRS:0;
+    }
+    /* And its title as commands 0x3EC and 0x3ED do: one entry, a prompt text (0x519870: kind 1), for message 1. */
+    int partner=place==(int)(YO3_LOOK_EXTRA<<8)?pile_look_partner_title():0;
+    *(uint32_t *)(engine+0x288)=1; *(uint32_t *)(engine+0x28c)=1u<<28|(partner?(unsigned)partner:yo3_pile_title(place));
+}
 
 static void pile_look_open(int place) {
     static uint32_t rows[YO3_LOOK_CARDS];
@@ -144,15 +169,8 @@ static void pile_look_open(int place) {
     if(pile_look.field) pile_look_clicks(fm,0); else pile_look_hover(fm,0);
     pile_look.hovered=-1;
     for(unsigned i=0;i<YO3_LOOK_KEPT;++i) pile_look.kept[i]=*(uint32_t *)(engine+pile_look_kept[i]);
-    /* The list as commands 0x3EF, 0x3F2 and 0x3F3 leave it: the count, no picks, the rows and the marks. */
-    *(uint32_t *)(engine+0x2a8)=n; *(uint32_t *)(engine+0x9b8)=0; *(uint32_t *)(engine+0x2a0)=0;
-    for(unsigned i=0;i<n;++i) {
-        ((uint32_t *)(engine+0x9bc))[i]=rows[i];
-        ((uint32_t *)(engine+0xe6c))[i]=place&1?YO3_LOOK_THEIRS:0;
-    }
-    /* And its title as commands 0x3EC and 0x3ED do: one entry, a prompt text (0x519870: kind 1), for message 1. */
-    int partner=place==(int)(YO3_LOOK_EXTRA<<8)?pile_look_partner_title():0;
-    *(uint32_t *)(engine+0x288)=1; *(uint32_t *)(engine+0x28c)=1u<<28|(partner?(unsigned)partner:yo3_pile_title(place));
+    memcpy(pile_look.rows,rows,n*sizeof *rows); pile_look.count=n; pile_look.place=place;
+    pile_look_fill();
     uint32_t params[4]={*(uint32_t *)(engine+0x1b0),1,1,0};
     ((void (__attribute__((fastcall)) *)(unsigned,uint32_t *,void *))game_address(0x514290))(0x37,params,scene);
     pile_look.dialog=((BYTE *(__attribute__((thiscall)) *)(void *,int))(*(DWORD **)scene)[0x30/4])(scene,7);
@@ -160,22 +178,85 @@ static void pile_look_open(int place) {
     char line[96]; snprintf(line,sizeof line,"[YO3 MOD] pile look: %u cards of place 0x%x\r\n",n,(unsigned)place); starter_log(line);
 }
 
+static void pile_look_over(void);
 /* DuelCardListDialog's end (0x4C74F0, thiscall (_, the picks)): a look's only closes it. */
 static void (__attribute__((thiscall)) *pile_look_end_game)(BYTE *,void *);
 static void __attribute__((thiscall,force_align_arg_pointer)) pile_look_end(BYTE *dialog, void *picks) {
+    if(!*(BYTE **)(dialog+0x44)) return; /* one the game already took down: its fading picture was clicked */
     if(dialog!=pile_look.dialog) { pile_look_end_game(dialog,picks); return; }
     (*(BYTE **)(dialog+0x44))[0x41]=0; dialog[0x40]=0; /* as the game's own first lines */
+    pile_look_over();
+}
+/* The look is over: the engine's words and the field's clicks as they were. */
+static void pile_look_over(void) {
     pile_look.dialog=NULL;
     BYTE *engine=pile_look_engine(),*fm=pile_look_field();
     for(unsigned i=0;i<YO3_LOOK_KEPT;++i) *(uint32_t *)(engine+pile_look_kept[i])=pile_look.kept[i];
     if(pile_look.field && fm && engine[0x284]) pile_look_clicks(fm,1);
 }
 
-/* Each duel scene update, on the game thread, before its commands: whether they wait. */
-static int pile_look_holds(void *scene) {
-    if(scene!=pile_look.scene) { memset(&pile_look,0,sizeof pile_look); pile_look.hovered=pile_look.pressed=pile_look.asked=-1; }
-    return pile_look.dialog!=NULL;
+/* The duel's next commands: its queue (engine +0x54, or +0x1344 as the pop 0x522A50 picks) is a list whose head is at
+ * +0x14 and count at +0x18; a node holds the next one and, at +8, the command {id, _, four parameters}. */
+static unsigned pile_look_next(Yo3Command *next, unsigned room) {
+    BYTE *engine=pile_look_engine(),*queue=engine+(engine[0]?0x1344:0x54);
+    unsigned n=*(unsigned *)(queue+0x18),i=0;
+    if(!n) return 0;
+    for(void **node=*(void ***)*(void ***)(queue+0x14); i<n && i<room; node=(void **)*node,++i) {
+        next[i].id=*(uint32_t *)(node+2); memcpy(next[i].p,node+4,sizeof next[i].p);
+    }
+    return i;
 }
+/* 0x515300 (EAX the command, ECX the scene): the last command still plays, so the next one waits. */
+static int pile_look_busy(BYTE *scene) {
+    int last=*(int *)(scene+0xd0); void *busy=(void *)game_address(0x515300);
+    BYTE *at=scene;
+    if(last==-1) return 0;
+    __asm__ volatile("call *%[busy]\n":"+a"(last),"+c"(at):[busy]"r"(busy):"edx","memory","cc");
+    return (last&0xff)!=0;
+}
+/* Each duel scene update, on the game thread, before its commands: an open look makes way for a question. Whether the
+ * commands wait, for the rest of a batch that may hold one. */
+static int pile_look_yield(BYTE *scene) {
+    if(scene!=pile_look.scene) { memset(&pile_look,0,sizeof pile_look); pile_look.hovered=pile_look.pressed=pile_look.asked=-1; }
+    static Yo3Command next[600];
+    if(!pile_look.dialog) return 0;
+    if(((BYTE *(__attribute__((thiscall)) *)(void *,int))(*(DWORD **)scene)[0x30/4])(scene,7)!=pile_look.dialog) {
+        pile_look_over(); starter_log("[YO3 MOD] pile look: taken down by the game\r\n");
+        return 0;
+    }
+    unsigned n=pile_look_next(next,600);
+    int ends=yo3_look_ends(next,n,chain_field_asks);
+    if(ends>=0) pile_look.coming=0;
+    if(!ends || pile_look_busy(scene)) return 0;
+    if(ends<0) {
+        if(n!=pile_look.coming) { pile_look.coming=n; pile_look.since=GetTickCount(); } /* another piece came */
+        if(GetTickCount()-pile_look.since<YO3_LOOK_WAIT) return 1;
+    }
+    pile_look_end(pile_look.dialog,NULL);
+    pile_look.coming=0; pile_look.late=1; pile_look.closed=GetTickCount();
+    ((void (__attribute__((thiscall)) *)(void *,int))(*(DWORD **)scene)[0x3c/4])(scene,7); /* as a notice (0x36) does */
+    starter_log("[YO3 MOD] pile look: closed for the duel\r\n");
+    return 0;
+}
+/* A chain question the player's option leaves unasked, over an open look: No, as DuelEffectDialog answers it unseen, which
+ * would take the list's place to do so. 1 when it was answered. Its message is overwritten by the look's again. */
+static int pile_look_unasked(unsigned id, const uint32_t *params) {
+    if(!pile_look.dialog || id!=YO3_DIALOG_COMMAND || params[0]!=YO3_DIALOG_EFFECT || chain_field_asks(params[2])) return 0;
+    ((int (__cdecl *)(uint32_t,uint32_t))game_address(0x521a70))(0,0);
+    pile_look_fill();
+    return 1;
+}
+/* DuelCutin's commands (0x505A70: EAX the id, ECX the parameters, EDI itself), sent to it before the scene runs them. */
+static void *volatile pile_look_speech_game __asm__("yo3_pile_look_speech_game") __attribute__((used));
+void pile_look_speech_hook(void) __asm__("yo3_pile_look_speech_hook");
+int __cdecl pile_look_silent(uint32_t id) __asm__("yo3_pile_look_silent");
+__asm__(".text\n.globl yo3_pile_look_speech_hook\nyo3_pile_look_speech_hook:\n"
+        "pushl %eax\npushl %ecx\npushl %edx\n"
+        "pushl %eax\ncall yo3_pile_look_silent\naddl $4, %esp\n"
+        "testl %eax, %eax\n"
+        "popl %edx\npopl %ecx\npopl %eax\n"
+        "jne 1f\njmp *yo3_pile_look_speech_game\n1: ret\n");
+int __cdecl __attribute__((force_align_arg_pointer)) pile_look_silent(uint32_t id) { return pile_look.dialog && yo3_look_silences(id); }
 /* And after them: the menu over the pile under the pointer, and a list asked for. */
 static void pile_look_poll(void *scene) {
     pile_look.scene=scene;
@@ -196,8 +277,10 @@ static void pile_look_poll(void *scene) {
 }
 
 static int pile_look_install(void) {
-    static const BYTE bits[5]={0x8b,0xc1,0x83,0xe8,0x0c}, end[6]={0x8b,0x41,0x44,0x53,0x33,0xdb};
+    static const BYTE bits[5]={0x8b,0xc1,0x83,0xe8,0x0c}, end[6]={0x8b,0x41,0x44,0x53,0x33,0xdb},
+        speech[6]={0x55,0x8b,0xec,0x83,0xe4,0xf8};
     return yo3_detour(0x523e80,bits,sizeof bits,(void *)pile_look_bits_hook,(void **)&pile_look_bits_game)
+        && yo3_detour(0x505a70,speech,sizeof speech,(void *)pile_look_speech_hook,(void **)&pile_look_speech_game)
         && yo3_detour(0x4c74f0,end,sizeof end,(void *)pile_look_end,(void **)&pile_look_end_game);
 }
 #endif

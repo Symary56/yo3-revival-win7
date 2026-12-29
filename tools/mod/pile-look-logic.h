@@ -35,6 +35,29 @@ static unsigned yo3_pile_rows(unsigned zone, const uint32_t *rows, unsigned n, u
     return kept;
 }
 
+typedef struct { uint32_t id, p[4]; } Yo3Command;
+/* What the duel's next commands do to an open look's list: 0 play on around it, 1 need it closed, -1 not to be told yet
+ * (the rest of the batch is still coming). The game runs the data commands (from 1000 on, below the server's own 0x5F0
+ * ones) together with the first real command after them. Those of a list or message (0x3EC-0x3F3) overwrite what the look
+ * shows; a dialog (0x36), a list (0x37), the wait for the player (4) and the duel's end (2) take the screen. Not so a
+ * chain question {3, _, level, on the field}, which comes with a wait before it at nearly every step: `asks` tells whether
+ * the player's Activation Message option shows that level, and one asked on the field first answers so, unseen. */
+static int yo3_look_ends(const Yo3Command *next, unsigned n, int (*asks)(uint32_t level)) {
+    int taken=0;
+    for(unsigned i=0;i<n;++i) {
+        uint32_t id=next[i].id;
+        if((id>=0x3ec && id<=0x3f3) || id==4) { taken=1; continue; }
+        if(id>=1000 && id<0x5f0) continue;
+        if(id==0x36 && next[i].p[0]==3) return next[i].p[3]!=1 && asks(next[i].p[2]);
+        return taken || id==0x36 || id==0x37 || id==2;
+    }
+    return taken?-1:0;
+}
+
+/* The characters' speeches (0x43-0x4E), which fill the screen and take the list away: not played while one is open, as with
+ * the duel option Speech off. */
+static int yo3_look_silences(uint32_t id) { return id>=0x43 && id<=0x4e; }
+
 /* The game's own titles (the duel prompts): "Your/Opponent's Extra Deck", "... Graveyard", "... Removed Cards". */
 static unsigned yo3_pile_title(int place) {
     unsigned zone=(unsigned)place>>8;

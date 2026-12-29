@@ -67,9 +67,9 @@ used, even if there is only one: hover it to read it, click it to use it, or rig
 dark pile has nothing to use right now. White lights are different: the game is asking you to pick one of those cards.
 
 **Look through a pile at any time**, whoever's turn it is: point at a Graveyard, at banished cards or at your Extra Deck and click
-**See Details**. Hover a card in the list to read it, right-click to close. You can only look, and while the list
-is open your screen waits; it catches up when you close it. The others' duel goes on, and so does your clock if you are
-the one asked. Decks, your opponents' Extra Decks and face-down cards stay hidden.
+**See Details**. Hover a card in the list to read it, right-click to close. You can only look. The duel
+plays on around the list, which shows the pile as it was when you opened it, and the list closes by itself when the game
+needs you. Characters' speeches are skipped meanwhile. You can open a pile again while a chain question waits: the right-click then closes the list, and the next one passes. Decks, your opponents' Extra Decks and face-down cards stay hidden.
 
 **Main Menu → DUEL OPTIONS** sets how duels behave for you. With **Auto Card Placing** OFF you choose the zone for each
 monster, Spell and Trap you put on the field (a prompt, then a click on a free zone); ON, the game picks for you.
