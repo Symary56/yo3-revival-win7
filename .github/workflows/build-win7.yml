@@ -1,0 +1,108 @@
+name: Build YO3 Revival for Windows 7
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_COMMIT: 4628a09311dc2d8773f60c80d9c376fafb846af5
+  NIGHTLY: nightly-2026-12-15
+  TARGET: x86_64-win7-windows-gnu
+  YO3_VERSION: v0.1.82
+  YO3_BUILD_VERSION: v0.1.82
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the patch
+        uses: actions/checkout@v4
+        with:
+          path: patch
+
+      - name: Get the source
+        uses: actions/checkout@v4
+        with:
+          repository: usersina/yo3-revival
+          ref: ${{ env.UPSTREAM_COMMIT }}
+          path: src
+
+      - name: Apply the patch
+        working-directory: src
+        run: |
+          git apply ../patch/win7.patch
+          echo "YO3_BUILD_COMMIT=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Compilers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq mingw-w64
+          rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
+
+      - name: Fetch the rules engine sources and card data
+        working-directory: src
+        run: engine/fetch.sh
+
+      - name: Build the programs for Windows 7
+        working-directory: src
+        env:
+          CROSS_COMPILE: x86_64-w64-mingw32-
+          CC_x86_64_win7_windows_gnu: x86_64-w64-mingw32-gcc
+          CXX_x86_64_win7_windows_gnu: x86_64-w64-mingw32-g++
+          AR_x86_64_win7_windows_gnu: x86_64-w64-mingw32-ar
+          CARGO_TARGET_X86_64_WIN7_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+        run: |
+          cargo "+$NIGHTLY" build --release -Z build-std=std,panic_unwind --target "$TARGET" \
+            -p yo3-server -p yo3-launcher -p yo3-desktop -p yo3-engine
+
+      - name: Build the game connection DLL
+        working-directory: src
+        run: tools/mod/build-ci.sh
+
+      - name: Build the dashboard
+        working-directory: src/dashboard
+        run: |
+          npm ci
+          VITE_DASHBOARD_COMMIT="$(git rev-parse HEAD)" npm run build
+
+      - name: Package
+        working-directory: src
+        run: |
+          out=dist/.staging/windows-x86_64
+          mkdir -p "$out"
+          bin="target/$TARGET/release"
+          cp "$bin"/yo3-server.exe "$bin"/yo3-revival.exe "$bin"/yo3-launcher.exe "$bin"/yo3-engine.exe "$out/"
+          cp tools/mod/build-ci/yo3-auth.dll tools/mod/build-ci/yo3-auth-launch.exe "$out/"
+          cp tools/mod/build-ci/winmm.dll "$out/yo3-bootstrap.dll"
+          tools/engine/engine-files.sh "$out"
+          python3 tools/release/bundle-docs.py "$out" "$YO3_VERSION"
+          cp -R dashboard/dist "$out/dashboard"
+          cargo fetch
+          python3 tools/release/package-editions.py "$out" windows-x86_64 "$YO3_VERSION" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yo3-revival-win7
+          path: src/dist/yo3-revival-desktop-*-windows-x86_64.zip
+
+      - name: Check for functions Windows 7 does not have
+        working-directory: src
+        run: |
+          bad='GetSystemTimePreciseAsFileTime|ProcessPrng|WaitOnAddress|WakeByAddress|SetThreadDescription|GetDpiForWindow|GetDpiForSystem|SetProcessDpiAwarenessContext|CreateFile2|GetOverlappedResultEx|api-ms-win-|combase\.dll|shcore\.dll|xinput1_4\.dll'
+          failed=0
+          while IFS= read -r f; do
+            hits=$(x86_64-w64-mingw32-objdump -p "$f" | grep -E "$bad" || true)
+            if [ -n "$hits" ]; then
+              echo "== $f"; echo "$hits"; failed=1
+              # the functions taken from combase.dll, to trace which library asks for them
+              x86_64-w64-mingw32-objdump -p "$f" | awk '/DLL Name: combase/{p=1} p && /^[[:space:]]*$/{p=0} p'
+            fi
+          done < <(find dist/.editions/windows-x86_64/desktop -iname '*.exe' -o -iname '*.dll')
+          exit $failed
