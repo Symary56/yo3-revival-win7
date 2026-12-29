@@ -36,7 +36,7 @@ static LRESULT CALLBACK chain_stop_messages(int code, WPARAM removed, LPARAM l) 
         res_game_point(m->hwnd,&x,&y,&frame_h);
         if(!chain_stop_playing()) yo3_chain_stop_reset(&chain_stop);
         else if(!yo3_chain_stop_on_field(x,y,frame_h)) {} /* the chat window, the card text, the cockpit: not the gesture */
-        else if(pile_look_press()) {} /* a look through the partner's Extra Deck */
+        else if(pile_look_press()) {} /* See Details over a pile, or its list */
         else if(yo3_chain_stop_press(&chain_stop, GetTickCount())) chain_stop_pending = 1;
     }
     return CallNextHookEx(chain_stop_hook, code, removed, l);

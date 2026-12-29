@@ -132,8 +132,6 @@ struct Seat {
     gives_up: bool,
     /// Their game shows whether they surrender too, as their partner wants: their next dialog result answers it.
     asked_to_surrender: bool,
-    /// Their game shows a list of the partner's Extra Deck (`look`): the next dialog's end is that list's.
-    looking: bool,
     /// This person's view of the duel, once it opened, and the duel check's model of their client (`--duel-check`).
     view: Option<Translator>,
     check: Option<crate::duelcheck::ClientModel>,
@@ -243,7 +241,7 @@ impl Table {
                 TagSeat::Computer { .. } => Who::Computer,
                 TagSeat::Nobody => Who::Nobody,
             };
-            Seat { who, deck: Deck::default(), dealt: Deck::default(), entry: DuelEntry::default(), outbox: None, brain: i, gives_up: false, asked_to_surrender: false, looking: false, view: None, check: None }
+            Seat { who, deck: Deck::default(), dealt: Deck::default(), entry: DuelEntry::default(), outbox: None, brain: i, gives_up: false, asked_to_surrender: false, view: None, check: None }
         });
         Table {
             world, hub, duel_id, rules, plan, seats, brains,
@@ -327,7 +325,6 @@ impl Table {
             ClientRequest::Swapped => self.swapped(seat),
             ClientRequest::Options { auto_place } => self.auto_place(seat, auto_place),
             ClientRequest::Settled(seq) => self.settled(seat, seq, Instant::now()),
-            ClientRequest::Look(place) => self.look(seat, place),
             answer => self.answer(seat, answer),
         }
         self.flush();
@@ -548,7 +545,6 @@ impl Table {
     fn answer(&mut self, seat: usize, request: ClientRequest) {
         // Only the duelist asked now may answer: another's client has no window open, whatever it sends. Its stop request
         // is for the next chain chance, whoever is asked now.
-        if matches!(request, ClientRequest::DialogResult(_)) && std::mem::take(&mut self.seats[seat].looking) { return }
         if let ClientRequest::DialogResult(button) = request && std::mem::take(&mut self.seats[seat].asked_to_surrender) {
             if !self.over && self.ordered { self.surrender_too(seat, button == 1); }
             return;
@@ -558,17 +554,6 @@ impl Table {
         let prompt = self.seats[seat].view.as_mut().and_then(|t| t.request(request));
         self.answered(seat, prompt);
         if !self.over && self.seats[seat].view.as_ref().is_some_and(Translator::conceded) { self.surrender(seat); }
-    }
-
-    /// A click on the partner's Extra Deck while they play: its list, which the client shows after what it was sent and
-    /// before anything later, so its closing comes before any other answer (`Seat::looking`). Never over a question of
-    /// the client's own.
-    fn look(&mut self, seat: usize, place: u32) {
-        let busy = self.waiting_on.as_ref().is_some_and(|(s, _)| *s == seat) || self.seats[seat].looking || self.seats[seat].asked_to_surrender;
-        if self.over || busy { return }
-        let Some(list) = self.seats[seat].view.as_mut().and_then(|t| t.partners_extra(place)) else { return };
-        self.seats[seat].looking = true;
-        self.out[seat].extend(list);
     }
 
     /// A view's answer to its client: the engine onwards, or the next window of the same choice.

@@ -64,8 +64,12 @@ In your Main and Battle Phase, what you could easily miss lights up by itself. *
 your Extra Deck, a pile, or a card in your hand such as Cyber Dragon. **Blue** means an effect can be activated from that
 pile, usually your Graveyard. Choosing **Activate Effect** or **Special Summon** on a pile lists the cards that can be
 used, even if there is only one: hover it to read it, click it to use it, or right-click to go back. A
-dark pile has nothing to use right now; click it anyway to look through it (**See Details** on the Extra Deck). White lights
-are different: the game is asking you to pick one of those cards.
+dark pile has nothing to use right now. White lights are different: the game is asking you to pick one of those cards.
+
+**Look through a pile at any time**, whoever's turn it is: point at a Graveyard, at banished cards or at your Extra Deck and click
+**See Details**. Hover a card in the list to read it, right-click to close. You can only look, and while the list
+is open your screen waits; it catches up when you close it. The others' duel goes on, and so does your clock if you are
+the one asked. Decks, your opponents' Extra Decks and face-down cards stay hidden.
 
 **Main Menu → DUEL OPTIONS** sets how duels behave for you. With **Auto Card Placing** OFF you choose the zone for each
 monster, Spell and Trap you put on the field (a prompt, then a click on a free zone); ON, the game picks for you.
@@ -410,6 +414,10 @@ Everyone but the host presses **Ready**; the line above the button says who the 
 Duel**: with three or four seats taken, at least one on each side. Each duelist picks a deck and the first of each team plays
 rock–paper–scissors. Afterwards you are all back in the lobby for the next one. If the host leaves, another player leads it.
 
+You can go to **Edit Deck** or another screen from the lobby's Main Menu: your place, the computers and the settings are kept, an open
+lobby stays listed for others to join, and you are back in it when you return to the map. A host away for two minutes hands the
+lead to someone who is there; a lobby nobody comes back to for an hour closes.
+
 Alone with three computers you play at Kaiba Corporation, where both opponents stand together. There is no time limit when you are
 the only person in the duel; with two or more, each team has a duel's usual time.
 
@@ -426,8 +434,7 @@ The chat's commands make the same tag duels:
 ### Playing with friends
 
 The turns go round the table: a duelist of one team, one of the other, then their partners. Only the one whose turn it is on your team
-plays and answers for the team. While your partner plays you see their hand, and a click on their Extra Deck lists it (a
-right-click closes the list); you can only look. Your partner sees yours the same way, the opponents never do, and nobody
+plays and answers for the team. While your partner plays you see their hand, and **See Details** on their Extra Deck lists it. Your partner sees yours the same way, the opponents never do, and nobody
 sees a Deck. The host can hide partners' cards in the lobby (the eye at the top): then they are card backs to you too.
 The field, Graveyard and Life Points are the team's, and you can point at your team's Set cards to read them. Chat in
 the **Partner** tab reaches your partner only, the **Opponent** tab both opponents.

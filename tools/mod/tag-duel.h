@@ -226,6 +226,7 @@ static void tag_strip(unsigned side, const char *url, const char *name) {
 }
 
 /* The thinking bubble (flash/tag-think), put on the cockpit once a duel; `partner`: your side's partner plays now. */
+static int card_tags_language_now(void);
 static const char *card_tags_file(const char *name, const unsigned char *bytes, unsigned size, char *path, size_t cap, int *tried);
 static const char *tag_think_file(void) {
     static char path[MAX_PATH * 2 + 64]; static int tried;
@@ -548,6 +549,17 @@ void tag_duel_command(const uint32_t *params, void *scene) {
     tag_think((int)side,partner_plays);
     snprintf(line,sizeof line,"[YO3 MOD] tag: side %u %s plays\r\n",side,partner_plays?"the partner":"the leader");
     tag_log(line);
+}
+/* pile-look.h: a title for this side's Extra Deck while it is the partner's, as a duel prompt id, or 0 for the game's own.
+ * It takes the server's last text slot: the list reads its title as it opens. */
+static int pile_look_partner_title(void) {
+    if(tag_faces_scene!=pile_look.scene || !tag_partner_face[0] || !(tag_told[0][1]&YO3_TAG_NPC) || !tag_who_known) return 0;
+    char title[600], name[YO3_TAG_NAME];
+    snprintf(name,sizeof name,"%s",tag_who.name[tag_partner_place(0)]);
+    yo3_tag_plain(name);
+    if(!name[0]) return 0;
+    yo3_partner_extra_title(card_tags_language_now(),name,title,sizeof title);
+    return MultiByteToWideChar(CP_UTF8,0,title,-1,dialog_texts[YO3_TEXT_SLOTS-1],YO3_TEXT_UNITS)?(int)(YO3_TEXT_IDS+YO3_TEXT_SLOTS-1):0;
 }
 void tag_avatar_command(const uint32_t *params, void *scene) {
     tag_scene(scene);

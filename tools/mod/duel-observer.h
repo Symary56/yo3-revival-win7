@@ -173,7 +173,8 @@ static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_disp
 static void __attribute__((fastcall,force_align_arg_pointer)) duel_observer_update(void *scene,void *unused) {
     (void)unused;
     usable_lights_frame(scene); /* before the commands: the next question's lights may come among them */
-    if(!tag_slide_holding && !hand_roulette_holding && !destiny_draw_holding && !attack_swords_holding) ((void (__attribute__((thiscall)) *)(void *))game_address(0x515a30))(scene);
+    int looking=pile_look_holds(scene);
+    if(!looking && !tag_slide_holding && !hand_roulette_holding && !destiny_draw_holding && !attack_swords_holding) ((void (__attribute__((thiscall)) *)(void *))game_address(0x515a30))(scene);
     tag_slide_holding=tag_slide_frame(scene);
     hand_roulette_holding=hand_roulette_frame(scene);
     destiny_draw_holding=destiny_draw_frame(scene);

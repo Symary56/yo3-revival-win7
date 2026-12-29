@@ -258,9 +258,6 @@ pub mod request {
         /// Client duelRequestName {seq} of the connection DLL (Revival, `tools/mod/duel-observer.h`): the client has
         /// played the batch that ended with pause marker `seq` (engine command `PAUSE`), or gave up waiting for it.
         REVIVAL_CAUGHT_UP = 0x7A18,
-        /// Client duelRequestName {place} of the connection DLL (Revival, `tools/mod/pile-look.h`): the player clicked an
-        /// Extra Deck pile while the duel played, when the client takes no clicks: a tag duel's partner's (`Table::look`).
-        REVIVAL_LOOK = 0x7A1B,
     }
 }
 

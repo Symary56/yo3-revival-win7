@@ -327,6 +327,7 @@ BOOL WINAPI DllMain(HINSTANCE dll, DWORD reason, LPVOID reserved) {
     card_tags_install(); /* Edit Deck's tags from the server, several a card; after tag_hall_install (the invoke chain) */
     if (!usable_lights_install()) starter_log("[YO3 MOD] usable cards: the field code is not the expected one; piles light up only while a card is picked\r\n");
     if (!seen_cards_install()) starter_log("[YO3 MOD] seen cards: the card panel code is not the expected one; a Set card an effect shows stays a card back there\r\n");
+    if (!pile_look_install()) starter_log("[YO3 MOD] pile look: the field code is not the expected one; piles open only while the game waits for the player\r\n");
     if (!chain_field_install()) starter_log("[YO3 MOD] chain on the field: the mouse code is not the expected one; the pointer moves to the first card\r\n");
     card_places_install(); /* the card list's cards labelled by where they are; after card_tags_install */
     card_text_more = card_tags_text;   /* the card text's line of the card's tags (card-profile.h's wrap) */

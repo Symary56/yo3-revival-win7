@@ -48,6 +48,7 @@ restore boundary are described in [dashboard development](dashboard.md#database-
     - [Duels between players (automatic matching)](#duels-between-players-automatic-matching)
   - [Duel connection](#duel-connection)
     - [Tag duels (#97, `tag.rs`, `tools/mod/tag-duel.h`, `tools/mod/tag-hall.h`)](#tag-duels-97-tagrs-toolsmodtag-duelh-toolsmodtag-hallh)
+    - [Looking through a pile](#looking-through-a-pile)
     - [Duel log files (`0x512070`, `0x498700`, `0x498B10`, `duellog.rs`)](#duel-log-files-0x512070-0x498700-0x498b10-duellogrs)
   - [Accounts](#accounts)
   - [Fields the client reads that we leave out](#fields-the-client-reads-that-we-leave-out)
@@ -1605,7 +1606,6 @@ We send request `0x200D` (**guess**: no reader).
 | 0xE                      | none: Card Swap is done (state 4, once the front answered its `0x1F4F` with `0x22CA` or `0x22CB`); then the next janken (`0x50F690`), so the server answers 1500 | `0x50FDF0` (DuelManager)                  |
 | 0xF                      | `player`, `autoSet` (duel options; live on entering the duel field: `{player 0, autoSet 1}`); `autoSet` 0: the player places cards (see "Places")                | `0x515790`, `0x4A0390`                    |
 | `0x7A13` (Revival)       | `seq`: the batch ending with settle marker `0x5F1 {seq}` has played (issue #11; see "Duel clocks")                                                                 | the connection DLL (`duel-observer.h`)    |
-| `0x7A1B` (Revival)       | the card list of a tag duel's partner's Extra Deck, or nothing (see "A partner's cards")                                                                        | the connection DLL (`pile-look.h`)        |
 | `0x7A17` (Revival)       | none: the player asks to stop at the next chain chance (EDOPro's "always chain", on request; see "Activation Message")                                         | the connection DLL (`chain-stop.h`)       |
 | `0x7A18` (Revival)       | `seq`: the client has played the batch that ended with pause marker `0x5F3 {seq}`, can't tell, or waited 5 s for it (see "Activation Message")                 | the connection DLL (`duel-observer.h`)    |
 
@@ -3277,11 +3277,8 @@ reused:
   once the order is chosen, as a spectator's does.
 - *A partner's cards* are shown to their partner unless the lobby's host hid them (`cards|0`, `TagPlan::partner_cards`; the
   player's call, 2026-12-28: always hidden among people before, always shown beside a computer). Shown, the hand and Extra
-  Deck coming in get their rows as one's own do, and the hand stays open. The client takes a click on a pile only while it
-  waits on the player, so the connection DLL (`pile-look.h`) turns one on an Extra Deck meanwhile into `duelRequestName
-  0x7A1B {place}` (side | zone << 8, from DuelFieldManager `+0x1EC`, the place under the pointer), and the server answers
-  with the pile's list titled by the partner's name (`Table::look`), or with nothing when it is asking that client
-  something. The list's end comes before any later answer, since the client plays in order: it is told from one by that.
+  Deck coming in get their rows as one's own do, and the hand stays open. Their Extra Deck opens as every pile does
+  ([below](#looking-through-a-pile)), titled by their name.
   Hidden, their hand, Deck and Extra Deck get card table entries without a row, like an opponent's. The
   client drew such a hand white, since a hand's face is its side's flag (MainGamen `+0x830 + side * 0x2C`,
   [client internals](client-internals.md#a-sides-hand-open-or-closed)). So `0x5F2`'s face carries `0x20000` (that side's hand is closed), and
@@ -3392,6 +3389,29 @@ leader's tab, row and level as a click would (`decideNpc_rightMonitor`); on `set
 the opposing partner's 3D model beside the leader's (a second `effect::CutinForNPC` on SelectNpcScene). The game's
 flow goes on: Start Duel?, Select Deck, the janken. A duel picked at Kaiba Corporation without the hall is unchanged
 (the partner's model hidden). Status **confirmed** (live, 2026-12-01).
+
+### Looking through a pile
+
+**Ours, no request** (live 2026-12-29). The game shows a pile's menu, and takes a click on it, only while it waits on the player: the server's
+card commands name each pile's choices (DETAILS), and it sends the list. The rest of the duel the connection DLL
+(`pile-look.h`) does both itself, from what the client holds. The server has no say: against computers it is turns
+ahead of the screen, and would list cards not there yet. (v0.1.81 and v0.1.82 asked it with `duelRequestName 0x7A1B` for a
+tag partner's Extra Deck; it is ignored now.)
+
+- *Which piles* (`pile-look-logic.h`): both sides' Graveyard (`0xE`) and banished cards (`0xF`), and this side's Extra Deck
+  (`0xC`), one's own or the partner's in play. The rows come from the engine's card table (`0x522170`). A card without a
+  row is hidden: left out of a Graveyard or banished pile, and any in the Extra Deck hides all of it (a partner's cards
+  hidden by the host).
+- *The menu*: `0x523E80` gives the choices of the place under the pointer; one without any gets See Details (bit 1). The hover is the
+  game's own (`0x50AC20`), with DuelFieldManager `+0x1E3` set for the call.
+- *The list*: count, picks, rows and marks written as `0x3EF`, `0x3F2` and `0x3F3` leave them, the title as `0x3EC` and `0x3ED` do
+  (`+0x288` 1, `+0x28C` `1 << 28 | text`; texts 582-589), then command `0x37` {side, 1, 1} through the dispatcher `0x514290`.
+- *While it is open* the scene's step `0x515A30` is held: this client's commands wait, everyone else's duel goes on, and the
+  asked player's clock runs as always.
+- *Its end*: the game's (`0x4C74F0`) sends `DLGResult` and, in `0x521A70`, ends the wait for input. A look's does neither, so a
+  question that was up is still up.
+- *Not* over a dialog or list (component 7), a cut-in (DuelCutin `+0x94`), a replay, or once the end is played (DuelScene
+  `+0xD8`; `+0xF0` only says the end was received, up to a turn earlier against computers).
 
 ### Duel log files (`0x512070`, `0x498700`, `0x498B10`, `duellog.rs`)
 

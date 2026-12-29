@@ -50,7 +50,7 @@ impl Translator {
                 Some(self.prompt(&m))
             }
             ClientRequest::CaughtUp(seq) => self.resume(seq),
-            ClientRequest::Hand(_) | ClientRequest::Order(_) | ClientRequest::Swapped | ClientRequest::Options { .. } | ClientRequest::Settled(_) | ClientRequest::Look(_) => None,
+            ClientRequest::Hand(_) | ClientRequest::Order(_) | ClientRequest::Swapped | ClientRequest::Options { .. } | ClientRequest::Settled(_) => None,
         }
     }
 
@@ -436,18 +436,6 @@ impl Translator {
         out.extend(fours(cmd::LIST_MARKS, &vec![mark; rows.len()]));
         out.extend(message(&[entry::TEXT | title]));
         out.push(command(cmd::CARD_LIST, [CLIENT, list::PICK_ANY, 1, 0]));
-        Some(out)
-    }
-
-    /// The partner's Extra Deck as a card list with no picks, for a click on it (`place`, as a card command names it)
-    /// while they play; none where their cards are hidden.
-    pub fn partners_extra(&mut self, place: u32) -> Option<Vec<Message>> {
-        let (_, partner, _) = self.tag_faces[CLIENT as usize].clone()?;
-        if self.hides_partner || !self.partner_playing_side(CLIENT as usize) || place & 0xFFFF != table_place(CLIENT, zone::EXTRA, 0) { return None }
-        let mut out = vec![];
-        let title = self.text(&mut out, &partners_extra_words(self.lang, &partner));
-        out.extend(self.pile_list(CLIENT, zone::EXTRA, title)?);
-        with_card_ids(&self.cards, &mut out);
         Some(out)
     }
 

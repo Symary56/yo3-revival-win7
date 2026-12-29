@@ -39,6 +39,7 @@ __asm__(".text\n.globl yo3_chain_field_focus\nyo3_chain_field_focus:\n"
  * that began with it counts. */
 static LONG chain_field_question;   /* counts the questions, so a press belongs to one */
 static LONG chain_field_pressed[2]; /* the question each button was last pressed in; 0 none */
+static int pile_look_mouse(const int *event); /* pile-look.h: a click on See Details over a pile */
 static int (__attribute__((thiscall)) *chain_field_mouse)(void *,void *,const int *);
 static int __attribute__((thiscall)) chain_field_mouse_hook(void *field,void *sender,const int *event) {
     if(event && (unsigned)event[1]<2) {
@@ -46,6 +47,7 @@ static int __attribute__((thiscall)) chain_field_mouse_hook(void *field,void *se
         if(event[0]==1) chain_field_pressed[event[1]]=now;
         else if(event[0]==2 && now && chain_field_pressed[event[1]]!=now) return 0;
     }
+    if(pile_look_mouse(event)) return 0;
     return chain_field_mouse(field,sender,event);
 }
 

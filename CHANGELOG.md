@@ -13,6 +13,14 @@ whose newest version is already released skips the server release but can delive
 Older entries describe their release at the time. For current setup, use the [README](README.md) and
 [graphical setup guide](docs/launcher.md). Releases through v0.0.3 predate the graphical launcher and TLS login.
 
+## Unreleased
+
+- **See Details at any time.** Point at a Graveyard, banished cards or your Extra Deck, on anyone's turn, and click **See
+  Details** to look through the cards and read them. In a tag duel it works on your partner's Extra Deck too, unless the host hid
+  partners' cards. Your screen waits while you read; the others play on.
+- **Edit Deck from the tag lobby** shows card texts again, and your open lobby no longer disappears from the
+  others' list while you are there.
+
 ## v0.1.82 (2026-12-28)
 
 - **NPC luck.** Yugi, Yami Yugi, Jaden, Yusei, Ishizu, Sartorius and Z-one can call the top card, get favourable

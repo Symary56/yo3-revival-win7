@@ -195,11 +195,6 @@ fn only_the_duelist_whose_turn_it_is_plays_and_their_partner_never_sees_their_ca
     assert!(turns.starts_with(&[2, 0, 3, 1]), "{turns:?}");
 }
 
-/// The rows of a card list (0x3F2) among the messages.
-fn listed(messages: &[Message]) -> Vec<u32> {
-    commands(messages).iter().filter(|(id, _)| *id == 0x3F2).flat_map(|(_, p)| *p).filter(|&r| r != 0).collect()
-}
-
 /// A duel of four whose leaders have row 1 (in the Extra Deck 3) and partners row 2 (4), partners' cards open or not.
 fn with_extras(partner_cards: bool, seed: u64) -> Option<Four> {
     let mut world = plain_world(true)?;
@@ -239,32 +234,6 @@ fn partners_see_each_others_hand_and_extra_deck_and_opponents_never_do() {
     }
     assert!(partners.iter().all(|&n| n >= 40), "everyone is told their partner's cards: {partners:?}");
     assert!(four.table.problems.is_empty(), "{:?}", four.table.problems);
-}
-
-#[test]
-fn the_partners_extra_deck_opens_on_a_click_while_they_play_and_its_end_answers_nothing() {
-    // The client takes no clicks while others play: the DLL asks for the pile (0x7A1B {place}), and the list's end is
-    // told from a question's, which the client can only show after it.
-    const EXTRA: u32 = 0xC << 8;
-    for open in [true, false] {
-        let Some(mut four) = with_extras(open, 9) else { return };
-        // Seat 2 plays first and seat 1's cards lie on the other side: their partners may look, once at a time, at that
-        // pile alone; they themselves get nothing.
-        assert_eq!(four.table.waiting(), Some(2));
-        for s in 0..4 { four.sent(s); }
-        for (s, place, rows) in [(3, EXTRA, [3; 3]), (0, EXTRA, [4; 3]), (3, EXTRA, [0; 3]), (3, 0xD << 8, [0; 3]), (0, EXTRA | 1, [0; 3]), (2, EXTRA, [0; 3]), (1, EXTRA, [0; 3])] {
-            let list = listed(&four.says(s, ClientRequest::Look(place)));
-            let expected: Vec<u32> = rows.into_iter().filter(|&r| open && r != 0).collect();
-            assert_eq!(list, expected, "seat {s}, place {place:#x}, cards open: {open}");
-        }
-        // Its own turn comes with the list still open: the list's end is not the question's answer.
-        while four.table.waiting() != Some(3) { four.table.play_for_them() }
-        four.sent(3);
-        let asked = four.table.waiting();
-        four.says(3, ClientRequest::DialogResult(0));
-        assert_eq!(four.table.waiting(), asked);
-        assert!(four.table.problems.is_empty(), "{:?}", four.table.problems);
-    }
 }
 
 #[test]

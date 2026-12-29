@@ -46,6 +46,7 @@ static BYTE card_tags_more[CARD_TAGS_ROWS];  /* 1 for a More card's row */
 static int card_tags_more_count;             /* the server's More rows (0: no mark, no button) */
 static int card_tags_language = 1;          /* the game's language (language.h sets it), English until then */
 static void card_tags_set_language(int language) { card_tags_language = language; }
+static int card_tags_language_now(void) { return card_tags_language; }
 /* The card table the game's getters take in ESI, kept by card-profile.h's text wrapper as the game reads a text. */
 static void *card_text_table __attribute__((used));
 /* The game's own name for a card (0x5374B0: EAX the Konami id, ESI the card table), in UTF-8; empty before the game read
