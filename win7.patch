@@ -1,0 +1,13 @@
+diff --git a/crates/yo3-desktop/src/updates.rs b/crates/yo3-desktop/src/updates.rs
+index 96a4aed..edfef9e 100644
+--- a/crates/yo3-desktop/src/updates.rs
++++ b/crates/yo3-desktop/src/updates.rs
+@@ -18,6 +18,8 @@ pub enum Platform { LinuxX64, WindowsX64, Unsupported }
+ impl Platform {
+     pub fn name(self) -> Option<&'static str> { match self { Self::LinuxX64 => Some("linux-x86_64"), Self::WindowsX64 => Some("windows-x86_64"), Self::Unsupported => None } }
+     pub fn current() -> Self {
++        // Official releases do not run on Windows 7, so a Windows 7 build must never install one over itself.
++        if cfg!(target_vendor = "win7") { return Self::Unsupported; }
+         match (std::env::consts::OS, std::env::consts::ARCH) {
+             ("linux", "x86_64") => Self::LinuxX64, ("windows", "x86_64") => Self::WindowsX64, _ => Self::Unsupported,
+         }
