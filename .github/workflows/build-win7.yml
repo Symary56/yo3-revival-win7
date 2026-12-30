@@ -2,16 +2,18 @@ name: Build YO3 Revival for Windows 7
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, such as v0.1.83 (leave empty for the latest)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 env:
-  UPSTREAM_COMMIT: 4628a09311dc2d8773f60c80d9c376fafb846af5
   NIGHTLY: nightly-2026-12-15
   TARGET: x86_64-win7-windows-gnu
-  YO3_VERSION: v0.1.82
-  YO3_BUILD_VERSION: v0.1.82
   CARGO_INCREMENTAL: "0"
 
 jobs:
@@ -23,11 +25,22 @@ jobs:
         with:
           path: patch
 
+      - name: Choose the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.version }}
+        run: |
+          version=${WANTED:-$(gh release view -R usersina/yo3-revival --json tagName -q .tagName)}
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: '$version'"; exit 1; }
+          echo "Building $version"
+          echo "YO3_VERSION=$version" >> "$GITHUB_ENV"
+          echo "YO3_BUILD_VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Get the source
         uses: actions/checkout@v4
         with:
           repository: usersina/yo3-revival
-          ref: ${{ env.UPSTREAM_COMMIT }}
+          ref: ${{ env.YO3_VERSION }}
           path: src
 
       - name: Apply the patch
@@ -121,7 +134,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: yo3-revival-win7
+          name: yo3-revival-win7-${{ env.YO3_VERSION }}
           path: src/dist/yo3-revival-desktop-*-windows-x86_64.zip
 
       - name: Check for functions Windows 7 does not have
